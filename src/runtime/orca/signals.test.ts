@@ -1,4 +1,4 @@
-﻿import { readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseAgentSignals } from './parse.js';
 import { OrcaRuntime } from './adapter.js';
@@ -25,12 +25,28 @@ describe('Orca 1.4.265 signals', () => {
       quotaExhausted: true,
     });
   });
+  it('keeps an actual structured-worker question unknown when Orca omits agentWait', () => {
+    const shown = fixture('worker-show-ask') as { result: Record<string, unknown> };
+    const inbox = fixture('inbox-ask') as { result: { messages: Array<{ type: string; payload: string }> } };
+    expect(inbox.result.messages).toHaveLength(1);
+    expect(inbox.result.messages[0].type).toBe('question');
+    expect(JSON.parse(inbox.result.messages[0].payload)).toMatchObject({ dispatchId: 'ctx_c1635b447125' });
+    expect(shown.result.projection).toMatchObject({ attention: { categories: ['input'], requiresAction: true } });
+    expect(parseAgentSignals(shown.result)).toEqual({
+      stage: 'input_accepted',
+      agentWait: undefined,
+      waitingOnHuman: undefined,
+      draft: undefined,
+      stopReason: undefined,
+      quotaExhausted: false,
+    });
+  });
   it('preserves optional signals and ignores unrelated or malformed mail', () => {
     expect(
       parseAgentSignals(
         {
           worker: { stage: 'turn_start_unobserved', draft: 'pending' },
-          observation: { agentWait: { kind: 'question' }, waitingOnHuman: true },
+          observation: { agentWait: { source: 'hook', reason: 'agent-interactive-prompt' }, waitingOnHuman: true },
         },
         [
           { type: 'status', payload: { failureKind: 'usageLimitReached', stopReason: 'finished' } },
@@ -39,7 +55,7 @@ describe('Orca 1.4.265 signals', () => {
       ),
     ).toEqual({
       stage: 'turn_start_unobserved',
-      agentWait: { kind: 'question' },
+      agentWait: { source: 'hook', reason: 'agent-interactive-prompt' },
       waitingOnHuman: true,
       draft: 'pending',
       stopReason: undefined,

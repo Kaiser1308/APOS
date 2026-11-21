@@ -1,0 +1,213 @@
+{
+  "id": "d36dd9c4-6579-42a1-bfa8-c848136e1604",
+  "ok": true,
+  "result": {
+    "dispatch": {
+      "id": "ctx_c1635b447125",
+      "runId": "run_acf123578002",
+      "taskId": "task_d37680fd08d2",
+      "task_id": "task_d37680fd08d2",
+      "contractVersion": 1,
+      "assigneeHandle": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+      "assigneePaneKey": "structured-agent-session-92c18375-7701-4f39-babc-9d622c4bf61e:9660259f-d973-4ed3-886a-2e5f1fb0f870",
+      "processIncarnation": "structured:92c18375-7701-4f39-babc-9d622c4bf61e",
+      "capabilityRevokedAt": null,
+      "retryOfDispatchId": null,
+      "creatorDispatchId": "ctx_b1f9bf6ff3b0",
+      "followUpOf": null,
+      "hostScope": {
+        "kind": "local",
+        "hostId": "local"
+      },
+      "status": "dispatched",
+      "failureCount": 0,
+      "lastFailure": null,
+      "terminationReason": null,
+      "depth": 2,
+      "dispatchedAt": "2026-11-21 11:08:54",
+      "completedAt": null,
+      "createdAt": "2026-11-21 11:08:54",
+      "lastHeartbeatAt": null
+    },
+    "worker": {
+      "dispatchId": "ctx_c1635b447125",
+      "runtimeEpoch": "04048dc0-586f-4e45-9e9e-199090b336fe",
+      "state": "ready",
+      "stage": "input_accepted",
+      "worktreeId": "d3983873-7b33-4817-ba33-d400c7cfaa2b::C:/Users/thien/orca/workspaces/apos-g3-signal-capture-2e10eb8e/apos-g3-signals-disposable",
+      "agentTerminalHandle": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+      "setupState": "not_configured",
+      "effects": [
+        {
+          "kind": "worktree",
+          "action": "created_top_level",
+          "id": "d3983873-7b33-4817-ba33-d400c7cfaa2b::C:/Users/thien/orca/workspaces/apos-g3-signal-capture-2e10eb8e/apos-g3-signals-disposable",
+          "name": "apos-g3-signals-disposable"
+        },
+        {
+          "kind": "setup",
+          "action": "skip",
+          "requested": "skip",
+          "effective": "skip",
+          "source": "explicit_request",
+          "hookFound": false,
+          "startupPolicy": "start-immediately",
+          "state": "not_configured"
+        },
+        {
+          "kind": "terminal",
+          "role": "agent",
+          "action": "created",
+          "id": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+          "surface": "background"
+        },
+        {
+          "kind": "dispatch_input",
+          "role": "agent",
+          "id": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+          "state": "accepted"
+        }
+      ],
+      "residualResources": [
+        {
+          "kind": "worktree",
+          "action": "created_top_level",
+          "id": "d3983873-7b33-4817-ba33-d400c7cfaa2b::C:/Users/thien/orca/workspaces/apos-g3-signal-capture-2e10eb8e/apos-g3-signals-disposable",
+          "name": "apos-g3-signals-disposable"
+        },
+        {
+          "kind": "terminal",
+          "role": "agent",
+          "action": "created",
+          "id": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+          "surface": "background"
+        }
+      ],
+      "startOptions": {
+        "worktree": "new-top-level",
+        "mode": {
+          "mode": "structured",
+          "preferred": "structured",
+          "reason": "user_default",
+          "detail": "Started a structured chat session worker, the default for new agent tabs in your settings."
+        },
+        "resolvedWorktreeId": null,
+        "name": "apos-g3-signals-disposable",
+        "repo": "path:C:\\Users\\thien\\AppData\\Local\\Temp\\apos-g3-signal-capture-2e10eb8e",
+        "baseBranch": null,
+        "terminal": null,
+        "agent": "codex",
+        "launch": {
+          "requested": {
+            "agent": "codex",
+            "model": null,
+            "effort": null
+          },
+          "effective": {
+            "agent": "codex",
+            "model": "gpt-6.1-terra",
+            "effort": null
+          }
+        },
+        "timeoutMs": 60000,
+        "setup": "skip",
+        "setupSource": "explicit_request"
+      },
+      "lastError": null,
+      "createdAt": "2026-11-21 11:08:54",
+      "updatedAt": "2026-11-21 11:08:56"
+    },
+    "projection": {
+      "id": "ctx_c1635b447125",
+      "dispatchId": "ctx_c1635b447125",
+      "taskId": "task_d37680fd08d2",
+      "runId": "run_acf123578002",
+      "role": "worker",
+      "parent": null,
+      "provider": {
+        "id": "codex",
+        "model": "gpt-6.1-terra"
+      },
+      "host": {
+        "kind": "local",
+        "id": "local"
+      },
+      "workspace": {
+        "id": "d3983873-7b33-4817-ba33-d400c7cfaa2b::C:/Users/thien/orca/workspaces/apos-g3-signal-capture-2e10eb8e/apos-g3-signals-disposable",
+        "kind": "folder_or_worktree"
+      },
+      "stage": {
+        "worker": "ready",
+        "dispatch": "dispatched",
+        "detail": "input_accepted",
+        "activity": "done"
+      },
+      "outcome": "in_progress",
+      "liveness": {
+        "verdict": "live",
+        "observedAt": 1795259354098,
+        "source": "execution_host"
+      },
+      "evidence": {
+        "durable": true,
+        "liveStatus": "fresh",
+        "lastObservedAt": 1795259349989
+      },
+      "resource": {
+        "state": "owned",
+        "id": "wtr_69e356c8c27a",
+        "ownerDispatchId": "ctx_c1635b447125",
+        "releaseState": "retained",
+        "terminalState": "retained"
+      },
+      "nextAction": {
+        "kind": "inspect",
+        "argv": [
+          "orchestration",
+          "worker-show",
+          "--dispatch",
+          "ctx_c1635b447125"
+        ]
+      },
+      "attention": {
+        "categories": [
+          "input"
+        ],
+        "requiresAction": true
+      }
+    },
+    "terminal": null,
+    "observation": {
+      "status": "live",
+      "exactWorker": true,
+      "addressable": true
+    },
+    "terminalResource": {
+      "id": "wtr_69e356c8c27a",
+      "ownershipState": "owned",
+      "releaseState": "retained",
+      "retainedReason": "user_requested",
+      "terminalHandle": "structworker_9c71bb47-cc34-49a0-9932-02aff7c060b2",
+      "worktreeId": "d3983873-7b33-4817-ba33-d400c7cfaa2b::C:/Users/thien/orca/workspaces/apos-g3-signal-capture-2e10eb8e/apos-g3-signals-disposable",
+      "endpointId": "04048dc0-586f-4e45-9e9e-199090b336fe",
+      "endpointIncarnation": "structured:92c18375-7701-4f39-babc-9d622c4bf61e",
+      "originDispatchId": "ctx_c1635b447125",
+      "ownerDispatchId": "ctx_c1635b447125",
+      "releaseRequestedAt": null,
+      "releaseCompletedAt": null,
+      "releaseError": null,
+      "recoveryAttemptCount": 0,
+      "lastRecoveryAt": null,
+      "autoReleaseAt": null,
+      "archive": {
+        "source": null,
+        "status": null
+      }
+    },
+    "autoReleaseAt": null,
+    "coordinatedFrom": null
+  },
+  "_meta": {
+    "runtimeId": "04048dc0-586f-4e45-9e9e-199090b336fe"
+  }
+}

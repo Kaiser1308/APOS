@@ -112,3 +112,61 @@ const checkResult = z.object({
 export function messagesOf(value: unknown): OrcaMessage[] {
   return checkResult.parse(value).messages as OrcaMessage[];
 }
+
+/** Raw official signals; missing values are unknown, not false. */
+export type AgentSignalsV1 = {
+  stage?: string;
+  agentWait?: z.infer<typeof z.json>;
+  waitingOnHuman?: boolean;
+  draft?: z.infer<typeof z.json>;
+  stopReason?: string;
+  quotaExhausted: boolean;
+};
+
+const workerSignalsSchema = z.looseObject({
+  worker: z.looseObject({ stage: z.string().optional(), draft: z.json().optional() }).optional(),
+  observation: z
+    .looseObject({ agentWait: z.json().optional(), waitingOnHuman: z.boolean().optional(), draft: z.json().optional() })
+    .optional(),
+  waitingOnHuman: z.boolean().optional(),
+  draft: z.json().optional(),
+});
+const escalationSchema = z.looseObject({
+  type: z.string(),
+  payload: z.union([z.string(), z.record(z.string(), z.unknown()), z.null()]).optional(),
+});
+const escalationPayloadSchema = z.looseObject({
+  stopReason: z.string().optional(),
+  failureKind: z.string().optional(),
+});
+
+/** Parse worker-show's result and Run mail, without changing supervision behavior. */
+export function parseAgentSignals(shown: unknown, messages: readonly unknown[] = []): AgentSignalsV1 {
+  const worker = workerSignalsSchema.parse(shown);
+  let stopReason: string | undefined;
+  let quotaExhausted = false;
+  for (const message of messages) {
+    const row = escalationSchema.safeParse(message);
+    if (!row.success || row.data.type !== 'escalation') continue;
+    let payload: unknown = row.data.payload;
+    if (typeof payload === 'string') {
+      try {
+        payload = JSON.parse(payload);
+      } catch {
+        continue;
+      }
+    }
+    const parsed = escalationPayloadSchema.safeParse(payload);
+    if (!parsed.success) continue;
+    stopReason = parsed.data.stopReason ?? stopReason;
+    quotaExhausted ||= parsed.data.failureKind === 'usageLimitReached';
+  }
+  return {
+    stage: worker.worker?.stage,
+    agentWait: worker.observation?.agentWait,
+    waitingOnHuman: worker.observation?.waitingOnHuman ?? worker.waitingOnHuman,
+    draft: worker.observation?.draft ?? worker.worker?.draft ?? worker.draft,
+    stopReason,
+    quotaExhausted,
+  };
+}

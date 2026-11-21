@@ -40,6 +40,7 @@ import {
   idleMinutesFrom,
   interpretWorkerShow,
   messagesOf,
+  parseAgentSignals,
   object,
   profileChanged,
   runIdOf,
@@ -223,7 +224,7 @@ export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
     };
   }
 
-  async inspect(ref: RuntimeRef): Promise<RuntimeObservation> {
+  async inspect(ref: RuntimeRef, messages: readonly OrcaMessage[] = []): Promise<RuntimeObservation> {
     const shown = this.execute(['orchestration', 'worker-show', '--dispatch', ref.dispatchId]);
     const status = object(shown.dispatch).status;
     let idleMinutes = idleMinutesFrom(shown);
@@ -239,6 +240,7 @@ export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
     }
     return {
       state: interpretWorkerShow(shown),
+      agentSignals: parseAgentSignals(shown, messages, ref.dispatchId),
       ...(status === 'completed' || status === 'failed' ? { outcome: status } : {}),
       ...(idleMinutes !== undefined ? { idleMinutes } : {}),
       ref,

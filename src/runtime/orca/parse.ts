@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { RuntimeProfile, RuntimeRef } from '../../domain/runtime-refs.js';
-import type { OrcaMessage, RuntimeObservation } from '../../ports/runtime.js';
+import type { AgentSignalsV1, OrcaMessage, RuntimeObservation } from '../../ports/runtime.js';
 import { SCREENS } from '../screens.js';
 
 /** True when the role's profile now names another agent or model than the dispatch runs; an unknown running profile is not a change. */
@@ -113,23 +113,19 @@ export function messagesOf(value: unknown): OrcaMessage[] {
   return checkResult.parse(value).messages as OrcaMessage[];
 }
 
-/** Raw official signals; missing values are unknown, not false. */
-export type AgentSignalsV1 = {
-  stage?: string;
-  agentWait?: z.infer<typeof z.json>;
-  waitingOnHuman?: boolean;
-  draft?: z.infer<typeof z.json>;
-  stopReason?: string;
-  quotaExhausted: boolean;
-};
-
 const workerSignalsSchema = z.looseObject({
-  worker: z.looseObject({ stage: z.string().optional(), draft: z.json().optional() }).optional(),
-  observation: z
-    .looseObject({ agentWait: z.json().optional(), waitingOnHuman: z.boolean().optional(), draft: z.json().optional() })
+  worker: z
+    .looseObject({ stage: z.string().optional().catch(undefined), draft: z.json().optional().catch(undefined) })
     .optional(),
-  waitingOnHuman: z.boolean().optional(),
-  draft: z.json().optional(),
+  observation: z
+    .looseObject({
+      agentWait: z.json().optional().catch(undefined),
+      waitingOnHuman: z.boolean().optional().catch(undefined),
+      draft: z.json().optional().catch(undefined),
+    })
+    .optional(),
+  waitingOnHuman: z.boolean().optional().catch(undefined),
+  draft: z.json().optional().catch(undefined),
 });
 const escalationSchema = z.looseObject({
   type: z.string(),
@@ -138,10 +134,15 @@ const escalationSchema = z.looseObject({
 const escalationPayloadSchema = z.looseObject({
   stopReason: z.string().optional(),
   failureKind: z.string().optional(),
+  dispatchId: z.string().optional(),
 });
 
 /** Parse worker-show's result and Run mail, without changing supervision behavior. */
-export function parseAgentSignals(shown: unknown, messages: readonly unknown[] = []): AgentSignalsV1 {
+export function parseAgentSignals(
+  shown: unknown,
+  messages: readonly unknown[] = [],
+  dispatchId?: string,
+): AgentSignalsV1 {
   const worker = workerSignalsSchema.parse(shown);
   let stopReason: string | undefined;
   let quotaExhausted = false;
@@ -157,7 +158,7 @@ export function parseAgentSignals(shown: unknown, messages: readonly unknown[] =
       }
     }
     const parsed = escalationPayloadSchema.safeParse(payload);
-    if (!parsed.success) continue;
+    if (!parsed.success || (dispatchId !== undefined && parsed.data.dispatchId !== dispatchId)) continue;
     stopReason = parsed.data.stopReason ?? stopReason;
     quotaExhausted ||= parsed.data.failureKind === 'usageLimitReached';
   }

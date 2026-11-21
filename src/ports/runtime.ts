@@ -11,12 +11,25 @@ import type {
   RuntimeRef,
 } from '../domain/runtime-refs.js';
 
+export type SignalJson = string | number | boolean | null | SignalJson[] | { [key: string]: SignalJson };
+
+/** Official Orca signal values; absent fields are unknown. */
+export type AgentSignalsV1 = {
+  stage?: string;
+  agentWait?: SignalJson;
+  waitingOnHuman?: boolean;
+  draft?: SignalJson;
+  stopReason?: string;
+  quotaExhausted: boolean;
+};
+
 /** `idleMinutes`: how long Orca says the agent has been idle (worker-show `activity` + `lastActivity`), when it says. */
 export type RuntimeObservation = {
   state: 'live' | 'settled' | 'unverifiable';
   outcome?: 'completed' | 'failed';
   idleMinutes?: number;
   ref: RuntimeRef;
+  agentSignals?: AgentSignalsV1;
 };
 export type OrcaMessage = {
   id: string;
@@ -94,7 +107,8 @@ export interface RuntimeAdapter {
   runCoordinator?(runId: string): Promise<string | null>;
   /** Replies to an owner's message on its Run. */
   replyMessage?(runId: string, messageId: string, body: string): Promise<void>;
-  inspect(ref: RuntimeRef): Promise<RuntimeObservation>;
+  /** Pass the Run mail already read by the caller to include dispatch-specific escalation signals. */
+  inspect(ref: RuntimeRef, messages?: readonly OrcaMessage[]): Promise<RuntimeObservation>;
   recover?(key: string, runId?: string): Promise<RuntimeRef | undefined>;
   /** The Run's unread mail, read without consuming it: mail left pending comes back on the next read. */
   checkRun?(runId: string): Promise<OrcaDelivery>;

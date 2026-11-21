@@ -1,0 +1,33 @@
+{
+  "id": "c8bd64e7-efa5-4d0e-8d41-1b4bcf24de29",
+  "ok": true,
+  "result": {
+    "messages": [
+      {
+        "id": "msg_2abe206fe4ac",
+        "run_id": "run_acf123578002",
+        "delivery_contract": "current_delivery",
+        "from_handle": "dispatch:ctx_c1635b447125",
+        "to_handle": "run:run_acf123578002",
+        "subject": "Question",
+        "body": "What is the fixture answer",
+        "type": "question",
+        "priority": "normal",
+        "thread_id": "msg_2abe206fe4ac",
+        "payload": "{\"taskId\":\"task_d37680fd08d2\",\"dispatchId\":\"ctx_c1635b447125\",\"question\":\"What is the fixture answer\",\"options\":[]}",
+        "read": 1,
+        "sequence": 825,
+        "created_at": "2026-11-21T11:09:07Z",
+        "delivered_at": "2026-11-21T11:09:07Z",
+        "sender_pane_key": null,
+        "pointer_enter_pending": 0,
+        "pointer_pty_id": null,
+        "pointer_process_incarnation": null
+      }
+    ],
+    "count": 1
+  },
+  "_meta": {
+    "runtimeId": "04048dc0-586f-4e45-9e9e-199090b336fe"
+  }
+}

@@ -96,6 +96,21 @@ export function assigneeOf(dispatch: Record<string, unknown>, worker: Record<str
   return typeof value === 'string' && value ? value : undefined;
 }
 
+/** Decode the legacy worker-read fallback without changing its precedence. */
+export function workerReadLines(read: Record<string, unknown>): string[] {
+  if (Array.isArray(read.lines)) return read.lines.map(String);
+  if (Array.isArray(object(read.terminal).tail)) return (object(read.terminal).tail as unknown[]).map(String);
+  const raw =
+    typeof read.output === 'string'
+      ? read.output
+      : typeof read.content === 'string'
+        ? read.content
+        : typeof object(read.worker).output === 'string'
+          ? String(object(read.worker).output)
+          : '';
+  return raw ? raw.split(/\r?\n/) : [];
+}
+
 /** The Codex check behind `composerPending`, on the visible tail of a Codex TUI (see `screens.ts`). */
 export function composerHasUnsentBrief(lines: string[]): boolean {
   return SCREENS.codex.unsentBrief(lines);
@@ -128,9 +143,20 @@ const workerSignalsSchema = z.looseObject({
     .catch(undefined),
   waitingOnHuman: z.boolean().optional().catch(undefined),
   draft: z.json().optional().catch(undefined),
+  projection: z
+    .looseObject({
+      attention: z
+        .looseObject({ categories: z.array(z.string()).optional().catch(undefined) })
+        .optional()
+        .catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
 });
 const escalationSchema = z.looseObject({
   type: z.string(),
+  dispatchId: z.string().optional(),
+  dispatch_id: z.string().optional(),
   payload: z.union([z.string(), z.record(z.string(), z.unknown()), z.null()]).optional(),
 });
 const escalationPayloadSchema = z.looseObject({
@@ -138,6 +164,27 @@ const escalationPayloadSchema = z.looseObject({
   failureKind: z.string().optional(),
   dispatchId: z.string().optional(),
 });
+
+const terminalDraftSchema = z.looseObject({ terminal: z.looseObject({ draft: z.string().optional() }).optional() });
+
+/** Read the composer field only; terminal screen lines are never interpreted here. */
+export function parseTerminalDraft(value: unknown): string | undefined {
+  const result = terminalDraftSchema.safeParse(value);
+  return result.success ? result.data.terminal?.draft : undefined;
+}
+
+/** A terminal read is advisory and can be unavailable for a retained or structured worker. */
+export function readTerminalDraft(
+  execute: (args: string[]) => Record<string, unknown>,
+  terminal?: string,
+): string | undefined {
+  if (!terminal) return undefined;
+  try {
+    return parseTerminalDraft(execute(['terminal', 'read', '--terminal', terminal, '--screen']));
+  } catch {
+    return undefined;
+  }
+}
 
 /** Parse worker-show's result and Run mail, without changing supervision behavior. */
 export function parseAgentSignals(
@@ -148,9 +195,10 @@ export function parseAgentSignals(
   const worker = workerSignalsSchema.parse(shown);
   let stopReason: string | undefined;
   let quotaExhausted = false;
+  let questionForWorker = false;
   for (const message of messages) {
     const row = escalationSchema.safeParse(message);
-    if (!row.success || row.data.type !== 'escalation') continue;
+    if (!row.success || !['escalation', 'question'].includes(row.data.type)) continue;
     let payload: unknown = row.data.payload;
     if (typeof payload === 'string') {
       try {
@@ -159,15 +207,24 @@ export function parseAgentSignals(
         continue;
       }
     }
-    const parsed = escalationPayloadSchema.safeParse(payload);
-    if (!parsed.success || (dispatchId !== undefined && parsed.data.dispatchId !== dispatchId)) continue;
+    const parsed = escalationPayloadSchema.safeParse(payload ?? {});
+    if (!parsed.success) continue;
+    const messageDispatch = parsed.data.dispatchId ?? row.data.dispatchId ?? row.data.dispatch_id;
+    if (dispatchId !== undefined && messageDispatch !== dispatchId) continue;
+    if (row.data.type === 'question') {
+      questionForWorker ||= dispatchId !== undefined && messageDispatch === dispatchId;
+      continue;
+    }
     stopReason = parsed.data.stopReason ?? stopReason;
     quotaExhausted ||= parsed.data.failureKind === 'usageLimitReached';
   }
   return {
     stage: worker.worker?.stage,
     agentWait: worker.observation?.agentWait,
-    waitingOnHuman: worker.observation?.waitingOnHuman ?? worker.waitingOnHuman,
+    waitingOnHuman:
+      questionForWorker || worker.projection?.attention?.categories?.includes('input')
+        ? true
+        : (worker.observation?.waitingOnHuman ?? worker.waitingOnHuman),
     draft: worker.observation?.draft ?? worker.worker?.draft ?? worker.draft,
     stopReason,
     quotaExhausted,

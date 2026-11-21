@@ -25,7 +25,7 @@ describe('Orca 1.4.265 signals', () => {
       quotaExhausted: true,
     });
   });
-  it('keeps an actual structured-worker question unknown when Orca omits agentWait', () => {
+  it('recognizes input attention on an actual structured-worker question', () => {
     const shown = fixture('worker-show-ask') as { result: Record<string, unknown> };
     const inbox = fixture('inbox-ask') as { result: { messages: Array<{ type: string; payload: string }> } };
     expect(inbox.result.messages).toHaveLength(1);
@@ -35,11 +35,59 @@ describe('Orca 1.4.265 signals', () => {
     expect(parseAgentSignals(shown.result)).toEqual({
       stage: 'input_accepted',
       agentWait: undefined,
-      waitingOnHuman: undefined,
+      waitingOnHuman: true,
       draft: undefined,
       stopReason: undefined,
       quotaExhausted: false,
     });
+  });
+  it('recognizes a question only for its own dispatch', () => {
+    const inbox = fixture('inbox-ask') as { result: { messages: unknown[] } };
+    expect(parseAgentSignals({}, inbox.result.messages, 'ctx_c1635b447125').waitingOnHuman).toBe(true);
+    expect(parseAgentSignals({}, inbox.result.messages, 'other').waitingOnHuman).toBeUndefined();
+    expect(parseAgentSignals({}, inbox.result.messages).waitingOnHuman).toBeUndefined();
+    expect(
+      parseAgentSignals({}, [{ type: 'question', dispatch_id: 'ctx_c1635b447125' }], 'ctx_c1635b447125').waitingOnHuman,
+    ).toBe(true);
+  });
+  it('reads the draft field through inspect without interpreting the screen tail', async () => {
+    const shown = fixture('worker-show-full') as { result: Record<string, unknown> };
+    const calls: string[][] = [];
+    const runtime = new OrcaRuntime(args => {
+      calls.push(args);
+      if (args[0] === 'terminal') return { terminal: { draft: 'brief pending', tail: ['irrelevant'] } };
+      return shown.result;
+    });
+    const ref = {
+      runId: 'run',
+      taskId: 'task',
+      dispatchId: 'ctx',
+      owner: 'lead' as const,
+      repoPath: 'repo',
+      terminal: 'term',
+    };
+    expect((await runtime.inspect(ref)).agentSignals?.draft).toBe('brief pending');
+    expect(calls).toContainEqual(['terminal', 'read', '--terminal', 'term', '--screen']);
+  });
+  it('does not derive a draft from screen text or fail inspection when terminal reading fails', async () => {
+    const shown = fixture('worker-show-full') as { result: Record<string, unknown> };
+    const ref = {
+      runId: 'run',
+      taskId: 'task',
+      dispatchId: 'ctx',
+      owner: 'lead' as const,
+      repoPath: 'repo',
+      terminal: 'term',
+    };
+    const noDraft = new OrcaRuntime(args =>
+      args[0] === 'terminal' ? { terminal: { tail: ['brief pending'] } } : shown.result,
+    );
+    expect((await noDraft.inspect(ref)).agentSignals?.draft).toBeUndefined();
+    const unavailable = new OrcaRuntime(args => {
+      if (args[0] === 'terminal') throw new Error('unavailable');
+      return shown.result;
+    });
+    expect((await unavailable.inspect(ref)).state).toBe('live');
   });
   it('preserves optional signals and ignores unrelated or malformed mail', () => {
     expect(
@@ -86,6 +134,6 @@ describe('Orca 1.4.265 signals', () => {
     });
     const other = await runtime.inspect({ ...ref, dispatchId: 'other' }, [quota, stop]);
     expect(other.agentSignals).toMatchObject({ quotaExhausted: false, stopReason: undefined });
-    expect(calls.every(args => args[1] === 'worker-show')).toBe(true);
+    expect(calls.every(args => args[1] === 'worker-show' || args[0] === 'terminal')).toBe(true);
   });
 });

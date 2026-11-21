@@ -41,10 +41,12 @@ import {
   interpretWorkerShow,
   messagesOf,
   parseAgentSignals,
+  readTerminalDraft,
   object,
   profileChanged,
   runIdOf,
   worktreePath,
+  workerReadLines,
 } from './parse.js';
 
 export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
@@ -238,9 +240,16 @@ export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
         /* idle age is advisory */
       }
     }
+    const draft = readTerminalDraft(
+      args => this.execute(args),
+      ref.terminal ?? assigneeOf(object(shown.dispatch), object(shown.worker)),
+    );
     return {
       state: interpretWorkerShow(shown),
-      agentSignals: parseAgentSignals(shown, messages, ref.dispatchId),
+      agentSignals: {
+        ...parseAgentSignals(shown, messages, ref.dispatchId),
+        ...(draft !== undefined ? { draft } : {}),
+      },
       ...(status === 'completed' || status === 'failed' ? { outcome: status } : {}),
       ...(idleMinutes !== undefined ? { idleMinutes } : {}),
       ref,
@@ -353,17 +362,7 @@ export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
     }
     if (!dispatchId) return [];
     const read = this.execute(['orchestration', 'worker-read', '--dispatch', dispatchId, '--source', 'auto']);
-    if (Array.isArray(read.lines)) return read.lines.map(String);
-    if (Array.isArray(object(read.terminal).tail)) return (object(read.terminal).tail as unknown[]).map(String);
-    const raw =
-      typeof read.output === 'string'
-        ? read.output
-        : typeof read.content === 'string'
-          ? read.content
-          : typeof object(read.worker).output === 'string'
-            ? String(object(read.worker).output)
-            : '';
-    return raw ? raw.split(/\r?\n/) : [];
+    return workerReadLines(read);
   }
 
   async composerPending(terminal: string, agent?: string): Promise<boolean> {

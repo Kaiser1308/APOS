@@ -4,7 +4,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PhaseCheckpoint } from '../../domain/contracts.js';
 import type { WorkPackageSpec } from '../../domain/packages.js';
-import { quotaMessage, unsentBrief } from '../screens.js';
 import { DEFAULT_PROFILES, committedFileDigest, leadBrief, oneLine, parseRepoMarker, repairBrief } from '../brief.js';
 import type {
   Budget,
@@ -46,7 +45,6 @@ import {
   profileChanged,
   runIdOf,
   worktreePath,
-  workerReadLines,
 } from './parse.js';
 
 export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
@@ -351,30 +349,6 @@ export class OrcaRuntime implements RuntimeAdapter, PackageRuntime {
       !dispatch.lastHeartbeatAt &&
       ['input_accepted', 'turn_start_unobserved'].includes(String(worker.stage))
     );
-  }
-
-  private screen(terminal: string, dispatchId?: string): string[] {
-    try {
-      const tail = object(this.execute(['terminal', 'read', '--terminal', terminal, '--screen']).terminal).tail;
-      if (Array.isArray(tail) && tail.length) return tail.map(String);
-    } catch (error) {
-      if (!dispatchId) throw error;
-    }
-    if (!dispatchId) return [];
-    const read = this.execute(['orchestration', 'worker-read', '--dispatch', dispatchId, '--source', 'auto']);
-    return workerReadLines(read);
-  }
-
-  async composerPending(terminal: string, agent?: string): Promise<boolean> {
-    return unsentBrief(agent, this.screen(terminal));
-  }
-
-  async agentQuota(terminal: string, agent?: string, dispatchId?: string): Promise<string | undefined> {
-    return quotaMessage(agent, this.screen(terminal, dispatchId));
-  }
-
-  async nudge(terminal: string): Promise<void> {
-    this.execute(['terminal', 'send', '--terminal', terminal, '--enter']);
   }
 
   async launchReceipt(dispatchId: string): Promise<LaunchReceipt | undefined> {

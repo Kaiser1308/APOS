@@ -11,13 +11,8 @@ import { CORE_SKILL, activationLine, committedFileDigest, reviewResultPath, solo
 import { ProjectJournal } from '../store/journal.js';
 import { SqliteStore } from '../store/sqlite.js';
 import { buildInbox } from './inbox.js';
-import { SoloSupervisor } from './solo-supervisor.js';
 import { SoloService } from './solo.js';
 import { OrcaRefused } from '../runtime/orca/exec.js';
-import { composerHasUnsentBrief } from '../runtime/orca/parse.js';
-import { unsentBrief } from '../runtime/screens.js';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { approval } from '../domain/fixtures.test-support.js';
 import type { GoalEventType } from '../domain/transitions.js';
 import type { OrcaMessage, RuntimeAdapter } from '../ports/runtime.js';
@@ -651,129 +646,6 @@ more
     expect(replies).toHaveLength(1);
     expect(state().status).toBe('verified');
   }, 90_000);
-});
-
-describe('stalled Codex input', () => {
-  it('reads the screen: presses Enter up to three times a minute apart while the brief is unsent, then tells the Human', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'apos-stall-'));
-    dirs.push(dir);
-    const store = SqliteStore.open(join(dir, 'state.sqlite'));
-    const t0 = Date.parse('2026-11-08T00:00:00.000Z');
-    let n = 0;
-    const add = (type: GoalEventType, data?: unknown) =>
-      store.append({ id: `S-${++n}`, goalId: spec.id, type, data, at: new Date(t0).toISOString() });
-    add('goal-drafted', spec);
-    add('goal-approved', approval);
-    add('goal-selected');
-    add('proposal-drafted', proposal);
-    add('proposal-approved');
-    const ref: RuntimeRef = {
-      runId: 'r',
-      taskId: 't',
-      dispatchId: 'ctx_1',
-      owner: 'lead',
-      repoPath: dir,
-      terminal: 'term_1',
-    };
-    add('dispatch-intended', 'k');
-    add('execution-started', ref);
-    const nudges: string[] = [];
-    const screen = ['› [Pasted Content 7848 chars]', '  GPT-6.1 Terra medium'];
-    const runtime: RuntimeAdapter = {
-      async startLead() {
-        return ref;
-      },
-      async resumeSolo() {
-        return ref;
-      },
-      async inspect() {
-        return { state: 'live', ref };
-      },
-      async composerPending() {
-        return composerHasUnsentBrief(screen);
-      },
-      async nudge(terminal) {
-        nudges.push(terminal);
-      },
-    };
-    let now = t0 + 30_000;
-    const supervisor = new SoloSupervisor(store, runtime, { now: () => now });
-    expect(await supervisor.step(spec.id, dir)).toEqual([]);
-    now = t0 + 70_000;
-    expect(await supervisor.step(spec.id, dir)).toEqual(['nudged ctx_1 (1/3)']);
-    expect(await supervisor.step(spec.id, dir)).toEqual([]);
-    now = t0 + 140_000;
-    expect(await supervisor.step(spec.id, dir)).toEqual(['nudged ctx_1 (2/3)']);
-    now = t0 + 210_000;
-    expect(await supervisor.step(spec.id, dir)).toEqual(['nudged ctx_1 (3/3)']);
-    now = t0 + 280_000;
-    expect(await supervisor.step(spec.id, dir)).toEqual(['stalled ctx_1; Human notified']);
-    expect(await supervisor.step(spec.id, dir)).toEqual([]);
-    expect(nudges).toHaveLength(3);
-    store.close();
-  });
-
-  it('reads the screen with the rules of the agent the owner was launched with', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'apos-stall-agy-'));
-    dirs.push(dir);
-    const store = SqliteStore.open(join(dir, 'state.sqlite'));
-    const t0 = Date.parse('2026-11-08T00:00:00.000Z');
-    let n = 0;
-    const add = (type: GoalEventType, data?: unknown) =>
-      store.append({ id: `S-${++n}`, goalId: spec.id, type, data, at: new Date(t0).toISOString() });
-    add('goal-drafted', spec);
-    add('goal-approved', approval);
-    add('goal-selected');
-    add('proposal-drafted', proposal);
-    add('proposal-approved');
-    const ref: RuntimeRef = {
-      runId: 'r',
-      taskId: 't',
-      dispatchId: 'ctx_1',
-      owner: 'lead',
-      repoPath: dir,
-      terminal: 'term_1',
-      requested: { agent: 'antigravity' },
-    };
-    add('dispatch-intended', 'k');
-    add('execution-started', ref);
-    const screen = readFileSync(
-      join(fileURLToPath(new URL('../runtime/fixtures/screens/antigravity/unsent.txt', import.meta.url))),
-      'utf8',
-    ).split(/\r?\n/);
-    const agents: (string | undefined)[] = [];
-    const runtime: RuntimeAdapter = {
-      async startLead() {
-        return ref;
-      },
-      async resumeSolo() {
-        return ref;
-      },
-      async inspect() {
-        return { state: 'live', ref };
-      },
-      async composerPending(_terminal, agent) {
-        agents.push(agent);
-        return unsentBrief(agent, screen);
-      },
-      async nudge() {},
-    };
-    const supervisor = new SoloSupervisor(store, runtime, { now: () => t0 + 70_000 });
-    expect(await supervisor.step(spec.id, dir)).toEqual(['nudged ctx_1 (1/3)']);
-    expect(agents).toEqual(['antigravity']);
-    store.close();
-  });
-
-  it('never reports an agent that is visibly working, whatever Orca says (seen live: false stalled notice)', () => {
-    expect(composerHasUnsentBrief(['• Working (50s • esc to interrupt)', '› Ask Codex to do anything'])).toBe(false);
-    expect(composerHasUnsentBrief(['› Ask Codex to do anything', '  GPT-6.1 Terra medium'])).toBe(false);
-    expect(
-      composerHasUnsentBrief([
-        '› [Pasted Content 1285 chars]  orca orchestration send --from term --type worker_done --subject',
-        '  "<short status[Pasted Content 2313 chars]',
-      ]),
-    ).toBe(true);
-  });
 });
 
 describe('Orca refusing a resume', () => {

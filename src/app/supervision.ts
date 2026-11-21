@@ -9,7 +9,7 @@ import type { TelemetryProbe } from '../ports/telemetry.js';
 import { attemptKey } from '../domain/gate.js';
 import type { GateReport } from '../domain/gate.js';
 import { reviewResultPath } from '../runtime/brief.js';
-import { dispatchAgent, watchDispatch } from './watch.js';
+import { watchDispatch } from './watch.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { RuntimeAdapter } from '../ports/runtime.js';
 
@@ -42,55 +42,6 @@ export const show = (repo: string, commit: string, path: string): string | undef
     return undefined;
   }
 };
-
-/**
- * Seen live with Codex in Orca: a brief pasted but never submitted, for owners, resumes and reviewers.
- * Orca never resends, so the controller owns this: from one quiet minute on, while the screen shows an
- * unsent brief, press Enter up to three times a minute apart; then the Human is told. An agent that is
- * visibly working is never reported.
- */
-export async function unstickDispatch(
-  store: GoalRepository,
-  runtime: RuntimeAdapter,
-  now: () => number,
-  input: { goalId: string; dispatchId: string; terminal?: string; since?: string; requested?: { agent?: string } },
-): Promise<string[]> {
-  if (!runtime.nudge || !input.terminal || !input.since) return [];
-  if (now() - Date.parse(input.since) < 60_000) return [];
-  const pending = runtime.composerPending
-    ? await runtime.composerPending(input.terminal, await dispatchAgent(runtime, input.dispatchId, input.requested))
-    : await runtime.inputStalled?.(input.dispatchId);
-  if (!pending) return [];
-  const marker = `nudge ${input.dispatchId}`;
-  const events = store.events(input.goalId);
-  const nudges = events.filter(
-    item => item.type === 'decision-logged' && String((item.data as { note?: string }).note).startsWith(marker),
-  );
-  const record = (type: GoalEventType, data: unknown) =>
-    store.append(newEvent(input.goalId, type, data, new Date(now()).toISOString()));
-  if (nudges.length < 3) {
-    if (nudges.length && now() - Date.parse(nudges.at(-1)!.at) < 60_000) return [];
-    await runtime.nudge(input.terminal);
-    record('decision-logged', {
-      note: `${marker}: brief unsent in the composer; controller pressed Enter (${nudges.length + 1}/3)`,
-    });
-    return [`nudged ${input.dispatchId} (${nudges.length + 1}/3)`];
-  }
-  const notified = events.some(
-    item =>
-      item.type === 'human-notified' &&
-      (item.data as { kind?: string; dispatchId?: string }).kind === 'stalled' &&
-      (item.data as { dispatchId?: string }).dispatchId === input.dispatchId,
-  );
-  if (notified || now() - Date.parse(nudges.at(-1)!.at) < 60_000) return [];
-  record('human-notified', {
-    kind: 'stalled',
-    goalId: input.goalId,
-    dispatchId: input.dispatchId,
-    note: 'brief still unsent after three Enters',
-  });
-  return [`stalled ${input.dispatchId}; Human notified`];
-}
 
 /**
  * Non-APOS commits on the managed checkout since the base that touch this Goal's evidence: the
@@ -235,7 +186,7 @@ export function observeOwnerProgress(
   }
 }
 
-/** Watches an unsettled dispatch, then nudges it when its brief sits unsent: the two checks every wake runs together. */
+/** Observes an unsettled dispatch and its owner progress. */
 export async function watchAndUnstick(
   store: GoalRepository,
   runtime: RuntimeAdapter,
@@ -251,14 +202,7 @@ export async function watchAndUnstick(
           packageId: watch.packageId,
         })
       : []),
-    ...(await watchDispatch(store, runtime, now, watch)),
-    ...(await unstickDispatch(store, runtime, now, {
-      goalId: watch.goalId,
-      dispatchId: watch.dispatchId,
-      terminal: watch.terminal,
-      since,
-      requested: watch.requested,
-    })),
+    ...(await watchDispatch(store, runtime, now, { ...watch, since })),
   ];
 }
 

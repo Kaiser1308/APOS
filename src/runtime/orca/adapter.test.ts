@@ -668,39 +668,6 @@ describe('the agent behind each dispatch', () => {
       ).requested,
     ).toEqual({ agent: 'antigravity', model: 'g1' });
   });
-
-  it('reads the screen with the rules of the agent it names', async () => {
-    const unsent = [
-      '─'.repeat(40),
-      `> ${'Please read the brief file and continue. '.repeat(5)}`,
-      '─'.repeat(40),
-      'auto · Gemini',
-    ];
-    expect(await fake(unsent).composerPending('term_1', 'antigravity')).toBe(true);
-    expect(await fake(unsent).composerPending('term_1', 'claude')).toBe(false);
-    expect(
-      await fake(["[assistant] You've hit your weekly limit · resets 1am (Asia/Ho_Chi_Minh)"]).agentQuota(
-        'term_1',
-        'claude',
-      ),
-    ).toBe("You've hit your weekly limit · resets 1am (Asia/Ho_Chi_Minh)");
-    expect(await fake(['[assistant] done']).agentQuota('term_1', 'claude')).toBeUndefined();
-  });
-
-  it('falls back to worker-read --source auto when terminal read fails for a structured worker (#23)', async () => {
-    const runtime = new OrcaRuntime(args => {
-      if (args[0] === 'terminal' && args[1] === 'read')
-        throw new Error('error: archive_unavailable: Worker Dispatch ctx_1 has no terminal output');
-      if (args[0] === 'orchestration' && args[1] === 'worker-read')
-        return {
-          output: '[assistant]\n⚠ There was a network issue connecting to the server, please try again.',
-        };
-      return {};
-    });
-    expect(await runtime.agentQuota('structworker_1', 'antigravity', 'ctx_1')).toBe(
-      'There was a network issue connecting to the server, please try again.',
-    );
-  });
 });
 
 describe('handing work to another agent', () => {

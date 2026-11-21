@@ -26,9 +26,7 @@ A chat coordinator (a `structworker_*` Orca session) gets its mail pushed into t
 
 ## Terminals and agents
 
-Agent ids are Orca's: `codex`, `claude`, `antigravity`. `worker-start` runs the agent the way the user's "Chat | CLI" setting says; on this machine `--agent claude` opens a structured chat (handle `structworker_*`). Verified 2026-11-14 with Antigravity CLI 1.5.8: `--agent antigravity` opens a TUI terminal. Screen rules per agent live in `screens.ts`, written from the captures in `fixtures/screens/`.
-
-`terminal read` returns accumulated output by default; the screen rules need the rendered screen, so the adapter reads `--screen`. The result names its `source`: `screen`, or `screen-unavailable` for a chat worker, where Orca returns the transcript instead (no error).
+APOS observes Orca's structured worker and escalation signals. It reads only the `draft` field from `terminal read --screen` when available; terminal output is not interpreted and APOS never sends input to an agent. The 15-minute idle notice remains a fallback.
 
 `orchestration worker-keep-open --dispatch <id>` (old name `worker-retain`) returns `{ state: "retained", reason, processAction }`. A worker started in a new worktree is kept open from the start (`terminalResource.releaseState: "retained"`).
 

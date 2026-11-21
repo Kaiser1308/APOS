@@ -159,21 +159,6 @@ describe('Orca 1.4.265 mail: a consuming check marks its batch handled', () => {
 });
 
 describe('Orca 1.4.265 terminal and keep-open', () => {
-  it('reads the rendered screen, and still gets lines where Orca has no screen (a chat worker)', async () => {
-    const calls: string[][] = [];
-    const runtime = new OrcaRuntime(args => {
-      calls.push(args);
-      return fixture(
-        args[3] === 'term_295f92d8-b942-4781-833c-646fe4e47978'
-          ? 'terminal-read-screen'
-          : 'terminal-read-screen-unavailable',
-      );
-    });
-    expect(await runtime.composerPending('term_295f92d8-b942-4781-833c-646fe4e47978', 'codex')).toBe(false);
-    expect(await runtime.agentQuota('structworker_31e61bf0-470b-44ae-92a3-33400ff4e299', 'claude')).toBeUndefined();
-    expect(calls.every(args => args[0] === 'terminal' && args[1] === 'read' && args.includes('--screen'))).toBe(true);
-  });
-
   it('keeps a settled worker open with worker-keep-open, and skips one Orca already reports retained', async () => {
     const calls: string[][] = [];
     const settled = (releaseState: string) => (args: string[]) => {

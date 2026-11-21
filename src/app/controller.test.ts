@@ -306,7 +306,7 @@ it('acks a worker_done for a dispatch that is not current, so a lost reviewer ca
   };
   await new ControllerService(store, runtime).tick(dir);
   await new ControllerService(store, runtime).tick(dir);
-  expect(actions).toEqual(['check', 'ack', 'check', 'ack']);
+  expect(actions).toEqual(['check', 'ack', 'check', 'check', 'ack', 'check']);
   expect(
     store
       .events(spec.id)

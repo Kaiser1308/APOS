@@ -5,11 +5,8 @@ import { join } from 'node:path';
 import { SqliteStore } from '../store/sqlite.js';
 import { approval, proposal, spec } from '../domain/fixtures.test-support.js';
 import type { GoalEventType } from '../domain/transitions.js';
-import type { WorkPackageSpec } from '../domain/packages.js';
 import { watchDispatch } from './watch.js';
-import { MultiSupervisor } from './multi-supervisor.js';
 import { SoloSupervisor } from './solo-supervisor.js';
-import { LeadService } from './lead.js';
 import type { PackageRuntime, RuntimeAdapter } from '../ports/runtime.js';
 import type { RuntimeRef } from '../domain/runtime-refs.js';
 
@@ -19,7 +16,6 @@ afterEach(() => {
   for (const store of stores.splice(0)) store.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
-const QUOTA = "You've hit your weekly limit · resets 1am (Asia/Ho_Chi_Minh)";
 const T0 = Date.parse('2026-11-14T00:00:00.000Z');
 
 function open() {
@@ -90,33 +86,6 @@ describe('watchDispatch', () => {
     handoffHint: `apos handoff ${spec.id} --package WP-A --agent <other>`,
   });
 
-  it('names an exhausted agent once per dispatch, only after two quiet minutes, and then never as owner-idle', async () => {
-    const { dir, store, add, notices } = open();
-    add('goal-drafted', spec);
-    const idle = { minutes: 1 as number | undefined };
-    const agents: (string | undefined)[] = [];
-    const runtime = fakeRuntime(ref, idle, { quota: QUOTA }, agents);
-    expect(await watchDispatch(store, runtime, () => T0, input(dir))).toEqual([]);
-    idle.minutes = 3;
-    expect(await watchDispatch(store, runtime, () => T0, input(dir))).toEqual([
-      'worker ctx_1 stopped on an error (claude); Human notified',
-    ]);
-    expect(agents).toEqual(['claude']);
-    expect(await watchDispatch(store, runtime, () => T0, input(dir))).toEqual([]);
-    idle.minutes = 20;
-    expect(await watchDispatch(store, runtime, () => T0, input(dir))).toEqual([]);
-    expect(notices('agent-exhausted')).toHaveLength(1);
-    expect(notices('agent-exhausted')[0]).toMatchObject({
-      dispatchId: 'ctx_1',
-      role: 'worker',
-      agent: 'claude',
-      packageId: 'WP-A',
-      message: QUOTA,
-    });
-    expect(String(notices('agent-exhausted')[0].note)).toContain(`apos handoff ${spec.id} --package WP-A --agent`);
-    expect(notices('owner-idle')).toHaveLength(0);
-  });
-
   it('still reports a silent dispatch with no quota line as owner-idle at 15 minutes', async () => {
     const { dir, store, add, notices } = open();
     add('goal-drafted', spec);
@@ -135,114 +104,6 @@ describe('watchDispatch', () => {
     });
     expect(String(notices('owner-idle')[0].note)).toContain('omit `--agent`');
     expect(await watchDispatch(store, runtime, () => T0, input(dir))).toEqual([]);
-  });
-});
-
-describe('wired into every running dispatch', () => {
-  it('the Solo owner', async () => {
-    const { dir, store, add, notices } = open();
-    add('goal-drafted', spec);
-    add('goal-approved', approval);
-    add('goal-selected');
-    add('proposal-drafted', proposal);
-    add('proposal-approved');
-    const ref: RuntimeRef = {
-      runId: 'r',
-      taskId: 't',
-      dispatchId: 'ctx_1',
-      owner: 'lead',
-      repoPath: dir,
-      terminal: 'term_1',
-      requested: { agent: 'claude' },
-    };
-    add('dispatch-intended', 'k');
-    add('execution-started', ref);
-    const actions = await new SoloSupervisor(store, fakeRuntime(ref, { minutes: 3 }, { quota: QUOTA }), {
-      now: () => T0 + 60_000,
-    }).step(spec.id, dir);
-    expect(actions).toContain('lead ctx_1 stopped on an error (claude); Human notified');
-    expect(String(notices('agent-exhausted')[0].note)).toContain(`apos handoff ${spec.id} --agent`);
-  });
-
-  it('a Multi-WP package Worker', async () => {
-    const { dir, store, add, notices } = open();
-    const pkg: WorkPackageSpec = {
-      id: 'WP-01',
-      goalId: spec.id,
-      goalVersion: 1,
-      version: 1,
-      owner: 'worker-a',
-      outcome: 'QR intake',
-      scope: ['scanner'],
-      exclusions: [],
-      dependencies: [],
-      interfaces: ['checkIn(token)@v1'],
-      acceptance: [{ id: 'WP-AC-1', text: 'scan', goalAcceptanceId: 'AC-1' }],
-      integration: 'Lead integrates',
-    };
-    const second: WorkPackageSpec = {
-      ...pkg,
-      id: 'WP-02',
-      owner: 'worker-b',
-      outcome: 'History',
-      scope: ['history'],
-      acceptance: [{ id: 'WP-AC-2', text: 'history' }],
-    };
-    add('goal-drafted', spec);
-    add('goal-approved', approval);
-    add('goal-selected');
-    add('proposal-drafted', { ...proposal, mode: 'multi-wp' });
-    add('package-added', pkg);
-    add('package-added', second);
-    add('proposal-approved');
-    add('package-dispatch-intended', { packageId: 'WP-01', key: 'k1' });
-    add('package-started', {
-      packageId: 'WP-01',
-      ref: {
-        runId: 'run-1',
-        taskId: 'WP-01',
-        dispatchId: 'ctx_wp',
-        owner: 'worker',
-        repoPath: dir,
-        terminal: 'term_wp',
-        requested: { agent: 'claude' },
-      },
-    });
-    const ref: RuntimeRef = { runId: 'run-1', taskId: 'x', dispatchId: 'ctx_wp', owner: 'lead', repoPath: dir };
-    const actions = await new MultiSupervisor(store, fakeRuntime(ref, { minutes: 3 }, { quota: QUOTA }), {
-      now: () => T0 + 60_000,
-    }).step(spec.id, dir);
-    expect(actions).toContain('worker ctx_wp stopped on an error (claude); Human notified');
-    expect(notices('agent-exhausted')[0]).toMatchObject({ packageId: 'WP-01', role: 'worker' });
-    expect(String(notices('agent-exhausted')[0].note)).toContain('--package WP-01');
-  });
-
-  it('a Lead still planning', async () => {
-    const { dir, store, add, notices } = open();
-    add('goal-drafted', spec);
-    add('goal-approved', approval);
-    add('goal-selected');
-    add('lead-dispatch-intended', 'lk');
-    const lead = {
-      runId: 'r',
-      taskId: 't',
-      dispatchId: 'ctx_lead',
-      repoPath: dir,
-      terminal: 'term_lead',
-      worktreeId: 'repo::C:/lead',
-      baseCommit: 'a'.repeat(40),
-      requested: { agent: 'claude' },
-    };
-    add('lead-started', lead);
-    const ref: RuntimeRef = { ...lead, owner: 'lead' };
-    const actions = await new LeadService(
-      store,
-      fakeRuntime(ref, { minutes: 3 }, { quota: QUOTA }),
-      () => T0 + 60_000,
-    ).reconcile(spec.id);
-    expect(actions).toContain('lead ctx_lead stopped on an error (claude); Human notified');
-    expect(notices('agent-exhausted')[0]).toMatchObject({ role: 'lead', agent: 'claude' });
-    expect(notices('lead-idle')).toHaveLength(0);
   });
 });
 

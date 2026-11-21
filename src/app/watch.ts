@@ -4,8 +4,6 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 import type { RuntimeAdapter } from '../ports/runtime.js';
 import type { Role, RuntimeProfile } from '../domain/runtime-refs.js';
 
-/** Quiet minutes before the screen is read for an out-of-quota line; an agent that hit its limit goes idle at once. */
-export const QUOTA_CHECK_IDLE_MINUTES = 2;
 /** Minutes an unsettled dispatch may sit idle before the Human is told (the same quiet spell as the controller's idle watchdog). */
 export const OWNER_IDLE_MINUTES = 15;
 
@@ -23,26 +21,14 @@ export async function dispatchAgent(
   }
 }
 
-/** Reads the screen of a quiet dispatch for its agent's out-of-quota line; undefined when it is not quiet enough or nothing matches. */
+/** Compatibility for planning Lead supervision: quota is now reported by the controller from escalation mail. */
 export async function exhaustedAgent(
   runtime: RuntimeAdapter,
   input: { dispatchId: string; terminal?: string; requested?: { agent?: string }; idleMinutes?: number },
 ): Promise<{ agent?: string; message: string } | undefined> {
-  if (
-    !runtime.agentQuota ||
-    !input.terminal ||
-    input.idleMinutes === undefined ||
-    input.idleMinutes < QUOTA_CHECK_IDLE_MINUTES
-  )
-    return undefined;
-  const agent = await dispatchAgent(runtime, input.dispatchId, input.requested);
-  let message: string | undefined;
-  try {
-    message = await runtime.agentQuota(input.terminal, agent, input.dispatchId);
-  } catch {
-    return undefined;
-  }
-  return message ? { agent, message } : undefined;
+  void runtime;
+  void input;
+  return undefined;
 }
 
 export const exhaustedNote = (role: Role, agent: string | undefined, message: string, handoffHint: string) =>
@@ -139,8 +125,7 @@ export function recordExhausted(
 }
 
 /**
- * One controller pass over a running, unsettled dispatch: an out-of-quota line on its screen is reported once, naming
- * the agent and the handoff; otherwise a dispatch idle for `idleNoticeMinutes` is reported once as owner-idle.
+ * Observe official signals and report each condition once; retain the idle watchdog as a fallback.
  */
 export async function watchDispatch(
   store: GoalRepository,
@@ -158,23 +143,27 @@ export async function watchDispatch(
     /** Default OWNER_IDLE_MINUTES; null leaves idle reporting to the caller. */
     idleNoticeMinutes?: number | null;
     handoffHint: string;
+    since?: string;
   },
 ): Promise<string[]> {
-  let idleMinutes: number | undefined;
+  let observation: Awaited<ReturnType<RuntimeAdapter['inspect']>>;
   try {
-    idleMinutes = (
-      await runtime.inspect({
+    const messages = await runtime.checkRun?.(input.runId).catch(() => undefined);
+    observation = await runtime.inspect(
+      {
         runId: input.runId,
         taskId: '',
         dispatchId: input.dispatchId,
         owner: 'lead',
         repoPath: input.repoPath,
-      })
-    ).idleMinutes;
+      },
+      messages?.messages,
+    );
   } catch {
     return [];
   }
-  if (idleMinutes === undefined) return [];
+  const idleMinutes = observation.idleMinutes;
+  const signals = observation.agentSignals;
   const seen = (kind: string) =>
     store
       .events(input.goalId)
@@ -199,28 +188,38 @@ export async function watchDispatch(
         new Date(now()).toISOString(),
       ),
     );
-  if (seen('agent-exhausted')) return [];
-  const exhausted = await exhaustedAgent(runtime, {
-    dispatchId: input.dispatchId,
-    terminal: input.terminal,
-    requested: input.requested,
-    idleMinutes,
-  });
-  if (exhausted) {
+  if (signals?.quotaExhausted && !seen('agent-exhausted')) {
+    const agent = await dispatchAgent(runtime, input.dispatchId, input.requested);
     recordExhausted(store, now, {
-      goalId: input.goalId,
-      dispatchId: input.dispatchId,
-      role: input.role,
-      agent: exhausted.agent,
+      ...input,
+      agent,
       model: input.requested?.model,
-      packageId: input.packageId,
-      message: exhausted.message,
-      handoffHint: input.handoffHint,
+      message: 'Orca reported usage limit reached',
     });
-    return [
-      `${input.role} ${input.dispatchId} stopped on an error (${exhausted.agent ?? 'unknown agent'}); Human notified`,
-    ];
+    return [`${input.role} ${input.dispatchId} out of quota; Human notified`];
   }
+  if (signals?.stopReason && !seen('stopped-without-done')) {
+    record({ kind: 'stopped-without-done', note: `Orca reported stop reason: ${signals.stopReason}` });
+    return [`${input.role} ${input.dispatchId} stopped without done; Human notified`];
+  }
+  if ((signals?.waitingOnHuman || signals?.agentWait) && !seen('waiting-on-human')) {
+    record({ kind: 'waiting-on-human', note: 'The agent is waiting for human input.' });
+    return [`${input.role} ${input.dispatchId} waiting on human; Human notified`];
+  }
+  if (
+    (signals?.stage === 'turn_start_unobserved' ||
+      (signals?.stage === 'input_accepted' &&
+        input.since !== undefined &&
+        now() - Date.parse(input.since) >= 60_000 &&
+        idleMinutes !== undefined &&
+        idleMinutes >= 1) ||
+      (typeof signals?.draft === 'string' && signals.draft.trim().length > 0)) &&
+    !seen('stalled')
+  ) {
+    record({ kind: 'stalled', note: 'The agent turn has not started or its brief remains unsent.' });
+    return [`stalled ${input.dispatchId}; Human notified`];
+  }
+  if (seen('agent-exhausted') || idleMinutes === undefined) return [];
   const threshold = input.idleNoticeMinutes === undefined ? OWNER_IDLE_MINUTES : input.idleNoticeMinutes;
   if (threshold === null || idleMinutes < threshold || seen('owner-idle')) return [];
   const minutes = Math.round(idleMinutes);

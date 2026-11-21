@@ -1,8 +1,12 @@
-﻿# WP-SIGNALS v4 attempt 1
+# WP-SIGNALS v4 attempt 1
 
 apos-core: e584144aec5c5784
 
 reviewedHead: 78f085a810dfaf32495d016ee9b506c99e9531e6
+
+## Follow-up
+
+The Lead subsequently reported that APOS PR #37 (a798755) fixed dependency setup in the controller gate. See `WP-SIGNALS-v4-followup.md` for the follow-up verification; the original failure below remains historical evidence, and the controller will rerun CHK-2.
 
 ## Result
 

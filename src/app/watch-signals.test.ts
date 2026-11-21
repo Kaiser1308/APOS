@@ -21,6 +21,8 @@ describe('supervision using captured Orca 1.4.265 signals', () => {
     dispatchId: string,
     draft = '',
     idle = '2m ago',
+    elapsed = 120_000,
+    compact?: Record<string, unknown>,
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'apos-signals-watch-'));
     dirs.push(dir);
@@ -31,10 +33,10 @@ describe('supervision using captured Orca 1.4.265 signals', () => {
       calls.push(args);
       if (args[0] === 'terminal') return { terminal: { draft, tail: ['not interpreted'] } };
       if (args[1] === 'check') return { messages };
-      if (args.includes('--compact')) return { activity: 'idle', lastActivity: idle };
+      if (args.includes('--compact')) return compact ?? { activity: 'idle', lastActivity: idle };
       return shown;
     });
-    await watchDispatch(store, runtime, () => 120_000, {
+    await watchDispatch(store, runtime, () => elapsed, {
       goalId: spec.id,
       dispatchId,
       runId: 'run',
@@ -52,13 +54,23 @@ describe('supervision using captured Orca 1.4.265 signals', () => {
     return notices.map(n => n.kind);
   }
   const full = () => fixture('worker-show-full').result as Record<string, unknown>;
-  it('reports unobserved start and overdue input accepted', async () => {
+  it('reports an unobserved start, reconstructed from Orca worker-start source', async () => {
+    // Orca 1.4.265 source: C:/Users/thien/AppData/Local/Programs/orca/resources/app.asar.unpacked/out/cli/orchestration/workers/worker-start-agent-view.js:8
     const shown = full();
-    const worker = shown.worker as Record<string, unknown>;
-    worker.stage = 'turn_start_unobserved';
+    (shown.worker as Record<string, unknown>).stage = 'turn_start_unobserved';
     expect(await observe(shown, [], 'ctx_4198479649aa')).toContain('stalled');
-    worker.stage = 'input_accepted';
-    expect(await observe(shown, [], 'ctx_4198479649aa', '', 'unknown')).toContain('stalled');
+  });
+  it('reports real input_accepted only when dispatch and idle ages are both overdue', async () => {
+    // Full and concise captures belong to the same live dispatch; the capture itself is working.
+    const shown = full();
+    const concise = fixture('worker-show').result as Record<string, unknown>;
+    expect((shown.worker as Record<string, unknown>).stage).toBe('input_accepted');
+    expect(concise.activity).toBe('working');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', '2m ago', 120_000, concise)).not.toContain('stalled');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', 'unknown')).not.toContain('stalled');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', '59s ago')).not.toContain('stalled');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', '2m ago', 59_999)).not.toContain('stalled');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', '1m ago', 60_000)).toContain('stalled');
   });
   it('reports quota and stop escalations', async () => {
     expect(await observe(full(), [fixture('escalation-quota')], 'ctx_d14ba59ed017')).toContain('agent-exhausted');

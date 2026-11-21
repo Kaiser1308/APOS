@@ -209,7 +209,11 @@ export async function watchDispatch(
   }
   if (
     (signals?.stage === 'turn_start_unobserved' ||
-      (signals?.stage === 'input_accepted' && input.since !== undefined && now() - Date.parse(input.since) >= 60_000) ||
+      (signals?.stage === 'input_accepted' &&
+        input.since !== undefined &&
+        now() - Date.parse(input.since) >= 60_000 &&
+        idleMinutes !== undefined &&
+        idleMinutes >= 1) ||
       (typeof signals?.draft === 'string' && signals.draft.trim().length > 0)) &&
     !seen('stalled')
   ) {

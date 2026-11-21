@@ -11,12 +11,14 @@ import type {
   RuntimeRef,
 } from '../domain/runtime-refs.js';
 
+export type SignalJson = string | number | boolean | null | SignalJson[] | { [key: string]: SignalJson };
+
 /** Official Orca signal values; absent fields are unknown. */
 export type AgentSignalsV1 = {
   stage?: string;
-  agentWait?: unknown;
+  agentWait?: SignalJson;
   waitingOnHuman?: boolean;
-  draft?: unknown;
+  draft?: SignalJson;
   stopReason?: string;
   quotaExhausted: boolean;
 };

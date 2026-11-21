@@ -1,0 +1,21 @@
+{
+  "id": "msg_chaterr_380580ac2a0f6bb82165a096",
+  "run_id": "run_c7ad094ede2e",
+  "delivery_contract": "current_delivery",
+  "from_handle": "structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4",
+  "to_handle": "run:run_c7ad094ede2e",
+  "subject": "Agent hit an error: Claude hit its session limit.",
+  "body": "Worker structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4 hit an error while running task \"G2 run-use isolation\" (task_6dda866926f7).\nError: Claude hit its session limit.\nDetails from the agent: You've hit your 5-hour limit · resets 1:40pm (Asia/Ho_Chi_Minh)\nThe task is still assigned to this chat, which keeps its history.",
+  "type": "escalation",
+  "priority": "high",
+  "thread_id": null,
+  "payload": "{\"taskId\":\"task_6dda866926f7\",\"dispatchId\":\"ctx_d14ba59ed017\",\"handle\":\"structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4\",\"sessionId\":\"1dece091-98f6-4daa-9ad7-f47bb32a402f\",\"agent\":\"claude\",\"turnOutcome\":\"failure\",\"requestId\":\"legacy:claude:5c977a75-11c9-450e-b725-eba804c78999:turn-lifecycle%3A7b91f494-9882-4bc6-b430-c96dee9e8985\",\"failureKind\":\"usageLimitReached\",\"error\":\"Claude hit its session limit.\",\"detail\":\"You've hit your 5-hour limit · resets 1:40pm (Asia/Ho_Chi_Minh)\"}",
+  "read": 1,
+  "sequence": 714,
+  "created_at": "2026-11-21T03:57:46Z",
+  "delivered_at": "2026-11-21T03:57:46Z",
+  "sender_pane_key": null,
+  "pointer_enter_pending": 0,
+  "pointer_pty_id": null,
+  "pointer_process_incarnation": null
+}

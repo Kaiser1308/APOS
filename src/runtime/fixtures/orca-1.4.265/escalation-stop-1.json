@@ -1,0 +1,21 @@
+{
+  "id": "msg_stop_764680c176249720f867ff13",
+  "run_id": "run_c7ad094ede2e",
+  "delivery_contract": "current_delivery",
+  "from_handle": "structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4",
+  "to_handle": "run:run_c7ad094ede2e",
+  "subject": "Worker stopped without reporting",
+  "body": "Worker structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4 ended its turn without sending worker_done for task \"G2 run-use isolation\" (task_6dda866926f7).\nThe Dispatch is still open. Answer it with your Orca CLI's `orchestration send --to dispatch:ctx_d14ba59ed017 --subject \"<topic>\" --body \"<guidance>\"`, retry it, or stop the worker.\nIf it is idle on purpose, leave it: its later idle turns are not reported until you write to it.\nLast output:\nĐang chờ Codex review vòng 3.\nFull output: orchestration worker-read --dispatch ctx_d14ba59ed017",
+  "type": "escalation",
+  "priority": "high",
+  "thread_id": null,
+  "payload": "{\"taskId\":\"task_6dda866926f7\",\"dispatchId\":\"ctx_d14ba59ed017\",\"handle\":\"structworker_8068fa33-0c3c-4e25-a9df-4b83c8076bc4\",\"stopReason\":\"finished\"}",
+  "read": 1,
+  "sequence": 712,
+  "created_at": "2026-11-21T03:57:15Z",
+  "delivered_at": "2026-11-21T03:57:15Z",
+  "sender_pane_key": null,
+  "pointer_enter_pending": 0,
+  "pointer_pty_id": null,
+  "pointer_process_incarnation": null
+}

@@ -202,17 +202,14 @@ export async function watchDispatch(
     record({ kind: 'stopped-without-done', note: `Orca reported stop reason: ${signals.stopReason}` });
     return [`${input.role} ${input.dispatchId} stopped without done; Human notified`];
   }
-  if ((signals?.waitingOnHuman || signals?.agentWait) && !seen('waiting-on-human')) {
+  if (signals?.waitingOnHuman || signals?.agentWait) {
+    if (seen('waiting-on-human')) return [];
     record({ kind: 'waiting-on-human', note: 'The agent is waiting for human input.' });
     return [`${input.role} ${input.dispatchId} waiting on human; Human notified`];
   }
   if (
     (signals?.stage === 'turn_start_unobserved' ||
-      (signals?.stage === 'input_accepted' &&
-        input.since !== undefined &&
-        now() - Date.parse(input.since) >= 60_000 &&
-        idleMinutes !== undefined &&
-        idleMinutes >= 1) ||
+      (signals?.stage === 'input_accepted' && input.since !== undefined && now() - Date.parse(input.since) >= 60_000) ||
       (typeof signals?.draft === 'string' && signals.draft.trim().length > 0)) &&
     !seen('stalled')
   ) {

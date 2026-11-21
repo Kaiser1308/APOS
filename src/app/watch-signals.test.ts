@@ -58,7 +58,7 @@ describe('supervision using captured Orca 1.4.265 signals', () => {
     worker.stage = 'turn_start_unobserved';
     expect(await observe(shown, [], 'ctx_4198479649aa')).toContain('stalled');
     worker.stage = 'input_accepted';
-    expect(await observe(shown, [], 'ctx_4198479649aa')).toContain('stalled');
+    expect(await observe(shown, [], 'ctx_4198479649aa', '', 'unknown')).toContain('stalled');
   });
   it('reports quota and stop escalations', async () => {
     expect(await observe(full(), [fixture('escalation-quota')], 'ctx_d14ba59ed017')).toContain('agent-exhausted');

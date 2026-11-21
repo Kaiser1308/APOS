@@ -116,14 +116,16 @@ export function messagesOf(value: unknown): OrcaMessage[] {
 const workerSignalsSchema = z.looseObject({
   worker: z
     .looseObject({ stage: z.string().optional().catch(undefined), draft: z.json().optional().catch(undefined) })
-    .optional(),
+    .optional()
+    .catch(undefined),
   observation: z
     .looseObject({
       agentWait: z.json().optional().catch(undefined),
       waitingOnHuman: z.boolean().optional().catch(undefined),
       draft: z.json().optional().catch(undefined),
     })
-    .optional(),
+    .optional()
+    .catch(undefined),
   waitingOnHuman: z.boolean().optional().catch(undefined),
   draft: z.json().optional().catch(undefined),
 });

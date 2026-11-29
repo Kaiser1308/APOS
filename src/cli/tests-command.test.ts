@@ -1,6 +1,9 @@
 import { afterEach, expect, it } from 'vitest';
 import { runCli } from '../cli.js';
 import { cleanProjects, goodTests, testingProject } from '../app/test-lock.test-support.js';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { newEvent } from '../app/events.js';
 
 afterEach(() => {
   process.exitCode = undefined;
@@ -35,6 +38,85 @@ it('says there is no lock yet while the Goal is testing, and a package cannot be
   await expect(p.invoke('package', 'submit', p.goalId, 'WP-MAIN', '--commit', p.base)).rejects.toThrow(
     /acceptance tests are not locked yet: run `apos tests submit` first/,
   );
+}, 60_000);
+
+it('allows a proposal revision before locking tests', async () => {
+  const p = await testingProject();
+  const plan = { ...p.state().proposal!, version: 2 };
+  p.close();
+  const file = join(p.dir, 'plan.json');
+  writeFileSync(file, JSON.stringify(plan));
+  await expect(
+    runCli(['--repo', p.dir, 'lead', 'propose', '--file', file], { home: p.home, write: () => undefined }),
+  ).resolves.toBeUndefined();
+}, 60_000);
+
+it('rejects both proposal event types while a lock exists, before writing the event', async () => {
+  const { lockedProject } = await import('../app/test-lock.test-support.js');
+  const p = await lockedProject();
+  const plan = { ...p.state().proposal!, version: 2 };
+  const count = p.journal.events(p.goalId).length;
+  for (const type of ['proposal-drafted', 'proposal-revised'] as const)
+    expect(() => p.journal.append(newEvent(p.goalId, type, plan))).toThrow(/locked tests/);
+  expect(p.journal.events(p.goalId)).toHaveLength(count);
+  expect(p.state().testLock?.commit).toBe(p.lockCommit);
+}, 60_000);
+
+it('replays historical proposal revisions that followed a lock unchanged', async () => {
+  const { lockedProject } = await import('../app/test-lock.test-support.js');
+  const { EventLog } = await import('../store/event-log.js');
+  const { ProjectJournal } = await import('../store/journal.js');
+  const p = await lockedProject();
+  const plan = { ...p.state().proposal!, version: 2 };
+  p.close();
+  const event = newEvent(p.goalId, 'proposal-revised', plan);
+  new EventLog(p.home).append(event);
+  const opened = ProjectJournal.open(p.dir, p.home);
+  try {
+    expect(opened.journal.events(p.goalId).at(-1)).toEqual(event);
+    expect(opened.journal.getGoal(p.goalId)).toMatchObject({ status: 'planned', proposal: { version: 2 } });
+    expect(opened.journal.getGoal(p.goalId)?.testLock).toBeUndefined();
+  } finally {
+    opened.close();
+  }
+}, 60_000);
+
+it('keeps the lock when a Multi-WP package is revised', async () => {
+  const { lockedProject } = await import('../app/test-lock.test-support.js');
+  const wp = (id: string, paths: string[], acceptance: object[]) => ({
+    id,
+    goalId: 'GOAL-001',
+    goalVersion: 1,
+    version: 1,
+    owner: 'worker',
+    outcome: 'outcome',
+    scope: ['scope'],
+    exclusions: [],
+    dependencies: [],
+    interfaces: ['api@v1'],
+    acceptance,
+    integration: 'integrate',
+    paths,
+    stubPaths: id === 'WP-01' ? ['src/stub.txt'] : [],
+  });
+  const first = wp('WP-01', ['src/**', 'tests/unit/**'], [{ id: 'AC', text: 'works', goalAcceptanceId: 'AC-1' }]);
+  const second = wp('WP-02', ['other/**'], [{ id: 'LOCAL', text: 'other' }]);
+  const p = await lockedProject({ plan: { mode: 'multi-wp' }, packages: [first, second] });
+  p.close();
+  const file = join(p.dir, 'package.json');
+  writeFileSync(file, JSON.stringify({ ...first, version: 2, scope: ['new approach'] }));
+  await runCli(['--repo', p.dir, 'package', 'revise', p.goalId, '--file', file, '--reason', 'pivot'], {
+    home: p.home,
+    write: () => undefined,
+  });
+  const { ProjectJournal } = await import('../store/journal.js');
+  const opened = ProjectJournal.open(p.dir, p.home);
+  try {
+    expect(opened.journal.getGoal(p.goalId)?.testLock?.commit).toBe(p.lockCommit);
+    expect(opened.journal.getGoal(p.goalId)?.packages?.['WP-01']?.spec.version).toBe(2);
+  } finally {
+    opened.close();
+  }
 }, 60_000);
 
 it('refuses a bad suite with exit 1 and every problem, then locks a good one and shows it', async () => {

@@ -3,6 +3,8 @@ import {
   existsSync,
   fsyncSync,
   mkdirSync,
+  lstatSync,
+  realpathSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -23,15 +25,27 @@ export function controllerHome(
   repoPath: string,
   root: string = process.env.APOS_HOME ?? join(homedir(), '.apos'),
 ): string {
-  const repo = resolve(repoPath);
-  const key = createHash('sha256').update(repo.toLowerCase()).digest('hex').slice(0, 12);
-  return join(
-    root,
-    'projects',
-    `${basename(repo)
+  const input = resolve(repoPath);
+  const repo = realpathSync.native(input);
+  const name = (path: string) =>
+    basename(path)
       .toLowerCase()
-      .replace(/[^a-z0-9._-]/g, '_')}-${key}`,
-  );
+      .replace(/[^a-z0-9._-]/g, '_');
+  const hash = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 12);
+  const home = join(root, 'projects', `v2-${name(repo)}-${hash(repo)}`);
+  for (const path of new Set([input, repo])) {
+    const legacy = join(root, 'projects', `${name(path)}-${hash(path.toLowerCase())}`);
+    try {
+      lstatSync(legacy);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+      throw error;
+    }
+    throw new InvariantError(
+      `Possible legacy controller state: ${legacy}. Stop all APOS processes, inspect and back up the state, and verify its owner before manually restoring it to ${home}. See README controller state recovery.`,
+    );
+  }
+  return home;
 }
 
 type Line<E = GoalEvent> = { event: E; prev: string; hash: string };

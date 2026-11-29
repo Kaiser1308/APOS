@@ -12,8 +12,6 @@ jobs:
       matrix:
         workers: [default, '2']
     env:
-      TEMP: ${{ runner.temp }}
-      TMP: ${{ runner.temp }}
       GIT_AUTHOR_NAME: apos-ci
       GIT_AUTHOR_EMAIL: ci@example.invalid
       GIT_COMMITTER_NAME: apos-ci
@@ -29,6 +27,9 @@ jobs:
         run: node scripts/maintenance-diagnostic.mjs
       - name: Measure twice without changing CI
         shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           node -e "const os=require('node:os'); console.log(JSON.stringify({platform:process.platform, release:os.release(), image:process.env.ImageOS, imageVersion:process.env.ImageVersion, cpus:os.cpus().length, availableParallelism:os.availableParallelism(), node:process.version}))"
           git --version

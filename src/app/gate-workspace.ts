@@ -77,29 +77,26 @@ function copyDependencies(
   destinationRoot: string,
   ancestors = new Set<string>(),
 ): void {
-  const original = lstatSync(source);
-  const info = statSync(source);
-  if (original.isSymbolicLink()) {
-    const real = realpathSync(source);
-    const within = relative(sourceRoot, real);
-    if (externalTo(sourceRoot, real)) throw new Error(`Dependency link points outside node_modules: ${source}`);
-    if (info.isDirectory() && ancestors.has(real)) throw new Error(`Cyclic dependency link: ${source}`);
-    const mapped = join(destinationRoot, within);
-    const target = process.platform === 'win32' && info.isDirectory() ? mapped : relative(dirname(destination), mapped);
-    symlinkSync(target, destination, info.isDirectory() ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file');
-    return;
-  }
-  if (info.isFile()) {
-    copyFileSync(source, destination, constants.COPYFILE_FICLONE);
-    return;
-  }
-  if (!info.isDirectory()) throw new Error(`Unsupported dependency entry: ${source}`);
-  const real = realpathSync(source);
-  if (ancestors.has(real)) throw new Error(`Cyclic dependency link: ${source}`);
-  const next = new Set(ancestors).add(real);
+  const key = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path);
+  const next = new Set(ancestors).add(key(source));
   mkdirSync(destination);
-  for (const name of readdirSync(source))
-    copyDependencies(join(source, name), join(destination, name), sourceRoot, destinationRoot, next);
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name);
+    const to = join(destination, entry.name);
+    // Some filesystems do not report entry types. Fall back to lstat for those entries only.
+    const info = entry.isFile() || entry.isDirectory() || entry.isSymbolicLink() ? entry : lstatSync(from);
+    if (info.isSymbolicLink()) {
+      const real = realpathSync(from);
+      const targetInfo = statSync(from);
+      if (externalTo(sourceRoot, real)) throw new Error(`Dependency link points outside node_modules: ${from}`);
+      if (targetInfo.isDirectory() && next.has(key(real))) throw new Error(`Cyclic dependency link: ${from}`);
+      const mapped = join(destinationRoot, relative(sourceRoot, real));
+      const target = process.platform === 'win32' && targetInfo.isDirectory() ? mapped : relative(dirname(to), mapped);
+      symlinkSync(target, to, targetInfo.isDirectory() ? (process.platform === 'win32' ? 'junction' : 'dir') : 'file');
+    } else if (info.isDirectory()) copyDependencies(from, to, sourceRoot, destinationRoot, next);
+    else if (info.isFile()) copyFileSync(from, to, constants.COPYFILE_FICLONE);
+    else throw new Error(`Unsupported dependency entry: ${from}`);
+  }
 }
 
 /**

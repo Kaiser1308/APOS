@@ -29,7 +29,12 @@ const name = rawName === '-' ? '' : rawName;
 const tc = (n, extra = '') => '<testcase classname="suite" name="' + n + '">' + extra + '</testcase>';
 const skip = n => tc(n, '<skipped/>');
 let cases;
-if (mode === 'unit') cases = '<testcase file="unit.test.ts" classname="suite" name="same"/>';
+if (mode === 'both-files') cases = '<testcase file="a.ts" classname="suite" name="same"/><testcase file="b.ts" classname="suite" name="same"/>';
+else if (mode === 'one-file') cases = '<testcase file="b.ts" classname="suite" name="same"/>';
+else if (mode === 'part-path') cases = '<testcase file="tests/x.ts" classname="tests/x.ts" name="same"/>';
+else if (mode === 'system-path') cases = '<testcase file="app/tests/x.ts" classname="app/tests/x.ts" name="same"/>';
+else if (mode === 'literal-suffix') cases = '<testcase file="a.ts" classname="suite" name="case#2"/>';
+else if (mode === 'unit') cases = '<testcase file="unit.test.ts" classname="suite" name="same"/>';
 else if (mode === 'acceptance') cases = '<testcase file="acceptance.test.ts" classname="suite" name="same"/>';
 else if (mode === 'broken') cases = '<testcase';
 else if (mode === 'empty') cases = '';
@@ -153,12 +158,12 @@ it('reports overlapping test identities without blocking the default probe', asy
 it('enforces strict overlap unless the pair has an explicit reason', async () => {
   for (const allowed of [[], [{ layers: ['L1', 'L2'], reason: 'different environments' }]]) {
     const { dir, commit } = await repoWith(
-      { L1: [junit('ok')], L2: [junit('ok')] },
+      { L1: [junit('unit')], L2: [junit('unit')] },
       { overlap: { strict: true, allowed } },
     );
     const report = await probeSetup(dir, commit, deps());
     expect(report.ok).toBe(allowed.length > 0);
-    expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('identity incomplete');
+    expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('1 unique tests');
   }
 });
 
@@ -187,6 +192,64 @@ it('does not assert no overlap when a test file is missing', async () => {
   const comparison = report.results.find(item => item.tool === 'overlap')?.reason;
   expect(comparison).toContain('independence');
   expect(comparison).not.toContain('No observed overlap');
+});
+
+it('does not claim distinct tests when JUnit occurrence suffixes change between reports', async () => {
+  const { dir, commit } = await repoWith(
+    { L1: [junit('both-files')], L2: [junit('one-file')] },
+    { overlap: { strict: true } },
+  );
+  const report = await probeSetup(dir, commit, deps());
+  const row = report.results.find(item => item.tool === 'overlap');
+  expect(report.ok).toBe(false);
+  expect(row?.reason).toContain('unverified');
+  expect(row?.reason).not.toContain('3 unique tests');
+  expect(row?.reason).not.toContain('0 possible duplicate executions');
+});
+
+it('treats a literal suffix in a JUnit test name as part of its identity', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('literal-suffix')], L2: [junit('literal-suffix')] });
+  const report = await probeSetup(dir, commit, deps());
+  const row = report.results.find(item => item.tool === 'overlap');
+  expect(row?.reason).toContain('1 unique tests');
+  expect(row?.reason).toContain('suite::case#2');
+});
+
+it('fails strict comparison with missing identity even if the pair is allowed', async () => {
+  const { dir, commit } = await repoWith(
+    { L1: [junit('ok')], L2: [junit('ok')] },
+    {
+      overlap: { strict: true, allowed: [{ layers: ['L1', 'L2'], reason: 'different environments' }] },
+    },
+  );
+  const report = await probeSetup(dir, commit, deps());
+  expect(report.ok).toBe(false);
+  expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('unique count unverified');
+});
+
+it('matches a file-based JUnit classname across part and system roots', async () => {
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit('part-path', { command: 'node ../tool.js {report} part-path' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+      },
+      system: { L2: [junit('system-path')] },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
+  expect(row?.reason).toContain('WARNING overlap');
+  expect(row?.reason).toContain('1 unique tests');
 });
 
 it('detects overlap between a part and a system layer', async () => {

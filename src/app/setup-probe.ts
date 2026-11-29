@@ -237,7 +237,10 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
               tests: item.tests.flatMap(test => {
                 if (!test.file || root === '.') return [test];
                 const prefix = `${root}/`;
-                return test.file.startsWith(prefix) ? [{ ...test, file: test.file.slice(prefix.length) }] : [];
+                if (!test.file.startsWith(prefix)) return [];
+                const file = test.file.slice(prefix.length);
+                const id = test.id.startsWith(`${test.file}::`) ? `${file}${test.id.slice(test.file.length)}` : test.id;
+                return [{ ...test, file, id }];
               }),
             }));
     const entries = [...own, ...system.filter(item => item.tests.length)];
@@ -250,7 +253,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       for (const test of entry.tests) {
         if (test.status === 'skip') continue;
         executions++;
-        if (!test.file) uncertain = true;
+        if (!test.file || test.identityUnstable) uncertain = true;
         const key = JSON.stringify([test.file ?? '', test.id]);
         const owners = identities.get(key) ?? new Set<string>();
         owners.add(entry.layer);
@@ -270,7 +273,10 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       pair => !parsed.setup.overlap?.allowed.some(item => item.layers.slice().sort().join(':') === pair),
     );
     const pairSummary = [...pairs].map(([pair, count]) => `${pair.replace(':', '/')} ${count}`).join(', ');
-    const strictFailure = parsed.setup.overlap?.strict && unapproved.length > 0;
+    const strictFailure = parsed.setup.overlap?.strict && (unapproved.length > 0 || uncertain);
+    const counts = uncertain
+      ? `${identities.size} observed identities; unique and duplicate counts unverified`
+      : `${identities.size} unique tests, ${executions - identities.size} duplicate executions (${executions ? (((executions - identities.size) / executions) * 100).toFixed(1) : 0}%)`;
     const examples = duplicates
       .slice(0, 5)
       .map(([key, owners]) => {
@@ -287,7 +293,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       layer: 'comparison',
       tool: 'overlap',
       ok: !strictFailure,
-      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${identities.size} ${uncertain ? 'observed identities (unique tests unverified)' : 'unique tests'}, ${executions - identities.size} ${uncertain ? 'possible duplicate executions' : 'duplicate executions'} (${executions ? (((executions - identities.size) / executions) * 100).toFixed(1) : 0}%)${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file missing); independence and unique count unverified' : ''}`,
+      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${counts}${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file missing or report-order suffix); independence and unique count unverified' : ''}`,
     });
   }
   // The pattern rows say nothing about a tool: a setup with no tool at all still proves nothing.

@@ -168,8 +168,8 @@ export function inspectTests(input: InspectInput): Inspection {
     for (const { part, layer } of layers.values()) {
       const where = setup.parts[part]!;
       const result = input.runner.layerTests(commit, part, where.root, layer, where.layers[layer] ?? []);
-      if (result.problems.length) ran = false;
-      problems.push(...(target === outcomes ? result.problems : []));
+      if (result.problems.length || result.processFailures.length) ran = false;
+      problems.push(...result.problems, ...result.processFailures);
       target.push({ part, layer, tests: result.tests });
     }
   };

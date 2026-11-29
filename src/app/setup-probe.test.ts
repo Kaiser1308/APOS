@@ -33,6 +33,11 @@ if (mode === 'both-files') cases = '<testcase file="a.ts" classname="suite" name
 else if (mode === 'one-file') cases = '<testcase file="b.ts" classname="suite" name="same"/>';
 else if (mode === 'part-path') cases = '<testcase file="tests/x.ts" classname="tests/x.ts" name="same"/>';
 else if (mode === 'system-path') cases = '<testcase file="app/tests/x.ts" classname="app/tests/x.ts" name="same"/>';
+else if (mode === 'system-dot') cases = '<testcase file="./app/tests/x.ts" classname="./app/tests/x.ts" name="same"/>';
+else if (mode === 'part-dot') cases = '<testcase file="./tests/x.ts" classname="./tests/x.ts" name="same"/>';
+else if (mode === 'system-absolute') cases = '<testcase file="/outside/app/tests/x.ts" classname="/outside/app/tests/x.ts" name="same"/>';
+else if (mode === 'part-module') cases = '<testcase file="tests/test_x.py" classname="tests.test_x" name="same"/>';
+else if (mode === 'system-module') cases = '<testcase file="app/tests/test_x.py" classname="app.tests.test_x" name="same"/>';
 else if (mode === 'literal-suffix') cases = '<testcase file="a.ts" classname="suite" name="case#2"/>';
 else if (mode === 'unit') cases = '<testcase file="unit.test.ts" classname="suite" name="same"/>';
 else if (mode === 'acceptance') cases = '<testcase file="acceptance.test.ts" classname="suite" name="same"/>';
@@ -250,6 +255,36 @@ it('matches a file-based JUnit classname across part and system roots', async ()
   const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
   expect(row?.reason).toContain('WARNING overlap');
   expect(row?.reason).toContain('1 unique tests');
+});
+
+it.each([
+  ['part-path', 'system-dot', 'WARNING overlap'],
+  ['part-dot', 'system-path', 'WARNING overlap'],
+  ['part-path', 'system-absolute', 'unverified'],
+  ['part-module', 'system-module', 'unverified'],
+])('compares paths safely for %s and %s', async (partMode, systemMode, expected) => {
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit(partMode, { command: `node ../tool.js {report} ${partMode}` })] },
+          needsHuman: [],
+          forbid: [],
+        },
+      },
+      system: { L2: [junit(systemMode)] },
+      overlap: { strict: true },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  expect(report.ok).toBe(false);
+  expect(report.results.find(item => item.part === 'app' && item.tool === 'overlap')?.reason).toContain(expected);
 });
 
 it('detects overlap between a part and a system layer', async () => {

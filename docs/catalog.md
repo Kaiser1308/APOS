@@ -160,4 +160,4 @@ overlap:
       reason: Same tests run in different environments
 ```
 
-The declaration applies to each part. Strict mode also fails when identities cannot be verified, including missing file evidence or JUnit IDs disambiguated by report order; an allowed pair does not establish identity. Counts describe the reports the probe could read, not tests omitted by a selector.
+The declaration applies to each part. Strict mode also fails when identities cannot be verified, including missing or absolute file paths, ambiguous classnames, or JUnit IDs disambiguated by report order; an allowed pair does not establish identity. Relative paths are normalized within the repository; paths that escape it do not identify a part. Counts describe the reports the probe could read, not tests omitted by a selector.

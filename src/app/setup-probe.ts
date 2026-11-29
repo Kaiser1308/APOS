@@ -18,6 +18,7 @@ import { fillRunOne } from '../domain/run-one.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { noTestsReason, type NoTestsSignals } from '../domain/results/no-tests.js';
 import type { CatalogEntry } from '../domain/catalog.js';
+import { hasAmbiguousClassnames, normalizeProbeTest, probePath } from './probe-identity.js';
 
 export type ProbeDeps = {
   codec: SetupCodec;
@@ -225,7 +226,9 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     });
   }
   for (const part of new Set(observed.map(item => item.part))) {
-    const own = observed.filter(item => item.part === part);
+    const own = observed
+      .filter(item => item.part === part)
+      .map(item => ({ ...item, tests: item.tests.map(normalizeProbeTest) }));
     const root = parsed.setup.parts[part]?.root;
     const system =
       root === undefined
@@ -234,9 +237,12 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
             .filter(item => item.part === 'system')
             .map(item => ({
               ...item,
-              tests: item.tests.flatMap(test => {
-                if (!test.file || root === '.') return [test];
-                const prefix = `${root}/`;
+              tests: item.tests.flatMap(raw => {
+                const test = normalizeProbeTest(raw);
+                const safeRoot = root === '.' ? '.' : probePath(root);
+                if (!test.file || !safeRoot) return [{ ...test, identityUnstable: true }];
+                if (safeRoot === '.') return [test];
+                const prefix = `${safeRoot}/`;
                 if (!test.file.startsWith(prefix)) return [];
                 const file = test.file.slice(prefix.length);
                 const id = test.id.startsWith(`${test.file}::`) ? `${file}${test.id.slice(test.file.length)}` : test.id;
@@ -248,7 +254,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     if (layers.length < 2) continue;
     const identities = new Map<string, Set<string>>();
     let executions = 0;
-    let uncertain = false;
+    let uncertain = hasAmbiguousClassnames(entries);
     for (const entry of entries)
       for (const test of entry.tests) {
         if (test.status === 'skip') continue;
@@ -293,7 +299,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       layer: 'comparison',
       tool: 'overlap',
       ok: !strictFailure,
-      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${counts}${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file missing or report-order suffix); independence and unique count unverified' : ''}`,
+      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${counts}${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file, classname or report-order suffix); independence and unique count unverified' : ''}`,
     });
   }
   // The pattern rows say nothing about a tool: a setup with no tool at all still proves nothing.

@@ -243,7 +243,9 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
                 if (!test.file || !safeRoot) return [{ ...test, identityUnstable: true }];
                 if (safeRoot === '.') return [test];
                 const prefix = `${safeRoot}/`;
-                if (!test.file.startsWith(prefix)) return [];
+                // A system command may change cwd before generating its report, so an unprefixed
+                // relative path does not prove the test belongs outside this part.
+                if (!test.file.startsWith(prefix)) return [{ ...test, identityUnstable: true }];
                 const file = test.file.slice(prefix.length);
                 const id = test.id.startsWith(`${test.file}::`) ? `${file}${test.id.slice(test.file.length)}` : test.id;
                 return [{ ...test, file, id }];
@@ -299,7 +301,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       layer: 'comparison',
       tool: 'overlap',
       ok: !strictFailure,
-      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${counts}${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file, classname or report-order suffix); independence and unique count unverified' : ''}`,
+      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${counts}${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file, scope, classname or report-order suffix); independence and unique count unverified' : ''}`,
     });
   }
   // The pattern rows say nothing about a tool: a setup with no tool at all still proves nothing.

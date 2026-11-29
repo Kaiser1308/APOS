@@ -38,6 +38,7 @@ else if (mode === 'part-dot') cases = '<testcase file="./tests/x.ts" classname="
 else if (mode === 'system-absolute') cases = '<testcase file="/outside/app/tests/x.ts" classname="/outside/app/tests/x.ts" name="same"/>';
 else if (mode === 'part-module') cases = '<testcase file="tests/test_x.py" classname="tests.test_x" name="same"/>';
 else if (mode === 'system-module') cases = '<testcase file="app/tests/test_x.py" classname="app.tests.test_x" name="same"/>';
+else if (mode === 'other-part') cases = '<testcase file="other/tests/x.ts" classname="other/tests/x.ts" name="same"/>';
 else if (mode === 'literal-suffix') cases = '<testcase file="a.ts" classname="suite" name="case#2"/>';
 else if (mode === 'unit') cases = '<testcase file="unit.test.ts" classname="suite" name="same"/>';
 else if (mode === 'acceptance') cases = '<testcase file="acceptance.test.ts" classname="suite" name="same"/>';
@@ -255,6 +256,38 @@ it('matches a file-based JUnit classname across part and system roots', async ()
   const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
   expect(row?.reason).toContain('WARNING overlap');
   expect(row?.reason).toContain('1 unique tests');
+});
+
+it.each(['package-relative', 'other-part'])('does not silently exclude system report path: %s', async mode => {
+  const systemCommand =
+    mode === 'package-relative' ? 'cd app && node ../tool.js {report} part-path' : 'node tool.js {report} other-part';
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit('part-path', { command: 'node ../tool.js {report} part-path' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+        other: { root: 'other', layers: {}, needsHuman: [], forbid: [] },
+      },
+      system: { L2: [junit(mode, { command: systemCommand })] },
+      overlap: { strict: true },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  mkdirSync(join(dir, 'other', 'tests'), { recursive: true });
+  writeFileSync(join(dir, 'other', 'tests', 'x.ts'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
+  expect(report.ok).toBe(false);
+  expect(row?.reason).toContain('unverified');
+  expect(row?.reason).not.toContain('WARNING overlap');
 });
 
 it.each([

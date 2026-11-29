@@ -117,7 +117,7 @@ node dist/cli.js --repo /path/to/project init
 
 To get a shared `apos` command instead of `node dist/cli.js`, run `npm run build && npm link` once (it works through the symlink `npm link` and `npm install -g` create).
 
-`init` commits `.apos/project.yaml`, copies of the role skills under `.apos/skills/` (`apos-core` as `_core/execute.md`, plus `pm`, `lead`, `worker`, `reviewer`) and entrypoint copies under `.claude/skills/` and `.agents/skills/`. `init` also writes a short block, between `<!-- apos:begin ... -->` and `<!-- apos:end -->`, into `AGENTS.md` (created if missing) so that every agent of the project knows it must go through APOS: Goals and roles, done only when `apos package submit` is green, no edits to `.apos/` or locked tests, no Human commands. Running `init` again replaces only the text between the markers; the rest of the file is kept byte for byte. `CLAUDE.md` is created with `@AGENTS.md`; an existing one without that line gets a marked block holding it, and one that already imports `AGENTS.md` is left alone. Both files go into the same commit (a file with uncommitted edits of yours is written but left for you to commit). Pass `--no-agents-md` to skip both. `init` refuses a missing skill or one written for another contract version (`apos-contract: 3`).
+`init` commits `.apos/project.yaml`, copies of the role skills under `.apos/skills/` (`apos-core` as `_core/execute.md`, plus `pm`, `lead`, `worker`, `reviewer`, `tester`) and entrypoint copies under `.claude/skills/` and `.agents/skills/`. `init` also writes a short block, between `<!-- apos:begin ... -->` and `<!-- apos:end -->`, into `AGENTS.md` (created if missing) so that every agent of the project knows it must go through APOS: Goals and roles, done only when `apos package submit` is green, no edits to `.apos/` or locked tests, no Human commands. Running `init` again replaces only the text between the markers; the rest of the file is kept byte for byte. `CLAUDE.md` is created with `@AGENTS.md`; an existing one without that line gets a marked block holding it, and one that already imports `AGENTS.md` is left alone. Both files go into the same commit (a file with uncommitted edits of yours is written but left for you to commit). Pass `--no-agents-md` to skip both. `init` refuses a missing skill or one written for another contract version (`apos-contract: 3`).
 
 **Skills: two copies.** `skills/` in this repo is the stable copy and the default. A copy under development can be tried with `init --skills <dir>` or `APOS_SKILLS`. To bring one over:
 
@@ -126,7 +126,7 @@ npm run skills:check   -- /path/to/Custom-Skills   # report differences, change 
 npm run skills:promote -- /path/to/Custom-Skills   # copy into skills/, then run the tests and commit
 ```
 
-`APOS_DEV_SKILLS` can replace the path argument. `npm run skills:check` alone verifies that the bundled skills are intact.
+`APOS_DEV_SKILLS` can replace the path argument. `npm run skills:check` alone verifies that the bundled skills are intact. To inspect installed entrypoints, run `apos --repo /path/to/project skills-check` (optionally with `--skills <dir>`). This read-only comparison ignores CRLF/LF differences and reports missing, different, or unreadable paths. An unreadable entrypoint is preserved for manual inspection. A difference may be an old copy or a customization; APOS cannot determine which. Compare the reported file against its selected source, for example `diff -u skills/apos-lead/SKILL.md .agents/skills/apos-lead/SKILL.md`, and update it manually if desired. Re-running `init` installs missing entrypoints and reports differences while preserving existing files.
 
 ## Quick start
 
@@ -491,6 +491,7 @@ Global option: `--repo <path>` (managed Git project; default: the current direct
 
 | Command | Purpose |
 | --- | --- |
+| `skills-check [--skills <dir>]` | Compare installed entrypoints with the selected source without writing files. |
 | `init [--skills <dir>] [--no-agents-md]` | Initialize `.apos` in a Git project, and tell its agents (`AGENTS.md`, `CLAUDE.md`) that it uses APOS. |
 | `migrate` | Import APOS v1 Goal histories into the controller log. |
 | `setup draft [--part <name>=<dir>[:<stack>]]... [--force]` | Write a draft `.apos/project.yaml` from the tool catalog (not committed). |

@@ -29,7 +29,20 @@ const name = rawName === '-' ? '' : rawName;
 const tc = (n, extra = '') => '<testcase classname="suite" name="' + n + '">' + extra + '</testcase>';
 const skip = n => tc(n, '<skipped/>');
 let cases;
-if (mode === 'broken') cases = '<testcase';
+if (mode === 'both-files') cases = '<testcase file="a.ts" classname="suite" name="same"/><testcase file="b.ts" classname="suite" name="same"/>';
+else if (mode === 'one-file') cases = '<testcase file="b.ts" classname="suite" name="same"/>';
+else if (mode === 'part-path') cases = '<testcase file="tests/x.ts" classname="tests/x.ts" name="same"/>';
+else if (mode === 'system-path') cases = '<testcase file="app/tests/x.ts" classname="app/tests/x.ts" name="same"/>';
+else if (mode === 'system-dot') cases = '<testcase file="./app/tests/x.ts" classname="./app/tests/x.ts" name="same"/>';
+else if (mode === 'part-dot') cases = '<testcase file="./tests/x.ts" classname="./tests/x.ts" name="same"/>';
+else if (mode === 'system-absolute') cases = '<testcase file="/outside/app/tests/x.ts" classname="/outside/app/tests/x.ts" name="same"/>';
+else if (mode === 'part-module') cases = '<testcase file="tests/test_x.py" classname="tests.test_x" name="same"/>';
+else if (mode === 'system-module') cases = '<testcase file="app/tests/test_x.py" classname="app.tests.test_x" name="same"/>';
+else if (mode === 'other-part') cases = '<testcase file="other/tests/x.ts" classname="other/tests/x.ts" name="same"/>';
+else if (mode === 'literal-suffix') cases = '<testcase file="a.ts" classname="suite" name="case#2"/>';
+else if (mode === 'unit') cases = '<testcase file="unit.test.ts" classname="suite" name="same"/>';
+else if (mode === 'acceptance') cases = '<testcase file="acceptance.test.ts" classname="suite" name="same"/>';
+else if (mode === 'broken') cases = '<testcase';
 else if (mode === 'empty') cases = '';
 else if (mode === 'second-broken' || mode === 'second-missing') {
   const n = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0;
@@ -139,6 +152,209 @@ describe('probeSetup test patterns', () => {
       '2 patterns compile; tests under tests/**',
     );
   }, 90_000);
+});
+
+it('reports overlapping test identities without blocking the default probe', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('ok')], L2: [junit('ok')] });
+  const report = await probeSetup(dir, commit, deps());
+  expect(report.ok).toBe(true);
+  expect(report.results.find(item => item.tool === 'overlap')?.reason).toMatch(/suite::a/);
+});
+
+it('enforces strict overlap unless the pair has an explicit reason', async () => {
+  for (const allowed of [[], [{ layers: ['L1', 'L2'], reason: 'different environments' }]]) {
+    const { dir, commit } = await repoWith(
+      { L1: [junit('unit')], L2: [junit('unit')] },
+      { overlap: { strict: true, allowed } },
+    );
+    const report = await probeSetup(dir, commit, deps());
+    expect(report.ok).toBe(allowed.length > 0);
+    expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('1 unique tests');
+  }
+});
+
+it('does not conflate equal names in different test files', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('unit')], L2: [junit('acceptance')] });
+  const report = await probeSetup(dir, commit, deps());
+  expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('No observed overlap');
+});
+
+it('reports repeated executions within one layer without presenting them as layer overlap', async () => {
+  const { dir, commit } = await repoWith({
+    L1: [junit('unit'), junit('unit', { id: 'other' })],
+    L2: [junit('acceptance')],
+  });
+  const report = await probeSetup(dir, commit, deps());
+  const comparison = report.results.find(item => item.tool === 'overlap')?.reason;
+  expect(comparison).toContain('No observed overlap');
+  expect(comparison).toContain('3 layer executions');
+  expect(comparison).toContain('2 unique tests');
+  expect(comparison).toContain('1 duplicate executions');
+});
+
+it('does not assert no overlap when a test file is missing', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('ok')], L2: [junit('acceptance')] });
+  const report = await probeSetup(dir, commit, deps());
+  const comparison = report.results.find(item => item.tool === 'overlap')?.reason;
+  expect(comparison).toContain('independence');
+  expect(comparison).not.toContain('No observed overlap');
+});
+
+it('does not claim distinct tests when JUnit occurrence suffixes change between reports', async () => {
+  const { dir, commit } = await repoWith(
+    { L1: [junit('both-files')], L2: [junit('one-file')] },
+    { overlap: { strict: true } },
+  );
+  const report = await probeSetup(dir, commit, deps());
+  const row = report.results.find(item => item.tool === 'overlap');
+  expect(report.ok).toBe(false);
+  expect(row?.reason).toContain('unverified');
+  expect(row?.reason).not.toContain('3 unique tests');
+  expect(row?.reason).not.toContain('0 possible duplicate executions');
+});
+
+it('treats a literal suffix in a JUnit test name as part of its identity', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('literal-suffix')], L2: [junit('literal-suffix')] });
+  const report = await probeSetup(dir, commit, deps());
+  const row = report.results.find(item => item.tool === 'overlap');
+  expect(row?.reason).toContain('1 unique tests');
+  expect(row?.reason).toContain('suite::case#2');
+});
+
+it('fails strict comparison with missing identity even if the pair is allowed', async () => {
+  const { dir, commit } = await repoWith(
+    { L1: [junit('ok')], L2: [junit('ok')] },
+    {
+      overlap: { strict: true, allowed: [{ layers: ['L1', 'L2'], reason: 'different environments' }] },
+    },
+  );
+  const report = await probeSetup(dir, commit, deps());
+  expect(report.ok).toBe(false);
+  expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('unique count unverified');
+});
+
+it('matches a file-based JUnit classname across part and system roots', async () => {
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit('part-path', { command: 'node ../tool.js {report} part-path' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+      },
+      system: { L2: [junit('system-path')] },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
+  expect(row?.reason).toContain('WARNING overlap');
+  expect(row?.reason).toContain('1 unique tests');
+});
+
+it.each(['package-relative', 'other-part'])('does not silently exclude system report path: %s', async mode => {
+  const systemCommand =
+    mode === 'package-relative' ? 'cd app && node ../tool.js {report} part-path' : 'node tool.js {report} other-part';
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit('part-path', { command: 'node ../tool.js {report} part-path' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+        other: { root: 'other', layers: {}, needsHuman: [], forbid: [] },
+      },
+      system: { L2: [junit(mode, { command: systemCommand })] },
+      overlap: { strict: true },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  mkdirSync(join(dir, 'other', 'tests'), { recursive: true });
+  writeFileSync(join(dir, 'other', 'tests', 'x.ts'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  const row = report.results.find(item => item.part === 'app' && item.tool === 'overlap');
+  expect(report.ok).toBe(false);
+  expect(row?.reason).toContain('unverified');
+  expect(row?.reason).not.toContain('WARNING overlap');
+});
+
+it.each([
+  ['part-path', 'system-dot', 'WARNING overlap'],
+  ['part-dot', 'system-path', 'WARNING overlap'],
+  ['part-path', 'system-absolute', 'unverified'],
+  ['part-module', 'system-module', 'unverified'],
+])('compares paths safely for %s and %s', async (partMode, systemMode, expected) => {
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        app: {
+          root: 'app',
+          layers: { L1: [junit(partMode, { command: `node ../tool.js {report} ${partMode}` })] },
+          needsHuman: [],
+          forbid: [],
+        },
+      },
+      system: { L2: [junit(systemMode)] },
+      overlap: { strict: true },
+    },
+  );
+  mkdirSync(join(dir, 'app'));
+  writeFileSync(join(dir, 'app', 'placeholder'), 'fixture');
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixture');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  expect(report.ok).toBe(false);
+  expect(report.results.find(item => item.part === 'app' && item.tool === 'overlap')?.reason).toContain(expected);
+});
+
+it('detects overlap between a part and a system layer', async () => {
+  const { dir, commit } = await repoWith({ L1: [junit('unit')] }, { system: { L2: [junit('unit')] } });
+  const report = await probeSetup(dir, commit, deps());
+  expect(report.results.find(item => item.tool === 'overlap')?.reason).toContain('unit.test.ts');
+});
+
+it('does not compare same-named tests belonging to different parts', async () => {
+  const { dir, git } = await repoWith(
+    {},
+    {
+      parts: {
+        first: {
+          root: 'first',
+          layers: { L1: [junit('unit', { command: 'node ../tool.js {report} unit' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+        second: {
+          root: 'second',
+          layers: { L2: [junit('unit', { command: 'node ../tool.js {report} unit' })] },
+          needsHuman: [],
+          forbid: [],
+        },
+      },
+    },
+  );
+  for (const part of ['first', 'second']) {
+    mkdirSync(join(dir, part));
+    writeFileSync(join(dir, part, 'placeholder'), 'fixture');
+  }
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'part fixtures');
+  const report = await probeSetup(dir, git('rev-parse', 'HEAD'), deps());
+  expect(report.ok).toBe(true);
+  expect(report.results.filter(item => item.tool === 'overlap')).toEqual([]);
 });
 
 describe('probeSetup', () => {

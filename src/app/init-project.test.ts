@@ -1,13 +1,75 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { initProject } from './init-project.js';
+import { runCli } from '../cli-app.js';
+
+const copyFailure = vi.hoisted(() => ({ target: '' }));
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal<typeof NodeFs>();
+  return {
+    ...actual,
+    copyFileSync: (...args: Parameters<typeof actual.copyFileSync>) => {
+      if (args[1] === copyFailure.target) throw Object.assign(new Error('permission denied'), { code: 'EPERM' });
+      return actual.copyFileSync(...args);
+    },
+  };
+});
 
 const dirs: string[] = [];
 afterEach(() => {
+  copyFailure.target = '';
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+it('preserves an existing directory even when Windows copy would return EPERM', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-copy-eperm-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const target = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  fs.mkdirSync(target, { recursive: true });
+  copyFailure.target = target;
+  await expect(initProject(dir, undefined, undefined, { agentsMd: false })).resolves.toBeUndefined();
+  expect(fs.lstatSync(target).isDirectory()).toBe(true);
+});
+
+it('propagates a real copy permission error when the destination does not exist', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-copy-denied-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const denied = join(dir, '.claude/skills/apos-pm/SKILL.md');
+  copyFailure.target = denied;
+  await expect(initProject(dir, undefined, undefined, { agentsMd: false })).rejects.toThrow('permission denied');
+  expect(existsSync(denied)).toBe(false);
+});
+
+it('reports unreadable entrypoints during init and read-only checks without replacing them', async () => {
+  const { mkdirSync, symlinkSync, lstatSync, readlinkSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'apos-unreadable-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const directory = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  const dangling = join(dir, '.claude/skills/apos-worker/SKILL.md');
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(join(dangling, '..'), { recursive: true });
+  if (process.platform !== 'win32') symlinkSync('missing-custom-skill', dangling);
+  const messages: string[] = [];
+  await runCli(['--repo', dir, 'init', '--no-agents-md'], { write: message => messages.push(message) });
+  expect(messages.join('\n')).toMatch(/apos-lead\/SKILL.md.*(unreadable|cannot read)/i);
+  if (process.platform !== 'win32') expect(messages.join('\n')).toMatch(/apos-worker\/SKILL.md.*unreadable/i);
+  expect(lstatSync(directory).isDirectory()).toBe(true);
+  if (process.platform !== 'win32') expect(readlinkSync(dangling)).toBe('missing-custom-skill');
+  const head = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  messages.length = 0;
+  await runCli(['--repo', dir, 'skills-check'], { write: message => messages.push(message) });
+  expect(messages.join('\n')).toMatch(/apos-lead\/SKILL.md.*(unreadable|cannot read)/i);
+  if (process.platform !== 'win32') expect(messages.join('\n')).toMatch(/apos-worker\/SKILL.md.*unreadable/i);
+  expect(execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' })).toBe(head);
+  if (process.platform !== 'win32') expect(readlinkSync(dangling)).toBe('missing-custom-skill');
 });
 it('initializes a managed Git project twice without losing the first state', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'apos-init-'));
@@ -62,4 +124,32 @@ it('installs the role skills where Codex and Antigravity read them too, without 
   expect(committed).toContain('.agents/skills/apos-pm/SKILL.md');
   expect(committed).toContain('.apos/skills/tester.md');
   expect(committed).not.toContain('.agents/skills/apos-lead/SKILL.md');
+});
+
+it('reports missing and different entrypoints without treating line endings as drift or changing custom files', async () => {
+  const { readFileSync, writeFileSync, rmSync } = await import('node:fs');
+  const { checkSkillEntrypoints } = await import('./init-project.js');
+  const dir = mkdtempSync(join(tmpdir(), 'apos-drift-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  await initProject(dir);
+  const lead = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  const worker = join(dir, '.agents/skills/apos-worker/SKILL.md');
+  const tester = join(dir, '.agents/skills/apos-tester/SKILL.md');
+  writeFileSync(lead, readFileSync(lead, 'utf8').replace('apos-contract: 3', 'apos-contract: 3\nold instructions'));
+  writeFileSync(worker, readFileSync(worker, 'utf8').replace(/\n/g, '\r\n'));
+  rmSync(tester);
+  const custom = join(dir, '.claude/skills/apos-lead/SKILL.md');
+  writeFileSync(custom, 'my custom instructions');
+  const report = checkSkillEntrypoints(dir);
+  expect(report).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: '.agents/skills/apos-lead/SKILL.md', state: 'different' }),
+      expect.objectContaining({ path: '.agents/skills/apos-tester/SKILL.md', state: 'missing' }),
+      expect.objectContaining({ path: '.claude/skills/apos-lead/SKILL.md', state: 'different' }),
+    ]),
+  );
+  expect(report.some(item => item.path.includes('apos-worker'))).toBe(false);
+  await initProject(dir);
+  expect(readFileSync(custom, 'utf8')).toBe('my custom instructions');
 });

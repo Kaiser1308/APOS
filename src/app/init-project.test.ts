@@ -1,4 +1,6 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,9 +8,43 @@ import { execFileSync } from 'node:child_process';
 import { initProject } from './init-project.js';
 import { runCli } from '../cli-app.js';
 
+const copyFailure = vi.hoisted(() => ({ target: '' }));
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal<typeof NodeFs>();
+  return {
+    ...actual,
+    copyFileSync: (...args: Parameters<typeof actual.copyFileSync>) => {
+      if (args[1] === copyFailure.target) throw Object.assign(new Error('permission denied'), { code: 'EPERM' });
+      return actual.copyFileSync(...args);
+    },
+  };
+});
+
 const dirs: string[] = [];
 afterEach(() => {
+  copyFailure.target = '';
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+it('preserves an existing directory even when Windows copy would return EPERM', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-copy-eperm-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const target = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  fs.mkdirSync(target, { recursive: true });
+  copyFailure.target = target;
+  await expect(initProject(dir, undefined, undefined, { agentsMd: false })).resolves.toBeUndefined();
+  expect(fs.lstatSync(target).isDirectory()).toBe(true);
+});
+
+it('propagates a real copy permission error when the destination does not exist', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-copy-denied-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const denied = join(dir, '.claude/skills/apos-pm/SKILL.md');
+  copyFailure.target = denied;
+  await expect(initProject(dir, undefined, undefined, { agentsMd: false })).rejects.toThrow('permission denied');
+  expect(existsSync(denied)).toBe(false);
 });
 
 it('reports unreadable entrypoints during init and read-only checks without replacing them', async () => {

@@ -109,6 +109,13 @@ export async function initProject(
       mkdirSync(targetDir, { recursive: true });
       const target = join(targetDir, 'SKILL.md');
       try {
+        lstatSync(target); // Includes dangling symlinks, which belong to the user too.
+        continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      try {
+        // An entry may appear after lstat; never replace it.
         copyFileSync(source, target, constants.COPYFILE_EXCL);
         files.push(target);
       } catch (error) {

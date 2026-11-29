@@ -169,7 +169,15 @@ export class ProjectJournal implements GoalRepository {
   private validateEvent(event: GoalEvent): GoalState {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
-    if (this.store.getGoal(event.goalId)?.status === 'legacy')
+    const current = this.store.getGoal(event.goalId);
+    if (
+      (event.type === 'proposal-drafted' || event.type === 'proposal-revised') &&
+      (current?.testLock || current?.pendingRevision)
+    )
+      throw new UserError(
+        `${event.goalId} has locked tests or a pending test revision: proposal changes are unavailable; use tests revise for test changes or package revise for Multi-WP scope changes`,
+      );
+    if (current?.status === 'legacy')
       throw new UserError(
         `${event.goalId} is a legacy Goal recorded by an older APOS that dispatched agents: it is read-only. Draft a new Goal to continue the work`,
       );
@@ -180,7 +188,7 @@ export class ProjectJournal implements GoalRepository {
       if (pinned !== undefined && !this.projectLog.history().approvals.some(item => item.version === pinned))
         throw new UserError(`Setup version ${pinned} was never approved: a Goal can only pin an approved setup`);
     }
-    return applyEvent(this.store.getGoal(event.goalId), event);
+    return applyEvent(current, event);
   }
 
   /** Renders the readable Goal record from controller state. Appetite never leaves the controller. */

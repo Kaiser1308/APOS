@@ -19,7 +19,7 @@ it.skipIf(!available)(
             L2: [
               {
                 id: 'ctest',
-                command: 'cmake -S . -B build && ctest --test-dir build --output-junit {report}',
+                command: 'cmake -S . -B build && ctest --test-dir build -C Debug --output-junit {report}',
                 format: 'junit',
                 testFileRequired: true,
               },
@@ -47,6 +47,10 @@ it.skipIf(!available)(
       },
       'tests',
     );
+    const run = p.runner.layerTests(commit, 'app', '.', 'L2', setup.parts.app.layers.L2);
+    expect(run.problems).toEqual([]);
+    expect(run.processFailures).toEqual([]);
+    expect(run.tests).toEqual([expect.objectContaining({ status: 'pass' })]);
     const result = await p.service.submit(p.goalId, commit, 'tester');
     expect(result.ok).toBe(false);
     expect(result.problems.join('\n')).toContain('cannot tell which file holds this test');

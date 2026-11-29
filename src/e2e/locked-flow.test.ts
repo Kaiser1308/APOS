@@ -38,6 +38,7 @@ type Stack = {
   testId: string;
   lockedTest: string;
   l1Test: string;
+  l1Other: string;
   implement: Record<string, string>;
   sensitive: [string, string];
   check: string;
@@ -55,6 +56,7 @@ const python: Stack = {
     '.gitignore': '__pycache__/\n.pytest_cache/\n',
     'pyproject.toml': '[project]\nname = "x"\nversion = "0"\n[tool.pytest.ini_options]\npythonpath = ["."]\n',
     'tests/test_unit.py': 'def test_unit():\n    assert True\n',
+    'tests/test_other.py': 'def test_other():\n    assert True\n',
     'tests/acceptance/test_smoke.py': 'def test_smoke():\n    assert True\n',
     'tests/integration/test_flow.py': 'def test_flow():\n    assert True\n',
   },
@@ -66,6 +68,7 @@ const python: Stack = {
   testId: 'tests.acceptance.test_calc::test_add',
   lockedTest: 'tests/acceptance/test_calc.py',
   l1Test: 'tests/test_unit.py',
+  l1Other: 'tests/test_other.py',
   implement: { 'calc.py': 'def add(a, b):\n    return a + b\n' },
   sensitive: ['pyproject.toml', '\n# bumped\n'],
   check: 'pytest -q',
@@ -85,6 +88,7 @@ const typescript: Stack = {
     'package.json': '{"name":"x","version":"0.0.0","type":"module","devDependencies":{"vitest":"*"}}\n',
     'package-lock.json': `${JSON.stringify({ name: 'x', lockfileVersion: 3, requires: true, packages: {} })}\n`,
     'src/unit.test.ts': "import { it, expect } from 'vitest';\nit('unit', () => expect(1).toBe(1));\n",
+    'src/other.test.ts': "import { it, expect } from 'vitest';\nit('other', () => expect(1).toBe(1));\n",
     'src/smoke.acceptance.test.ts': "import { it, expect } from 'vitest';\nit('smoke', () => expect(1).toBe(1));\n",
     'src/flow.integration.test.ts': "import { it, expect } from 'vitest';\nit('flow', () => expect(1).toBe(1));\n",
   },
@@ -100,6 +104,7 @@ const typescript: Stack = {
   testId: 'src/calc.acceptance.test.ts::adds',
   lockedTest: 'src/calc.acceptance.test.ts',
   l1Test: 'src/unit.test.ts',
+  l1Other: 'src/other.test.ts',
   implement: { 'src/calc.ts': 'export const add = (a: number, b: number): number => a + b;\n' },
   sensitive: ['package.json', ''],
   check: 'npx vitest run',
@@ -257,6 +262,11 @@ describe.each([
       const lost = worker('lose-l1', { ...stack.implement, [stack.l1Test]: null });
       expect(await submit(lost)).toBe(1);
       expect(p.said()).toMatch(/APOS-INVENTORY fail: test missing: app\.L1::/);
+
+      // A failed runner with no tests is not reliable evidence of which tests went missing.
+      const empty = worker('lose-all-l1', { ...stack.implement, [stack.l1Test]: null, [stack.l1Other]: null });
+      expect(await submit(empty)).toBe(1);
+      expect(p.said()).toMatch(/APOS-INVENTORY unverifiable: .*app\.L1 .*command exited/);
 
       // 5. A sensitive file needs a decision; an agent approves; the same commit is green and the Goal verified.
       const [sensitive, extra] = stack.sensitive;

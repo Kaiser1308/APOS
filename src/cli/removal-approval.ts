@@ -38,8 +38,8 @@ export function removalApproval(
       LAYER_IDS.find(item => item === id) && where ? where.layers[id as keyof typeof where.layers] : undefined;
     if (!where || !tools?.length) continue;
     const got = runner.layerTests(commit, part!, where.root, id as (typeof LAYER_IDS)[number], tools);
-    if (got.problems.length)
-      problems.push(`${layer} did not run on ${commit.slice(0, 12)}: ${got.problems.join('; ')}`);
+    const runProblems = [...got.problems, ...got.processFailures];
+    if (runProblems.length) problems.push(`${layer} did not run on ${commit.slice(0, 12)}: ${runProblems.join('; ')}`);
     else ran[layer] = got.tests.map(test => testKey(part!, id!, test.id));
   }
   problems.push(...removalProblems(state.spec, ran));

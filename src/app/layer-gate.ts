@@ -289,6 +289,8 @@ export class LayerGate {
       head.push(got.tests);
     }
     const atBase = input.base ? runner.layerTests(input.base, run.part, root, run.layer, [tool]) : undefined;
+    if (!maintenance && atBase?.processFailures.length)
+      return unverifiable(checkId, `${label}: base process failed: ${atBase.processFailures.join('; ')}`);
     // The base is the yardstick: a base run that did not give a readable result leaves nothing to measure against, and the
     // delivery's failures would all look new.
     if (maintenance && atBase && (atBase.problems.length || atBase.processFailures.length))

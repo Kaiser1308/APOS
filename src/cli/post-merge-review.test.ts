@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { runCli } from '../cli.js';
 import { cleanProjects, lockedProject } from '../app/test-lock.test-support.js';
 import { ReviewBlockService } from '../app/review-block.js';
@@ -11,6 +11,27 @@ afterEach(() => {
   process.exitCode = undefined;
   cleanProjects();
 });
+
+it('does not record review advice from a passing report when the test process failed', async () => {
+  const p = await lockedProject();
+  const delivery = p.commit({ 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' }, 'implement');
+  expect((await p.submit(delivery)).result).toBe('green');
+  p.git('checkout', '-qb', 'review', p.state().verifiedCommit!);
+  const review = p.commit({ 'tests/unit/review.t': 'case review pass\n' }, 'review');
+  const run = p.runner.layerTests.bind(p.runner);
+  vi.spyOn(p.runner, 'layerTests').mockImplementation((...args) => {
+    const result = run(...args);
+    return args[0] === review ? { ...result, processFailures: ['review process failed after reporting pass'] } : result;
+  });
+  const service = new ReviewBlockService(p.journal, {
+    repoPath: p.dir,
+    runner: p.runner,
+    loadSetup: state => p.loadSetup(state),
+  });
+  await expect(service.block(p.goalId, 'WP-MAIN', review, 'reviewer')).rejects.toThrow(
+    'review process failed after reporting pass',
+  );
+}, 120_000);
 
 async function reviewed(scope: 'package' | 'integration', overridden = false, tampered = true) {
   const pkg = {

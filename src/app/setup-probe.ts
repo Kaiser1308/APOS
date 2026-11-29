@@ -58,6 +58,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
   const workspaces = deps.workspaces ?? new GitWorktreeFactory({ executor });
   const timeoutMs = deps.timeoutMs ?? 600_000;
   const results: ProbeResult[] = [];
+  const observed: { part: string; layer: string; tests: TestOutcome[] }[] = [];
 
   const runner = new ToolRunner(repo, {
     artifactRoot: join(deps.artifactRoot, 'probe'),
@@ -142,6 +143,8 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     }
     if (tool.testFileRequired && report.kind === 'tests' && report.tests.some(test => !test.file))
       summary += ', test-file linkage unverified; tests submit cannot lock tests without file evidence';
+    if (report.kind === 'tests' && ['L1', 'L2', 'L3'].includes(layer))
+      observed.push({ part, layer, tests: report.tests });
     return { ok: true, reason: summary };
   };
 
@@ -219,6 +222,72 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       reason: bad.length
         ? `not a valid regular expression: ${bad.join(', ')}`
         : `${patterns.length} patterns compile; tests under ${setup.tests.paths.join(', ')}`,
+    });
+  }
+  for (const part of new Set(observed.map(item => item.part))) {
+    const own = observed.filter(item => item.part === part);
+    const root = parsed.setup.parts[part]?.root;
+    const system =
+      root === undefined
+        ? []
+        : observed
+            .filter(item => item.part === 'system')
+            .map(item => ({
+              ...item,
+              tests: item.tests.flatMap(test => {
+                if (!test.file || root === '.') return [test];
+                const prefix = `${root}/`;
+                return test.file.startsWith(prefix) ? [{ ...test, file: test.file.slice(prefix.length) }] : [];
+              }),
+            }));
+    const entries = [...own, ...system.filter(item => item.tests.length)];
+    const layers = [...new Set(entries.map(item => item.layer))];
+    if (layers.length < 2) continue;
+    const identities = new Map<string, Set<string>>();
+    let executions = 0;
+    let uncertain = false;
+    for (const entry of entries)
+      for (const test of entry.tests) {
+        if (test.status === 'skip') continue;
+        executions++;
+        if (!test.file) uncertain = true;
+        const key = JSON.stringify([test.file ?? '', test.id]);
+        const owners = identities.get(key) ?? new Set<string>();
+        owners.add(entry.layer);
+        identities.set(key, owners);
+      }
+    const duplicates = [...identities.entries()].filter(([, owners]) => owners.size > 1);
+    const pairs = new Map<string, number>();
+    for (const [, owners] of duplicates) {
+      const names = [...owners].sort();
+      for (let i = 0; i < names.length; i++)
+        for (let j = i + 1; j < names.length; j++) {
+          const pair = `${names[i]}:${names[j]}`;
+          pairs.set(pair, (pairs.get(pair) ?? 0) + 1);
+        }
+    }
+    const unapproved = [...pairs.keys()].filter(
+      pair => !parsed.setup.overlap?.allowed.some(item => item.layers.slice().sort().join(':') === pair),
+    );
+    const pairSummary = [...pairs].map(([pair, count]) => `${pair.replace(':', '/')} ${count}`).join(', ');
+    const strictFailure = parsed.setup.overlap?.strict && unapproved.length > 0;
+    const examples = duplicates
+      .slice(0, 5)
+      .map(([key, owners]) => {
+        const [file, id] = JSON.parse(key) as [string, string];
+        return `${file ? `${file}:` : ''}${id} (${[...owners].join(', ')})`;
+      })
+      .join(', ');
+    const reasons = parsed.setup.overlap?.allowed
+      .filter(item => pairs.has(item.layers.slice().sort().join(':')))
+      .map(item => item.reason)
+      .join('; ');
+    results.push({
+      part,
+      layer: 'comparison',
+      tool: 'overlap',
+      ok: !strictFailure,
+      reason: `${duplicates.length ? (uncertain ? 'WARNING possible overlap' : 'WARNING overlap') : uncertain ? 'Overlap unverified' : 'No observed overlap'}: ${executions} layer executions, ${identities.size} ${uncertain ? 'observed identities (unique tests unverified)' : 'unique tests'}, ${executions - identities.size} ${uncertain ? 'possible duplicate executions' : 'duplicate executions'} (${executions ? (((executions - identities.size) / executions) * 100).toFixed(1) : 0}%)${pairSummary ? `; intersections: ${pairSummary}` : ''}${examples ? `; ${examples}` : ''}${reasons ? `; acknowledged: ${reasons}` : ''}${uncertain ? '; identity incomplete (file missing); independence and unique count unverified' : ''}`,
     });
   }
   // The pattern rows say nothing about a tool: a setup with no tool at all still proves nothing.

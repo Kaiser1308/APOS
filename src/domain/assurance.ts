@@ -120,7 +120,8 @@ export function inventoryCheck(input: {
   }
   if (problems.length) return result(INVENTORY_CHECK, 'fail', problems.join('; '));
   const kept = Object.keys(input.base).length - removed.length;
-  if (!declared.length) return result(INVENTORY_CHECK, 'pass', `${kept} tests at the base are all still there`);
+  if (!declared.length)
+    return result(INVENTORY_CHECK, 'pass', `${kept} test layer executions at the base are all still there`);
   const owners = new Map<string, string[]>();
   for (const key of removed) {
     const owner = input.lockedBy?.(key);
@@ -131,7 +132,7 @@ export function inventoryCheck(input: {
     ...result(
       INVENTORY_CHECK,
       'pass',
-      `${kept} tests at the base are all still there; the ${removed.length} declared as removed are gone`,
+      `${kept} test layer executions at the base are all still there; the ${removed.length} declared as removed are gone`,
     ),
     removal: { tests: removed, locked },
   };

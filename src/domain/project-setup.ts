@@ -102,6 +102,21 @@ const setupV2 = z
     system: layers.optional(),
     floor: z.partialRecord(z.enum(STAGES), z.array(layerId)).optional(),
     triggers: z.array(triggerSchema).optional(),
+    overlap: z
+      .object({
+        strict: z.boolean().default(false),
+        allowed: z
+          .array(
+            z.object({
+              layers: z
+                .tuple([z.enum(['L1', 'L2', 'L3']), z.enum(['L1', 'L2', 'L3'])])
+                .refine(pair => pair[0] !== pair[1], 'layers must differ'),
+              reason: z.string().trim().min(1),
+            }),
+          )
+          .default([]),
+      })
+      .optional(),
     mutation: z.object({ minScore: z.number().min(0).max(100) }).optional(),
   })
   .superRefine((setup, ctx) => {

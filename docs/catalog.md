@@ -147,3 +147,17 @@ A test may call the code only through the entries the plan declares (`stubPaths`
 | `stripExtension` | A regex removed from the end of an import first (`.js` in TypeScript's `./calc.js`). |
 
 An import that resolves to a file of the repo is allowed when that file matches a declared `stubPaths` glob or the part's `tests.paths`; otherwise `tests submit` (and `tests revise`) refuse it with `<file>:<line>: imports "<module>" (<path>), an internal module that is not a declared entry`. The rule reads import statements line by line: a dynamic import, a call through a re-export, a `from x import (` list that spans several lines, or a statement inside a string or block comment is not read right. Java has no rule yet.
+
+## Comparing test layers
+
+`setup probe` compares reported L1, L2 and L3 test identities within each part and against system reports when file paths identify the part. It reports layer executions separately from observed identities and warns about overlap. Reports without test file evidence cannot establish independence or an exact unique count. A setup can make unacknowledged overlap fail the probe and record intentional overlaps with a reason:
+
+```yaml
+overlap:
+  strict: true
+  allowed:
+    - layers: [L1, L2]
+      reason: Same tests run in different environments
+```
+
+The declaration applies to each part. Counts describe the reports the probe could read, not tests omitted by a selector.

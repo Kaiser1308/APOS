@@ -170,6 +170,10 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    if (event.type === 'goal-revised' && (current?.testLock || current?.pendingRevision))
+      throw new UserError(
+        `${event.goalId} has locked tests or a pending test revision: Goal revision is not supported until a safe revision workflow exists; retain the lock and escalate the impediment`,
+      );
     if (
       (event.type === 'proposal-drafted' || event.type === 'proposal-revised') &&
       (current?.testLock || current?.pendingRevision)

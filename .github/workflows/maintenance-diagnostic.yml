@@ -1,0 +1,42 @@
+name: Maintenance timing diagnostic
+
+on:
+  push:
+    branches: ['diagnostic/maintenance-windows-*']
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [default, '2']
+    env:
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
+      GIT_AUTHOR_NAME: apos-ci
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: apos-ci
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Instrument temporary fixture
+        run: node scripts/maintenance-diagnostic.mjs
+      - name: Measure twice without changing CI
+        shell: pwsh
+        run: |
+          node -e "const os=require('node:os'); console.log(JSON.stringify({platform:process.platform, release:os.release(), image:process.env.ImageOS, imageVersion:process.env.ImageVersion, cpus:os.cpus().length, availableParallelism:os.availableParallelism(), node:process.version}))"
+          git --version
+          if ('${{ matrix.workers }}' -eq '2') { $env:VITEST_MAX_WORKERS = '2' } else { Remove-Item Env:VITEST_MAX_WORKERS -ErrorAction SilentlyContinue }
+          $failed = $false
+          for ($iteration = 1; $iteration -le 2; $iteration++) {
+            Write-Host "DIAGNOSTIC workers=${{ matrix.workers }} iteration=${iteration}: five test files, diagnostic timeout 120000ms"
+            npx vitest run src/cli/maintenance.test.ts src/e2e/locked-flow.test.ts src/e2e/layers-flow.test.ts src/e2e/removal-flow.test.ts src/e2e/hotfix-flow.test.ts --reporter=verbose --testTimeout 120000
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }

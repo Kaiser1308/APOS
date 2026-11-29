@@ -4,10 +4,36 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { initProject } from './init-project.js';
+import { runCli } from '../cli-app.js';
 
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+it('reports unreadable entrypoints during init and read-only checks without replacing them', async () => {
+  const { mkdirSync, symlinkSync, lstatSync, readlinkSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'apos-unreadable-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  const directory = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  const dangling = join(dir, '.claude/skills/apos-worker/SKILL.md');
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(join(dangling, '..'), { recursive: true });
+  if (process.platform !== 'win32') symlinkSync('missing-custom-skill', dangling);
+  const messages: string[] = [];
+  await runCli(['--repo', dir, 'init', '--no-agents-md'], { write: message => messages.push(message) });
+  expect(messages.join('\n')).toMatch(/apos-lead\/SKILL.md.*(unreadable|cannot read)/i);
+  if (process.platform !== 'win32') expect(messages.join('\n')).toMatch(/apos-worker\/SKILL.md.*unreadable/i);
+  expect(lstatSync(directory).isDirectory()).toBe(true);
+  if (process.platform !== 'win32') expect(readlinkSync(dangling)).toBe('missing-custom-skill');
+  const head = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  messages.length = 0;
+  await runCli(['--repo', dir, 'skills-check'], { write: message => messages.push(message) });
+  expect(messages.join('\n')).toMatch(/apos-lead\/SKILL.md.*(unreadable|cannot read)/i);
+  if (process.platform !== 'win32') expect(messages.join('\n')).toMatch(/apos-worker\/SKILL.md.*unreadable/i);
+  expect(execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' })).toBe(head);
+  if (process.platform !== 'win32') expect(readlinkSync(dangling)).toBe('missing-custom-skill');
 });
 it('initializes a managed Git project twice without losing the first state', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'apos-init-'));

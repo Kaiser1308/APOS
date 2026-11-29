@@ -35,7 +35,9 @@ export function registerSetup(ctx: CliContext): void {
     );
 }
 
-function describeDrift(item: { path: string; source: string; state: 'missing' | 'different' }): string {
+function describeDrift(item: { path: string; source: string; state: 'missing' | 'different' | 'unreadable' }): string {
+  if (item.state === 'unreadable')
+    return item.path + ': unreadable or not a regular file; inspect it manually. Preserved unchanged.';
   return item.state === 'missing'
     ? item.path + ': missing; run apos init to install it.'
     : item.path +

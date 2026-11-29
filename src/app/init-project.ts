@@ -1,4 +1,14 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -46,16 +56,30 @@ export function resolveSkills(skillsRoot: string = process.env.APOS_SKILLS || BU
 export function checkSkillEntrypoints(
   repo: string,
   skillsRoot?: string,
-): { path: string; source: string; state: 'missing' | 'different' }[] {
+): { path: string; source: string; state: 'missing' | 'different' | 'unreadable' }[] {
   const skills = resolveSkills(skillsRoot);
-  const result: { path: string; source: string; state: 'missing' | 'different' }[] = [];
+  const result: { path: string; source: string; state: 'missing' | 'different' | 'unreadable' }[] = [];
   const normalize = (text: string) => text.replace(/\r\n/g, '\n');
   for (const root of ['.claude', '.agents']) {
     for (const role of ROLES) {
       const path = [root, 'skills', 'apos-' + role, 'SKILL.md'].join('/');
       const target = join(repo, path);
-      if (!existsSync(target)) result.push({ path, source: skills.roles[role], state: 'missing' });
-      else if (normalize(readFileSync(target, 'utf8')) !== normalize(readFileSync(skills.roles[role], 'utf8')))
+      let content: string;
+      try {
+        lstatSync(target);
+      } catch (error) {
+        const state = (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+        result.push({ path, source: skills.roles[role], state });
+        continue;
+      }
+      try {
+        if (!statSync(target).isFile()) throw new Error('not a regular file');
+        content = readFileSync(target, 'utf8');
+      } catch {
+        result.push({ path, source: skills.roles[role], state: 'unreadable' });
+        continue;
+      }
+      if (normalize(content) !== normalize(readFileSync(skills.roles[role], 'utf8')))
         result.push({ path, source: skills.roles[role], state: 'different' });
     }
   }
@@ -84,9 +108,11 @@ export async function initProject(
       const targetDir = join(repo, root, 'skills', `apos-${role}`);
       mkdirSync(targetDir, { recursive: true });
       const target = join(targetDir, 'SKILL.md');
-      if (!existsSync(target)) {
-        copyFileSync(source, target);
+      try {
+        copyFileSync(source, target, constants.COPYFILE_EXCL);
         files.push(target);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
     }
   // Briefs pin these committed copies by sha256; APOS owns them, so they track the packaged version.

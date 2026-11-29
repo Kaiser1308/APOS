@@ -126,7 +126,7 @@ npm run skills:check   -- /path/to/Custom-Skills   # report differences, change 
 npm run skills:promote -- /path/to/Custom-Skills   # copy into skills/, then run the tests and commit
 ```
 
-`APOS_DEV_SKILLS` can replace the path argument. `npm run skills:check` alone verifies that the bundled skills are intact. To inspect installed entrypoints, run `apos --repo /path/to/project skills-check` (optionally with `--skills <dir>`). This read-only comparison ignores CRLF/LF differences and reports missing or different paths. A difference may be an old copy or a customization; APOS cannot determine which. Compare the reported file against its selected source, for example `diff -u skills/apos-lead/SKILL.md .agents/skills/apos-lead/SKILL.md`, and update it manually if desired. Re-running `init` installs missing entrypoints and reports differences while preserving existing files.
+`APOS_DEV_SKILLS` can replace the path argument. `npm run skills:check` alone verifies that the bundled skills are intact. To inspect installed entrypoints, run `apos --repo /path/to/project skills-check` (optionally with `--skills <dir>`). This read-only comparison ignores CRLF/LF differences and reports missing, different, or unreadable paths. An unreadable entrypoint is preserved for manual inspection. A difference may be an old copy or a customization; APOS cannot determine which. Compare the reported file against its selected source, for example `diff -u skills/apos-lead/SKILL.md .agents/skills/apos-lead/SKILL.md`, and update it manually if desired. Re-running `init` installs missing entrypoints and reports differences while preserving existing files.
 
 ## Quick start
 

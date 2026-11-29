@@ -150,6 +150,7 @@ describe('tests submit', () => {
     const flaky = {
       layerTests: () => ({
         problems: [],
+        processFailures: [],
         tests: [
           { id: ids.add, status: calls++ % 2 ? ('pass' as const) : ('fail' as const), message: 'NotImplementedError' },
         ],

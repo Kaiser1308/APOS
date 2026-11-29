@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanProjects, mapFor, setupDocument, testingProject } from './test-lock.test-support.js';
 import { spec } from '../domain/fixtures.test-support.js';
 
@@ -16,6 +16,28 @@ const project = (options: Parameters<typeof testingProject>[0] = {}) =>
   testingProject({ goal: characterize, files: { 'src/impl.txt': 'add\n', 'src/legacy.txt': 'legacy\n' }, ...options });
 
 describe('tests submit for a characterize Goal', () => {
+  it.each([1, 2])(
+    'refuses a failed process with a passing report on run %i',
+    async failureRun => {
+      const p = await project();
+      const commit = p.commit(capture(p.goalId), 'capture');
+      const run = p.runner.layerTests.bind(p.runner);
+      let runs = 0;
+      vi.spyOn(p.runner, 'layerTests').mockImplementation((...args) => {
+        const result = run(...args);
+        runs++;
+        return runs === failureRun
+          ? { ...result, processFailures: ['process exited 1 despite passing report'] }
+          : result;
+      });
+      const result = await p.service.submit(p.goalId, commit, 'tester');
+      expect(result.ok).toBe(false);
+      expect(result.problems.join('\n')).toContain('process exited 1 despite passing report');
+      expect(p.state().testLock).toBeUndefined();
+    },
+    60_000,
+  );
+
   it('locks tests that are green on the code as it is, and reads the criterion as stays-green', async () => {
     const p = await project();
     expect(p.state().spec.acceptance[0]?.proof).toBe('stays-green');

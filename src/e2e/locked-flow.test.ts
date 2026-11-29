@@ -137,7 +137,7 @@ async function scenario(stack: Stack) {
         writeFileSync(join(dir, name), content);
       }
     }
-    git('add', '-A');
+    git('add', '--', ...Object.keys(files));
     git('commit', '-qm', message);
     return git('rev-parse', 'HEAD');
   };
@@ -368,3 +368,42 @@ describe.each([
     600_000,
   );
 });
+
+it.skipIf(!hasPytest)(
+  'rejects proposal revision after a lock and cannot submit the weaker revision as a new lock',
+  async () => {
+    const p = await scenario(python);
+    p.git('checkout', '-q', '--detach', p.base);
+    const mapPath = `.apos/goals/${spec.id}/tests.json`;
+    const secondId = 'tests.acceptance.test_calc::test_second';
+    const map = (testIds: string[]) => JSON.stringify([{ acceptanceId: 'AC-1', part: 'app', layer: 'L2', testIds }]);
+    const locked = p.commit(
+      {
+        ...python.red,
+        'tests/acceptance/test_calc.py': `${python.green['tests/acceptance/test_calc.py']}\n\ndef test_second():\n    assert add(2, 2) == 4\n`,
+        [mapPath]: map([python.testId, secondId]),
+      },
+      'two tests',
+    );
+    expect(await p.invoke('tests', 'submit', spec.id, '--commit', locked)).toBeUndefined();
+    p.said();
+    const weak = p.commit(
+      {
+        'tests/acceptance/test_calc.py': python.green['tests/acceptance/test_calc.py']!,
+        [mapPath]: map([python.testId]),
+      },
+      'remove test',
+    );
+    const plan = JSON.parse(readFileSync(join(p.dir, 'plan.json'), 'utf8')) as { version: number };
+    writeFileSync(join(p.dir, 'plan.json'), JSON.stringify({ ...plan, version: 2 }));
+    await expect(p.invoke('lead', 'propose', '--file', join(p.dir, 'plan.json'))).rejects.toThrow(/locked tests/);
+    expect(await p.invoke('tests', 'revise', spec.id, '--commit', weak, '--reason', 'trim')).toBe(3);
+    expect(p.said()).toContain('tests-weakened');
+    await expect(p.invoke('lead', 'propose', '--file', join(p.dir, 'plan.json'))).rejects.toThrow(/locked tests/);
+    expect(p.state().testLock?.commit).toBe(locked);
+    expect(p.state().pendingRevision?.commit).toBe(weak);
+    await expect(p.invoke('lead', 'commit', spec.id)).rejects.toThrow();
+    await expect(p.invoke('tests', 'submit', spec.id, '--commit', weak)).rejects.toThrow(/already has locked tests/);
+  },
+  240_000,
+);

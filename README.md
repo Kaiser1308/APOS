@@ -468,6 +468,14 @@ The repo gets readable Goal documents (`.apos/goals/<id>/`) committed only at mi
 | `APOS_SKILLS` / `APOS_DEV_SKILLS` | Skills source for `init` / for `skills:check` and `skills:promote`. |
 | `APOS_ARTIFACTS` | Move the gate-log folder. |
 
+### Controller state recovery
+
+APOS now identifies a repo by its real filesystem path, so different case-sensitive paths get different homes and a symlink normally resolves to the same home as its target. It does not move old state automatically. If APOS detects a possible old home, it stops and prints that path and the new destination; it cannot determine whether the old home contains one repo's history or mixed history from case-colliding repos.
+
+Stop all APOS processes, including older versions, and back up every relevant controller home before investigating. Inspect the event logs, source snapshots and setup history and establish their ownership independently. If ownership is uncertain or histories are mixed, preserve the originals and resolve them manually; do not assign the entire directory to either repo. If you have verified a complete backup belongs to this repo and the printed destination does not already exist, move the old home out of `projects` to a safe backup location and copy the verified backup to the printed destination. Never overwrite or merge an existing destination; investigate it separately. Restart APOS only after checking the restored files.
+
+APOS checks old homes derived from the path supplied and its current real path. Old homes created through other symlink names, renamed or moved paths, or aliases that no longer exist cannot be discovered reliably; inspect any such paths and backups yourself before starting a new history. Concurrent old versions can still write the old location, so they must remain stopped during recovery. Filesystems and path aliases differ by platform; the Windows case-insensitive and junction behavior is covered by CI where available, but unusual network filesystems or changes to symlinks during use are not guaranteed.
+
 ## Trust model
 
 - **The log is tamper-evident, not a security boundary.** Each event carries the hash of its predecessor, so an edit breaks the chain and is detected; a process running as the same OS user can still read or delete files. APOS assumes a single host operated by a trusted developer.

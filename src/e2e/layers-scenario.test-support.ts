@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +16,8 @@ import { runCli } from '../cli.js';
 import { yamlCodec } from '../domain/setup-codec.js';
 import { controllerHome } from '../store/event-log.js';
 import { ProjectJournal } from '../store/journal.js';
+import { prepareDependencies } from '../app/gate-workspace.js';
+import { ShellExecutor } from '../app/shell-executor.js';
 import type { GoalState } from '../domain/transitions.js';
 
 /**
@@ -49,7 +52,7 @@ export type Stack = {
   check: string;
   paths: string[];
   setup: { l1From: string; l1To: string; l4: string };
-  prepare?: (dir: string) => void;
+  prepare?: (dir: string, temp: (prefix: string) => string) => void;
   /** A file the integration test fails on when it exists. */
   breakFlag: string;
   /** A reviewer's test that is red on any integration commit: where it goes and what it holds. */
@@ -142,8 +145,42 @@ export const typescript: Stack = {
     l1To: '{acceptance,integration,e2e}',
     l4: 'npx vitest run e2e.test --reporter=junit --outputFile={report}',
   },
-  prepare: dir =>
-    symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir'),
+  prepare: (dir, temp) => {
+    // Seed only the runner's dependencies, once, so every isolated gate copies a realistic test tree rather than APOS's full dev tree.
+    const originalSentinel = resolve('node_modules', 'typescript', 'package.json');
+    const before = readFileSync(originalSentinel);
+    const seed = temp('apos-layers-vitest-seed-');
+    for (const name of ['package.json', 'package-lock.json'])
+      writeFileSync(join(seed, name), readFileSync(resolve(name)));
+    const runner = new ShellExecutor();
+    const prepared = prepareDependencies(resolve('.'), seed, runner, 600_000);
+    const modules = join(seed, 'node_modules');
+    if (!existsSync(modules) || lstatSync(modules).isSymbolicLink())
+      throw new Error(`Cannot create isolated Vitest seed: ${prepared.note ?? 'missing dependencies'}`);
+    // Recheck nested links before npm may remove anything in the seed.
+    prepareDependencies(resolve('.'), seed, runner, 600_000);
+    const version = (JSON.parse(readFileSync(join(modules, 'vitest', 'package.json'), 'utf8')) as { version: string })
+      .version;
+    writeFileSync(
+      join(seed, 'package.json'),
+      JSON.stringify({
+        name: 'apos-vitest-seed',
+        version: '1.0.0',
+        private: true,
+        devDependencies: { vitest: version },
+      }),
+    );
+    const pruned = runner.run(
+      'npm prune --offline --ignore-scripts --no-audit --no-fund --no-global',
+      seed,
+      {},
+      600_000,
+    );
+    if (pruned.exitCode !== 0 || pruned.timedOut) throw new Error(`Cannot prune Vitest seed: ${pruned.output}`);
+    if (!readFileSync(originalSentinel).equals(before))
+      throw new Error('Vitest seed changed the original dependencies');
+    symlinkSync(modules, join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  },
   breakFlag: 'break.flag',
   integrationReview: {
     file: 'src/review.integration-check.test.ts',
@@ -237,7 +274,7 @@ export function openProject(stack: Stack, cleanup: string[]) {
   /** Draft, then edit as the scenario needs: no linters, benchmark and scan tools, an e2e tool on `system`. */
   const setUp = async (edit?: (app: { layers: Record<string, unknown[]> }) => void) => {
     commit(stack.files, 'project');
-    stack.prepare?.(dir);
+    stack.prepare?.(dir, temp);
     await invoke('init');
     await invoke('setup', 'draft');
     const setup = yamlCodec.parse(readFileSync(join(dir, '.apos', 'project.yaml'), 'utf8')) as {

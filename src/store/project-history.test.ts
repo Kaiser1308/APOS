@@ -18,6 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { commitGoalDocuments, withLock } from './project-history.js';
 import { EventLog, controllerHome } from './event-log.js';
 import { spec } from '../domain/fixtures.test-support.js';
+import { UserError } from '../domain/errors.js';
 
 const dirs: string[] = [];
 const temp = (prefix: string) => {
@@ -113,6 +114,7 @@ describe('controller event log', () => {
     );
     mkdirSync(oldHome, { recursive: true });
     writeFileSync(join(oldHome, 'state'), 'original');
+    expect(() => controllerHome(upper, root)).toThrow(UserError);
     expect(() => controllerHome(upper, root)).toThrow(/legacy/i);
     expect(readFileSync(join(oldHome, 'state'), 'utf8')).toBe('original');
   });

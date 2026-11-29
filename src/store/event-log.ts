@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { GoalEvent } from '../domain/transitions.js';
-import { InvariantError } from '../domain/errors.js';
+import { InvariantError, UserError } from '../domain/errors.js';
 
 /**
  * Per-project controller directory, outside the managed repo so owners working in the repo or its
@@ -41,7 +41,7 @@ export function controllerHome(
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
       throw error;
     }
-    throw new InvariantError(
+    throw new UserError(
       `Possible legacy controller state: ${legacy}. Stop all APOS processes, inspect and back up the state, and verify its owner before manually restoring it to ${home}. See README controller state recovery.`,
     );
   }

@@ -63,3 +63,31 @@ it('installs the role skills where Codex and Antigravity read them too, without 
   expect(committed).toContain('.apos/skills/tester.md');
   expect(committed).not.toContain('.agents/skills/apos-lead/SKILL.md');
 });
+
+it('reports missing and different entrypoints without treating line endings as drift or changing custom files', async () => {
+  const { readFileSync, writeFileSync, rmSync } = await import('node:fs');
+  const { checkSkillEntrypoints } = await import('./init-project.js');
+  const dir = mkdtempSync(join(tmpdir(), 'apos-drift-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  await initProject(dir);
+  const lead = join(dir, '.agents/skills/apos-lead/SKILL.md');
+  const worker = join(dir, '.agents/skills/apos-worker/SKILL.md');
+  const tester = join(dir, '.agents/skills/apos-tester/SKILL.md');
+  writeFileSync(lead, readFileSync(lead, 'utf8').replace('apos-contract: 3', 'apos-contract: 3\nold instructions'));
+  writeFileSync(worker, readFileSync(worker, 'utf8').replace(/\n/g, '\r\n'));
+  rmSync(tester);
+  const custom = join(dir, '.claude/skills/apos-lead/SKILL.md');
+  writeFileSync(custom, 'my custom instructions');
+  const report = checkSkillEntrypoints(dir);
+  expect(report).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: '.agents/skills/apos-lead/SKILL.md', state: 'different' }),
+      expect.objectContaining({ path: '.agents/skills/apos-tester/SKILL.md', state: 'missing' }),
+      expect.objectContaining({ path: '.claude/skills/apos-lead/SKILL.md', state: 'different' }),
+    ]),
+  );
+  expect(report.some(item => item.path.includes('apos-worker'))).toBe(false);
+  await initProject(dir);
+  expect(readFileSync(custom, 'utf8')).toBe('my custom instructions');
+});

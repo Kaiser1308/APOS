@@ -43,6 +43,25 @@ export function resolveSkills(skillsRoot: string = process.env.APOS_SKILLS || BU
   };
 }
 
+export function checkSkillEntrypoints(
+  repo: string,
+  skillsRoot?: string,
+): { path: string; source: string; state: 'missing' | 'different' }[] {
+  const skills = resolveSkills(skillsRoot);
+  const result: { path: string; source: string; state: 'missing' | 'different' }[] = [];
+  const normalize = (text: string) => text.replace(/\r\n/g, '\n');
+  for (const root of ['.claude', '.agents']) {
+    for (const role of ROLES) {
+      const path = [root, 'skills', 'apos-' + role, 'SKILL.md'].join('/');
+      const target = join(repo, path);
+      if (!existsSync(target)) result.push({ path, source: skills.roles[role], state: 'missing' });
+      else if (normalize(readFileSync(target, 'utf8')) !== normalize(readFileSync(skills.roles[role], 'utf8')))
+        result.push({ path, source: skills.roles[role], state: 'different' });
+    }
+  }
+  return result;
+}
+
 export async function initProject(
   repoPath: string,
   skillsRoot?: string,

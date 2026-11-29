@@ -158,7 +158,7 @@ export class ReviewBlockService {
         const tools = where.layers[layer] ?? [];
         if (!tools.length) continue;
         const result = this.deps.runner.layerTests(commit, part, where.root, layer, tools);
-        problems.push(...result.problems);
+        problems.push(...result.problems, ...result.processFailures);
         for (const outcome of result.tests)
           tests.set(`${part}.${layer}::${outcome.id}`, {
             ref: { part, layer, id: outcome.id },

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanProjects, lockedProject } from './test-lock.test-support.js';
 
 afterEach(cleanProjects);
@@ -6,6 +6,25 @@ afterEach(cleanProjects);
 const reasons = (result: { reasons: string[] }) => result.reasons.join('\n');
 
 describe('package gate with locked tests', () => {
+  it('does not accept a passing locked-test report from a failed process', async () => {
+    const p = await lockedProject();
+    const commit = p.commit({ 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' }, 'implement');
+    const run = p.runner.layerTests.bind(p.runner);
+    let injected = false;
+    vi.spyOn(p.runner, 'layerTests').mockImplementation((...args) => {
+      const result = run(...args);
+      if (!injected && args[0] === commit && args[3] === 'L2') {
+        injected = true;
+        return { ...result, processFailures: ['acceptance process exited 1 with a passing report'] };
+      }
+      return result;
+    });
+    const result = await p.submit(commit);
+    expect(injected).toBe(true);
+    expect(result.result).not.toBe('green');
+    expect(reasons(result)).toContain('acceptance process exited 1 with a passing report');
+  }, 120_000);
+
   it('is green when the worker implements the stub and touches nothing else; the Goal is verified', async () => {
     const p = await lockedProject();
     const commit = p.commit({ 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' }, 'implement');

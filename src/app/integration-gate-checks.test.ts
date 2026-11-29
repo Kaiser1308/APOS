@@ -57,6 +57,19 @@ const check = (checks: { checkId: string }[], id: string) =>
   };
 
 describe('the integration gate runs the package checks on the integration commit', () => {
+  it('rejects locked-test evidence from a failed process at integration', async () => {
+    const p = await project();
+    const head = p.commit({ 'src/impl.txt': 'add\n' }, 'implement');
+    const run = p.runner.layerTests.bind(p.runner);
+    vi.spyOn(p.runner, 'layerTests').mockImplementation((...args) => {
+      const result = run(...args);
+      return args[0] === head && args[3] === 'L2'
+        ? { ...result, processFailures: ['acceptance process exited 1 with a passing report'] }
+        : result;
+    });
+    expect(check(p.run(head), 'APOS-LOCKED')).toMatchObject({ status: 'unverifiable' });
+  }, 120_000);
+
   it('does not accept locked test evidence when the test process fails despite a passing report', async () => {
     const p = await project();
     const head = p.commit({ 'src/impl.txt': 'add\n' }, 'implement');

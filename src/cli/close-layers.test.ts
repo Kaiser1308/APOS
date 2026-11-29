@@ -55,7 +55,7 @@ it('outcome close runs the close-stage layers on the verified commit, then close
 it('refuses to close while a close layer is red, names it, and an agent-approved exception unblocks the same commit', async () => {
   const p = await closing(9);
   await expect(p.invoke('outcome', 'close', p.goalId, '--on-behalf', 'item 1')).rejects.toThrow(
-    /app\.L3\.integ fail: app\.L3 integ: exit 9/,
+    /app\.L3\.integ fail: app\.L3 integ: exit 9[\s\S]*Outcome revision is unavailable while tests are locked/,
   );
   await p.invoke(
     'exception',

@@ -71,7 +71,7 @@ export function registerOutcome(ctx: CliContext): void {
               }
               if (blocked.length)
                 throw new UserError(
-                  `${blocked.join('; ')}. Fix it and submit again, or approve an exception (apos exception approve --kind floor-reduced --ref ${id}:close:<layer>); a verified Goal whose verified commit cannot pass is revised with \`apos outcome revise\``,
+                  `${blocked.join('; ')}. ${state.testLock || state.pendingRevision ? 'Outcome revision is unavailable while tests are locked or a test revision is pending: retain the lock and escalate' : 'A verified Goal whose verified commit cannot pass is revised with `apos outcome revise`'}. An applicable floor exception can be approved with apos exception approve --kind floor-reduced --ref ${id}:close:<layer>`,
                 );
             }
             if (flags.mergeTo) {

@@ -58,6 +58,7 @@ export function readJunit(content: string): ParsedReport {
     seen.set(base, count);
     tests.push({
       id: count === 1 ? base : `${base}#${count}`,
+      ...(count > 1 ? { identityUnstable: true } : {}),
       ...outcome(node),
       ...(node.attrs.file ? { file: slashes(node.attrs.file) } : {}),
     });

@@ -76,7 +76,7 @@ export class AssuranceService {
           head: input.head,
           verified: input.postMergeVerified,
           runTests: (setup: ProjectSetup, wanted: Map<string, { part: string; layer: LayerId }>, commit: string) =>
-            this.runTests(setup, wanted, commit, true),
+            this.runTests(setup, wanted, commit),
         };
         ran.checks.push(...postMergeAssurance(deps), ...postMergeReview(deps));
       }
@@ -193,19 +193,14 @@ export class AssuranceService {
   }
 
   /** Every test of the given layers, run once on `commit` in a clean worktree. */
-  private runTests(
-    setup: ProjectSetup,
-    wanted: Map<string, { part: string; layer: LayerId }>,
-    commit: string,
-    requireSuccessfulProcess = false,
-  ) {
+  private runTests(setup: ProjectSetup, wanted: Map<string, { part: string; layer: LayerId }>, commit: string) {
     const outcomes: LayerOutcome[] = [];
     const problems: string[] = [];
     for (const { part, layer } of wanted.values()) {
       const where = setup.parts[part];
       if (!where) continue;
       const result = this.deps.runner.layerTests(commit, part, where.root, layer, where.layers[layer] ?? []);
-      problems.push(...result.problems, ...(requireSuccessfulProcess ? result.processFailures : []));
+      problems.push(...result.problems, ...result.processFailures);
       outcomes.push({ part, layer: layer as LockedLayer, tests: result.tests });
     }
     return { set: testSetOf(outcomes) as TestSet, problems };

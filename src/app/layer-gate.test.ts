@@ -364,10 +364,8 @@ fs.writeFileSync(out, JSON.stringify({ mutationScore: ok ? values[n % values.len
   it('mutation: a part with no changed source has nothing to mutate, which blocks nothing', async () => {
     const p = await mutating();
     await p.submit(p.commit({ 'tests/extra.txt': 'more\n' }));
-    expect(checkOf(p, 'app.L0.mutate')).toMatchObject({
-      status: 'pass',
-      reason: expect.stringContaining('nothing to mutate'),
-    });
+    expect(checkOf(p, 'app.L0.mutate')).toBeUndefined();
+    expect(gateOf(p)?.layers?.skipped).toContainEqual(expect.stringContaining('app.L0.mutate: skipped'));
   }, 120_000);
 
   it('mutation: a Goal without the flag does not run the tool at all', async () => {

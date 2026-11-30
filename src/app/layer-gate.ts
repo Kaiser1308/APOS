@@ -96,9 +96,25 @@ export class LayerGate {
       ],
     };
     const runs = planLayers(plan);
+    const skipped: string[] = [];
     const checks = runs
       .filter(run => !run.reduced)
-      .flatMap(run => this.evaluate(state, setup, run, input, demands.get(`${run.part}.${run.layer}.${run.tool.id}`)));
+      .flatMap(run => {
+        const key = `${run.part}.${run.layer}.${run.tool.id}`;
+        const demand = demands.get(key);
+        const root = run.part === 'system' ? '.' : (setup.parts[run.part]?.root ?? '.');
+        if (
+          run.tool.format === 'metric' &&
+          run.tool.when === `flag:${MUTATION_FLAG}` &&
+          !demand?.metrics.length &&
+          run.tool.command.includes('{changed}') &&
+          !sourceFilesOf(setup, run.part, root, input.changed).length
+        ) {
+          skipped.push(`${key}: skipped; no eligible source files changed, mutation was not measured`);
+          return [];
+        }
+        return this.evaluate(state, setup, run, input, demand);
+      });
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
       checks.push(securityCheck(state.spec.security, checks));
@@ -114,7 +130,7 @@ export class LayerGate {
           why: run.why,
           ...(run.reduced ? { reduced: true } : {}),
         })),
-        skipped: skippedLayers(plan, runs),
+        skipped: [...skippedLayers(plan, runs), ...skipped],
       },
     };
   }
@@ -212,7 +228,7 @@ export class LayerGate {
     // setup says nothing), a Goal criterion can only raise it, and two runs that differ by more than a point prove nothing.
     const mutation = tool.when === `flag:${MUTATION_FLAG}`;
     const needsChanged = tool.command.includes('{changed}');
-    const changed = needsChanged ? sourceFilesOf(setup, part, root, input.changed).join(',') : '';
+    const changed = needsChanged ? sourceFilesOf(setup, part, root, input.changed) : [];
     // The setup's threshold belongs to the metric the tool is configured with: the Goal's numbers for that same metric
     // come on top of it (every one must hold), and a criterion on another metric is judged by its own numbers only.
     const own: Threshold[] = [
@@ -230,11 +246,11 @@ export class LayerGate {
       // `value` is the display name for a scalar report, not an object path to look up.
       const metricPath = wanted.name && (tool.metric || wanted.name !== 'value') ? { metric: wanted.name } : {};
       const measured = { ...tool, ...metricPath };
-      if (needsChanged && !changed)
-        return result(id, {
-          status: 'pass',
-          reason: `${label}: no source file of this part changed from the base, so there is nothing to mutate`,
-        });
+      if (needsChanged && !changed.length)
+        return unverifiable(
+          id,
+          `${label}: no eligible source files changed, so ${wanted.name || 'the metric'} was not measured`,
+        );
       const values: number[] = [];
       for (let n = 0; n < (tool.runs ?? (mutation ? 2 : 3)); n++) {
         const { exec, report } = this.deps.runner.run(head, measured, tool.command, root, { changed });

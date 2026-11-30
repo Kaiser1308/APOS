@@ -7,6 +7,7 @@ import { cleanProjects, lockedProject } from './test-lock.test-support.js';
 import { ProjectJournal } from '../store/journal.js';
 import { EventLog } from '../store/event-log.js';
 import { newEvent } from './events.js';
+import { sourceDigest } from '../domain/gate.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -16,6 +17,64 @@ afterEach(() => {
 beforeAll(() => {
   execFileSync(process.execPath, [resolve('node_modules', 'typescript', 'bin', 'tsc'), '-p', '.']);
 }, 180_000);
+
+it('rejects a gate after the Goal state changes and returns to the same value', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
+  const other = ProjectJournal.open(p.dir, p.home, newEvent);
+  const original = p.gate.runPackage.bind(p.gate);
+  const before = p.state();
+  try {
+    vi.spyOn(p.gate, 'runPackage').mockImplementation((goal, wp, repo, sha, base) => {
+      const report = original(goal, wp, repo, sha, base);
+      const appetite = before.appetite!;
+      other.journal.append(
+        newEvent(goal, 'appetite-set', {
+          appetite: { ...appetite, maxWallMinutes: appetite.maxWallMinutes + 1 },
+          reason: 'fixture',
+        }),
+      );
+      other.journal.append(newEvent(goal, 'appetite-set', { appetite, reason: 'fixture' }));
+      expect(other.journal.getGoal(goal)).toEqual(before);
+      return report;
+    });
+    await expect(p.submit(commit)).rejects.toThrow(/changed.*gate/i);
+    expect(p.state().status).toBe('executing');
+    expect(p.state().testLock).toEqual(before.testLock);
+    expect(p.state().appetite).toEqual(before.appetite);
+  } finally {
+    other.close();
+  }
+}, 120_000);
+
+it('rejects a report after state changes and returns to its post-submission value', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
+  const other = ProjectJournal.open(p.dir, p.home, newEvent);
+  const append = p.journal.append.bind(p.journal);
+  try {
+    vi.spyOn(p.journal, 'append').mockImplementation(event => {
+      append(event);
+      if (event.type !== 'package-submitted') return;
+      const submitted = other.journal.getGoal(p.goalId)!;
+      const appetite = submitted.appetite!;
+      other.journal.append(
+        newEvent(p.goalId, 'appetite-set', {
+          appetite: { ...appetite, maxWallMinutes: appetite.maxWallMinutes + 1 },
+          reason: 'fixture',
+        }),
+      );
+      other.journal.append(newEvent(p.goalId, 'appetite-set', { appetite, reason: 'fixture' }));
+      expect(other.journal.getGoal(p.goalId)).toEqual(submitted);
+    });
+    await expect(p.submit(commit)).rejects.toThrow(/changed.*gate/i);
+    expect(p.state().status).toBe('executing');
+    expect(p.state().packages?.['WP-MAIN']?.status).toBe('submitted');
+    expect(p.state().testLock?.commit).toBe(p.lockCommit);
+  } finally {
+    other.close();
+  }
+}, 120_000);
 
 it('rejects a package result when a pending revision appears during its gate', async () => {
   const p = await lockedProject();
@@ -78,6 +137,37 @@ it('rechecks a revision written by another process while the gate is held', asyn
   expect(p.state().pendingRevision?.commit).toBe(commit);
 }, 120_000);
 
+it('rejects an ABA history written by another process while the gate is held', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
+  const before = p.state();
+  const original = p.gate.runPackage.bind(p.gate);
+  vi.spyOn(p.gate, 'runPackage').mockImplementation((goal, wp, repo, sha, base) => {
+    const report = original(goal, wp, repo, sha, base);
+    const script = `
+      import { ProjectJournal } from './dist/store/journal.js';
+      import { newEvent } from './dist/app/events.js';
+      const [repo, home, goal] = process.argv.slice(1);
+      const opened = ProjectJournal.open(repo, home, newEvent);
+      const appetite = opened.journal.getGoal(goal).appetite;
+      opened.journal.append(newEvent(goal, 'appetite-set', { appetite: { ...appetite, maxWallMinutes: appetite.maxWallMinutes + 1 }, reason: 'fixture' }));
+      opened.journal.append(newEvent(goal, 'appetite-set', { appetite, reason: 'fixture' }));
+      process.stdout.write(String(process.pid));
+      opened.close();
+    `;
+    const pid = execFileSync(process.execPath, ['--input-type=module', '-e', script, repo, p.home, goal], {
+      encoding: 'utf8',
+    });
+    expect(Number(pid)).not.toBe(process.pid);
+    expect(p.state()).toEqual(before);
+    return report;
+  });
+  await expect(p.submit(commit)).rejects.toThrow(/history changed.*gate/i);
+  expect(p.state().status).toBe('executing');
+  expect(p.state().testLock).toEqual(before.testLock);
+  expect(p.state().appetite).toEqual(before.appetite);
+}, 120_000);
+
 it('does not record a report if Goal state changes after submission', async () => {
   const p = await lockedProject();
   const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
@@ -117,7 +207,8 @@ it('replays an existing submission even if its historical digest does not match'
     base: p.lockCommit,
     by: 'fixture',
     submissionId: 'fixture',
-    expectedGoalStateDigest: 'old-digest',
+    expectedGoalStateDigest: sourceDigest(JSON.stringify(p.state())),
+    expectedGoalEventsDigest: 'old-digest',
   });
   expect(() => p.journal.append(event)).toThrow(/changed.*gate/i);
   p.close();

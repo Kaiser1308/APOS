@@ -119,6 +119,7 @@ export class PackageService {
     if (!this.delivery) throw new Error('Submitting a package needs a gate and the repository path');
     const { gate, repoPath } = this.delivery;
     const inspector = this.delivery.inspector ?? new GitCommitInspector();
+    const eventIds = this.store.events(goalId).map(event => event.id);
     const state = this.store.getGoal(goalId);
     if (!state) throw new UserError(`Goal not found: ${goalId}`);
     if (state.status === 'legacy')
@@ -180,6 +181,7 @@ export class PackageService {
         by,
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(state)),
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
       },
       checkedAt,
     );
@@ -189,6 +191,7 @@ export class PackageService {
         packageId,
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(applyEvent(state, submitted))),
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify([...eventIds, submitted.id])),
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')

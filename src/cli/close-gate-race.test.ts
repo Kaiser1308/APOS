@@ -12,7 +12,8 @@ afterEach(() => {
   cleanProjects();
 });
 
-it('a red close-stage gate recorded by another writer during the merge keeps the Goal open; a plain rerun closes it', async () => {
+/** A verified Goal on `worker`, `main` as target; the first post-merge gate run lets another writer record a red close-stage gate. */
+async function racingClose() {
   const p = await lockedProject();
   p.git('checkout', '-qb', 'worker');
   const delivery = p.commit({ 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' }, 'implement');
@@ -52,6 +53,11 @@ it('a red close-stage gate recorded by another writer during the merge keeps the
       opened.close();
     }
   };
+  return { ...p, delivery, out, invoke, read };
+}
+
+it('a red close-stage gate recorded by another writer during the merge keeps the Goal open; a plain rerun closes it', async () => {
+  const { delivery, invoke, read, ...p } = await racingClose();
   await expect(invoke('--merge-to', 'main')).rejects.toThrow(
     new RegExp(`close-stage layers are red on ${delivery}.*before closing ${p.goalId}: the Goal was not closed`),
   );
@@ -65,4 +71,35 @@ it('a red close-stage gate recorded by another writer during the merge keeps the
   expect(closed.status).toBe('closed');
   expect(closed.merge?.mergeCommit).toBe(merged.merge?.mergeCommit);
   expect(closed.closeGate?.result).toBe('green');
+}, 360_000);
+
+it('with --json the same race answers structured JSON, keeps the merge, and a plain --json rerun closes', async () => {
+  const { delivery, out, invoke, read, ...p } = await racingClose();
+  await invoke('--merge-to', 'main', '--json');
+  expect(process.exitCode).toBe(3);
+  const refused = JSON.parse(out.at(-1)!) as {
+    verdict: string;
+    status: string;
+    merge: { mergeCommit: string } | null;
+    error: string;
+  };
+  expect(refused.verdict).toBe('unverifiable');
+  expect(refused.status).toBe('verified');
+  expect(refused.error).toMatch(
+    new RegExp(`close-stage layers are red on ${delivery}.*before closing ${p.goalId}: the Goal was not closed`),
+  );
+  const merged = read();
+  expect(merged.status).toBe('verified');
+  expect(refused.merge?.mergeCommit).toBe(merged.merge?.mergeCommit);
+  process.exitCode = undefined;
+  await invoke('--merge-to', 'main', '--json');
+  expect(process.exitCode).toBe(3);
+  expect((JSON.parse(out.at(-1)!) as { error: string }).error).toMatch(/Merge already recorded/);
+  process.exitCode = undefined;
+  await invoke('--json');
+  expect(process.exitCode).toBe(0);
+  const closed = JSON.parse(out.at(-1)!) as { verdict: string; status: string; merge: { mergeCommit: string } | null };
+  expect(closed.verdict).toBe('green');
+  expect(closed.status).toBe('closed');
+  expect(closed.merge?.mergeCommit).toBe(merged.merge?.mergeCommit);
 }, 360_000);

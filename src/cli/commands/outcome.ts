@@ -194,7 +194,15 @@ export function registerOutcome(ctx: CliContext): void {
                 throw new UserError(`Post-merge gate is ${report.result}; Goal stays verified, not closed`);
             }
           }
-          new VerificationService(journal).recordOutcome(id, decision, confirmation);
+          try {
+            new VerificationService(journal).recordOutcome(id, decision, confirmation);
+          } catch (error) {
+            // A close refused when it is recorded (e.g. the close-stage gate turned red meanwhile) keeps the JSON contract.
+            if (decision !== 'close' || !flags.json || !(error instanceof UserError)) throw error;
+            process.exitCode = 3;
+            write(JSON.stringify({ ...closeResult(journal, id, 'unverifiable'), error: error.message }));
+            return;
+          }
           if (decision === 'close' && flags.json) {
             const verdict = closeReport ? verdictOf(closeReport.result) : 'unverifiable';
             process.exitCode = exitFor(verdict);

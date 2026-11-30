@@ -13,6 +13,7 @@ import { UserError } from '../domain/errors.js';
 import { buildAssuranceReport, renderAssuranceText } from '../domain/assurance-report.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
+import { closeLayerProblems } from '../domain/close-gate.js';
 import {
   assertGitRoot,
   commitGoalDocuments,
@@ -207,6 +208,12 @@ export class ProjectJournal implements GoalRepository {
         current.postMergeGate.deliveryCommit.toLowerCase() !== current.merge.mergeCommit.toLowerCase())
     )
       throw new UserError(`A green post-merge gate on the recorded merge is required before closing ${event.goalId}`);
+    // Under the journal lock: the close-stage gate the Goal holds now, not the one a writer read earlier.
+    const closeLayers = event.type === 'outcome-accepted' && current ? closeLayerProblems(current) : [];
+    if (closeLayers.length)
+      throw new UserError(
+        `${closeLayers.join('; ')} before closing ${event.goalId}: the Goal was not closed. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs`,
+      );
     if (event.type === 'goal-revised' && (current?.testLock || current?.pendingRevision))
       throw new UserError(
         `${event.goalId} has locked tests or a pending test revision: Goal revision is not supported until a safe revision workflow exists; retain the lock and escalate the impediment`,

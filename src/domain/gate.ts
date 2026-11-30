@@ -13,6 +13,8 @@ export type CheckRun = {
   logRef: string;
   logSha256: string;
   failures: string[];
+  /** The kind of a readable standard report, when a check declared one. */
+  reportKind?: 'tests' | 'findings';
   /** Set when the check reads a standard report and that report was missing, empty or broken. */
   reportProblem?: string;
 };
@@ -134,10 +136,15 @@ export function evaluateCommandCheck(check: CommandCheck, base: CheckRun[], deli
   const reportProblem = delivery.find(run => run.reportProblem)?.reportProblem;
   if (reportProblem) return result('unverifiable', `delivery report unusable: ${reportProblem}`);
   const head = delivery[0];
-  if (check.expect === 'pass')
+  if (check.expect === 'pass') {
+    if (check.format && delivery.some(run => run.reportKind !== head.reportKind))
+      return result('unverifiable', 'delivery report kinds disagree');
+    if (check.format && head.reportKind === 'tests' && head.exitCode === 0 && head.failures.length)
+      return result('unverifiable', 'delivery exited 0 but the test report contains failures');
     return head.exitCode === 0
       ? result('pass', 'exit 0 on delivery')
       : result('fail', `exit ${head.exitCode} on delivery`);
+  }
 
   if (!base.length) return result('unverifiable', 'baseline was not run');
   const baseReportProblem = base.find(run => run.reportProblem)?.reportProblem;

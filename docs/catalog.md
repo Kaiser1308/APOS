@@ -113,6 +113,10 @@ Commands that Gradle or Maven run need care: Gradle skips an up-to-date `test`, 
 
 A tool with `"when": "flag:mutation"`, `"format": "metric"` and a `metric` path (`mutationScore`) is the mutation tool of its stack: it runs at the close stage for a Goal approved with `--flag mutation`, and the core reads only the number. `{changed}` in its command is the changed source files, comma-separated, so only new code is mutated. The score is on a 0 to 100 scale; the floor is `mutation.minScore` of the setup (70).
 
+When no eligible files changed in the part, an optional mutation tool is recorded as skipped and has no measured score. If a Goal benchmark requires that tool, the missing measurement is unverifiable and blocks the close gate; a setup threshold alone does not turn a skipped mutation into evidence.
+
+The legacy `{changed}` template takes a comma-separated list inside matching quotes. APOS rejects filenames outside letters, numbers, spaces, `.`, `_`, `-` and `/`, including commas, quotes, control characters and shell metacharacters; it reports the tool as unverifiable rather than omitting a file. Template substitution also refuses report or APOS paths containing unsupported characters. These commands are trusted local programs, and their worktrees are not security sandboxes.
+
 | Stack | Tool | How the score is made |
 | --- | --- | --- |
 | typescript | Stryker (`npx stryker run --mutate`) | the JSON reporter writes `reports/mutation/mutation.json`; a one-line `node -e` turns it into `killed + timeout` over the mutants that ran |

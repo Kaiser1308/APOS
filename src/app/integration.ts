@@ -6,6 +6,7 @@ import { VerificationService } from './verification.js';
 import { UserError } from '../domain/errors.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
+import { decodeGitPaths } from './git-paths.js';
 
 export class GitCommitInspector implements CommitInspector {
   exists(repoPath: string, ref: string): boolean {
@@ -21,23 +22,32 @@ export class GitCommitInspector implements CommitInspector {
     if (!/^[0-9a-fA-F]{40,64}$/.test(ref)) throw new Error('Full commit hash required');
     if (baseCommit) {
       if (!/^[0-9a-fA-F]{40,64}$/.test(baseCommit)) throw new Error('Full package base commit required');
-      return execFileSync(
-        'git',
-        ['-C', assertGitRoot(repoPath), 'diff', '--name-only', '--no-renames', baseCommit, ref],
-        {
-          encoding: 'utf8',
-        },
-      )
-        .split(/\r?\n/)
-        .filter(Boolean);
+      return decodeGitPaths(
+        execFileSync('git', [
+          '-C',
+          assertGitRoot(repoPath),
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          baseCommit,
+          ref,
+        ]),
+      );
     }
-    return execFileSync(
-      'git',
-      ['-C', assertGitRoot(repoPath), 'diff-tree', '--root', '--no-commit-id', '--name-only', '-r', ref],
-      { encoding: 'utf8' },
-    )
-      .split(/\r?\n/)
-      .filter(Boolean);
+    return decodeGitPaths(
+      execFileSync('git', [
+        '-C',
+        assertGitRoot(repoPath),
+        'diff-tree',
+        '--root',
+        '--no-commit-id',
+        '--name-only',
+        '-r',
+        '-z',
+        ref,
+      ]),
+    );
   }
   contains(repoPath: string, ancestor: string, descendant: string): boolean {
     if (![ancestor, descendant].every(ref => /^[0-9a-fA-F]{40,64}$/.test(ref))) return false;

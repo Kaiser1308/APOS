@@ -68,9 +68,12 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     timeoutMs,
   });
   // A tool that takes `{changed}` is proved on one source file of the part: enough to see that it runs and reports.
-  const sample = (part: string, root: string): string => {
+  const sample = (part: string, root: string): string[] => {
     const files = sourceFilesOf(parsed.setup, part, root, filesAt(repo, commit));
-    return files.filter(file => !file.split('/').some(segment => segment.startsWith('.'))).sort()[0] ?? '';
+    return files
+      .filter(file => !file.split('/').some(segment => segment.startsWith('.')))
+      .sort()
+      .slice(0, 1);
   };
   const run = (tool: LayerSpec, command: string, root: string, part = '') =>
     runner.run(commit, tool, command, root, command.includes('{changed}') ? { changed: sample(part, root) } : {});

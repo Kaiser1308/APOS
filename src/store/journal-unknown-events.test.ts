@@ -1,11 +1,15 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { cleanProjects, lockedProject } from '../app/test-lock.test-support.js';
 import { ProjectJournal } from './journal.js';
 import { EventLog } from './event-log.js';
+import { SqliteStore } from './sqlite.js';
 import { newEvent } from '../app/events.js';
 import type { GoalEventType } from '../domain/transitions.js';
 
-afterEach(cleanProjects);
+afterEach(() => {
+  vi.restoreAllMocks();
+  cleanProjects();
+});
 
 /** An event a newer APOS would write: this build has no reducer case for it. */
 const future = (goalId: string) => ({
@@ -62,7 +66,10 @@ it('limit: an unknown event after a terminal Goal makes the index rebuild throw,
   expect(p.state().status).toBe('stopped');
   p.close();
   new EventLog(p.home).append(future(p.goalId));
+  // A failed open must release the index it opened: Windows cannot delete a home whose SQLite file is still open.
+  const close = vi.spyOn(SqliteStore.prototype, 'close');
   expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow(/Goal is terminal/);
+  expect(close).toHaveBeenCalledTimes(1);
 }, 120_000);
 
 it('limit: a known event a newer build wrote after an unknown one can fail this build’s replay', async () => {

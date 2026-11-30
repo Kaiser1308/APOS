@@ -71,7 +71,13 @@ export class ProjectJournal implements GoalRepository {
     const dir = home ?? controllerHome(repoPath);
     mkdirSync(dir, { recursive: true });
     const store = SqliteStore.open(join(dir, 'state.sqlite'));
-    return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
+    try {
+      return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
+    } catch (error) {
+      // The index rebuild failed: release the database, which otherwise stays open (and undeletable on Windows).
+      store.close();
+      throw error;
+    }
   }
 
   private rebuildIndex(): void {

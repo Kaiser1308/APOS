@@ -167,17 +167,19 @@ export class PackageService {
 
     const approved = this.approvedReport(state, packageId, commit);
     const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base);
+    const submissionId = randomUUID();
     // Stamped with the time of the budget check above, so a long gate cannot push the submission past the budget.
     const submitted = newEvent(
       goalId,
       'package-submitted',
-      { packageId, version: item.spec.version, commit, base, by },
+      { packageId, version: item.spec.version, commit, base, by, submissionId },
       checkedAt,
     );
     this.store.append(submitted);
     this.store.append(
       newEvent(goalId, 'package-gate-recorded', {
         packageId,
+        submissionId,
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')

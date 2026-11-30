@@ -1,4 +1,5 @@
 import { newEvent } from './events.js';
+import { sourceDigest } from '../domain/gate.js';
 import { hasException } from '../domain/exceptions.js';
 import { UserError } from '../domain/errors.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
@@ -31,6 +32,8 @@ export class TestLockService {
 
   /** Same checks, nothing written. Throws a UserError for what is wrong with the request itself. */
   private prepare(goalId: string, commit: string, expect: 'testing' | 'executing') {
+    // The Goal history these checks are based on; the journal refuses the lock if it changed before the append.
+    const expectedGoalEventsDigest = sourceDigest(JSON.stringify(this.store.events(goalId).map(event => event.id)));
     const state = this.store.getGoal(goalId);
     if (!state) throw new UserError(`Goal not found: ${goalId}`);
     if (state.status === 'legacy') throw new UserError(`${goalId} is a legacy Goal: it is read-only`);
@@ -47,7 +50,7 @@ export class TestLockService {
       throw new UserError(`Commit ${commit} does not exist in this repository`);
     const base = state.proposal?.baseCommit;
     if (!base) throw new UserError(`${goalId} has no proposal.baseCommit`);
-    return { state, base, setup: this.deps.loadSetup(state) };
+    return { state, base, setup: this.deps.loadSetup(state), expectedGoalEventsDigest };
   }
 
   /**
@@ -55,7 +58,7 @@ export class TestLockService {
    * finds; a refused commit writes nothing.
    */
   async submit(goalId: string, commit: string, by: string): Promise<TestLockResult> {
-    const { state, base, setup } = this.prepare(goalId, commit, 'testing');
+    const { state, base, setup, expectedGoalEventsDigest } = this.prepare(goalId, commit, 'testing');
     const seen = inspectTests({
       store: this.store,
       repo: this.deps.repoPath,
@@ -76,6 +79,7 @@ export class TestLockService {
         map: seen.map,
         unchecked: seen.unchecked,
         by,
+        expectedGoalEventsDigest,
       }),
     );
     return { ok: true, problems: [] };
@@ -89,7 +93,7 @@ export class TestLockService {
    */
   async revise(goalId: string, commit: string, reason: string, by: string): Promise<TestLockResult> {
     if (!reason.trim()) throw new UserError('--reason is required: the log keeps why the locked tests changed');
-    const { state, setup } = this.prepare(goalId, commit, 'executing');
+    const { state, setup, expectedGoalEventsDigest } = this.prepare(goalId, commit, 'executing');
     const before = state.testLock;
     if (!before) throw new UserError(`${goalId} has no locked tests yet: submit them with \`apos tests submit\``);
     const seen = inspectTests({
@@ -106,7 +110,15 @@ export class TestLockService {
     if (seen.problems.length) return { ok: false, problems: seen.problems };
     if (seen.weakened.length && !hasException(state, 'tests-weakened', commit, commit)) {
       if (state.pendingRevision?.commit.toLowerCase() !== commit.toLowerCase())
-        this.store.append(newEvent(goalId, 'tests-revision-pending', { commit, reason, problems: seen.weakened, by }));
+        this.store.append(
+          newEvent(goalId, 'tests-revision-pending', {
+            commit,
+            reason,
+            problems: seen.weakened,
+            by,
+            expectedGoalEventsDigest,
+          }),
+        );
       return { ok: false, pending: true, problems: seen.weakened };
     }
     this.store.append(
@@ -118,6 +130,7 @@ export class TestLockService {
         map: seen.map,
         unchecked: seen.unchecked,
         by,
+        expectedGoalEventsDigest,
         revisionOf: before.commit,
         reason,
       }),

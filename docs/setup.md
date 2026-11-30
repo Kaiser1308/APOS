@@ -8,6 +8,14 @@ Setup files use YAML. Existing setup files containing JSON remain readable becau
 
 `apos init` comes first: it creates `.apos/project.yaml` (empty setup), installs the role skills, and writes a managed block into `AGENTS.md` (plus `@AGENTS.md` in `CLAUDE.md`) that points agents at the setup and the rules of the gate. The block sits between `<!-- apos:begin ... -->` and `<!-- apos:end -->`; `init` replaces only that part on a rerun. `apos init --no-agents-md` skips both files.
 
+### Starting an agent session
+
+Identify the role (`pm`, `lead`, `tester`, `worker`, or `reviewer`) and explicitly ask the agent to read `.apos/skills/<role>.md` and `.apos/skills/_core/execute.md`. These are the managed copies installed from the skills selected by the most recent `apos init`; they are not automatically updated when the APOS bundle changes. Read `.apos/goals/<id>/source.md` and `goal.md`, plus `execution.md` and `packages/<WP>.md` under that Goal when present and applicable. Follow the role instructions for permitted decisions, locked tests, escalation, and Human-only commands; a gate result, not an agent's report, establishes the verdict.
+
+For a Worker handoff, provide the role and paths above, approved Goal ID, package and contract, base commit (including the test lock and dependency commits when applicable), allowed paths and interfaces, constraints, and where to raise questions or request revisions. The Lead submits the resulting commit to the gate. This explicit handoff does not establish what an external agent actually read.
+
+`apos skills-check` compares installed `.agents` and `.claude` role entrypoints with the selected skills and reports missing, unreadable, or different files. A difference may be a stale copy or a user customization: inspect it and update manually if appropriate. Running `apos init` updates managed `.apos/skills` copies but preserves existing role entrypoints and user text outside the managed block; use `--skills` consistently if selecting a non-default skill source.
+
 ```
 apos setup draft     # Lead: write a draft from the catalog (not committed)
   edit, then commit .apos/project.yaml
@@ -16,7 +24,7 @@ apos setup approve --commit <sha>      # Human
 apos setup show      # the latest approved version
 ```
 
-1. **Draft.** `apos setup draft [--part <name>=<dir>[:<stack>]]... [--force]` detects the stack of the repo root and of each directory one level down, then takes the first tool of each layer plus the stack's strict floor (forbidden patterns, sensitive files, `mutation.minScore: 70` when a Goal asks for mutation). It prints notes for anything it could not name: a part whose stack is not recognised stays empty with the note `chưa nhận ra stack`; it never guesses. It refuses to overwrite a v2 setup that already has parts without `--force`.
+1. **Draft.** `apos setup draft [--part <name>=<dir>[:<stack>]]... [--force]` detects the stack of the repo root and of each directory one level down, then takes the first tool of each layer plus the stack's strict floor (forbidden patterns, sensitive files, `mutation.minScore: 70` when a Goal asks for mutation). It prints notes for anything it could not name: a part whose stack is not recognised stays empty with the note `chưa nhận ra stack`; it never guesses. It refuses to overwrite a v2 setup that already has parts without `--force`. Even with `--force`, it refuses an unreadable or unsupported setup and a symlink: restore or repair the file, or upgrade APOS for a newer schema. This safeguard does not apply to older APOS versions or other writers.
 2. **Edit and commit.** Add or remove tools, set `floor`, `triggers`, `system` layers. The setup is judged from the commit, not the working tree.
 3. **Probe.** `apos setup probe [--commit <rev>]` runs every tool in a clean worktree and records `setup-probed` in the project log. A tool passes when: the command runs (not "command not found", no timeout); its report reads, and a `junit` report holds at least one test that loaded (a report where every test errored, or one that matches the stack's `loadErrorPatterns`, fails with `tests could not load`); `runOne` run on the first test that ran produces exactly one test that did not skip, with the same id; L1 and L2 give the same ids and statuses on two runs. A setup with no tool does not pass.
 

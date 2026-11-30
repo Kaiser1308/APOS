@@ -6,6 +6,8 @@ New package submissions bind each gate report to its submission identity, preven
 
 New package submissions and their reports also compare a digest of the Goal state read before the gate with the journal state under its write lock. A concurrent Goal-state change refuses the stale submission or report; rerun the gate on the current state. The digest is an append-time check only, so historical events replay unchanged. The whole-state comparison may reject changes unrelated to the gate, and it does not cover project-wide setup history, Git refs, external tools, direct store writes, or an old binary that ignores the check. It is not an execution epoch or a safe reopen protocol.
 
+New package writes additionally compare the ordered Goal event identities read before the gate, so a state change that is later reversed cannot make an old result current again. A new event that does not affect the gate can also make the result stale and require a rerun. This comparison is enforced only by current journal writers and does not protect cross-Goal/project inputs or external Git operations.
+
 ## Candidate
 
 Add a versioned Solo HOW revision that keeps the approved Goal, acceptance and pinned setup unchanged. It would record the reason and prior plan/package version, accept only HOW changes inside the approved WHAT, and preserve the exact active test lock and any pending test revision. Validate and append under the journal lock against the current version so concurrent revisions or test locks cannot create a gap. Reject ambiguous changes instead of moving a lock to different acceptance criteria.

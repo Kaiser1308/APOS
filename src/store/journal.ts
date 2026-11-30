@@ -171,7 +171,7 @@ export class ProjectJournal implements GoalRepository {
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
     if (event.type === 'package-submitted' || event.type === 'package-gate-recorded') {
-      const data = event.data as { expectedGoalStateDigest?: unknown } | undefined;
+      const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
       if (
         data?.expectedGoalStateDigest !== undefined &&
         (typeof data.expectedGoalStateDigest !== 'string' ||
@@ -180,6 +180,15 @@ export class ProjectJournal implements GoalRepository {
       )
         throw new UserError(
           `Goal state changed while the package gate was running for ${event.goalId}; rerun the gate`,
+        );
+      if (
+        data?.expectedGoalEventsDigest !== undefined &&
+        (typeof data.expectedGoalEventsDigest !== 'string' ||
+          data.expectedGoalEventsDigest !==
+            sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id))))
+      )
+        throw new UserError(
+          `Goal history changed while the package gate was running for ${event.goalId}; rerun the gate`,
         );
     }
     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)

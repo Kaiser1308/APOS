@@ -1,5 +1,6 @@
 import { exitFor, jsonResult, verdictOf, type Verdict } from '../json-result.js';
 import type { GateReport } from '../../domain/gate.js';
+import type { GoalCheck } from '../../domain/contracts.js';
 import { newEvent } from '../../app/events.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,10 +29,22 @@ function closeResult(journal: ProjectJournal, id: string, verdict: Verdict, repo
   };
 }
 
-function writeTimeouts(report: GateReport, write: (line: string) => void): void {
+function writeTimeouts(report: GateReport, checks: GoalCheck[], write: (line: string) => void): void {
   for (const check of report.checks) {
-    if ([...check.base, ...check.delivery].some(run => run.timedOut))
-      write(`  ${check.checkId} ${check.status}: ${check.reason}`);
+    if (![...check.base, ...check.delivery].some(run => run.timedOut)) continue;
+    write(`  ${check.checkId} ${check.status}: ${check.reason}`);
+    const spec = checks.find(item => item.id === check.checkId);
+    for (const [role, runs] of [
+      ['baseline', check.base],
+      ['delivery', check.delivery],
+    ] as const) {
+      runs.forEach((run, index) => {
+        if (!run.timedOut) return;
+        const timeout = spec?.kind === 'command' ? `: timeoutMs ${spec.timeoutMs}` : '';
+        const duration = run.durationMs === undefined ? '' : `, ran ${run.durationMs}ms`;
+        write(`  ${check.checkId} ${role} run ${index + 1} timed out${timeout}${duration}`);
+      });
+    }
   }
 }
 
@@ -68,7 +81,7 @@ export function registerOutcome(ctx: CliContext): void {
               closeReport = gate.runClose(id, repo());
               if (!flags.json) {
                 write(`Close-stage layers ${closeReport?.result ?? 'did not run'} on ${state.verifiedCommit}`);
-                if (closeReport) writeTimeouts(closeReport, write);
+                if (closeReport) writeTimeouts(closeReport, state.spec.checks, write);
               }
               const blocked = closeLayerProblems(journal.getGoal(id)!);
               if (blocked.length && flags.json) {
@@ -108,7 +121,7 @@ export function registerOutcome(ctx: CliContext): void {
               closeReport = report;
               if (!flags.json) {
                 write(`Merged ${id}: ${mergeCommit}; post-merge gate ${report.result}`);
-                writeTimeouts(report, write);
+                writeTimeouts(report, state.spec.checks, write);
               }
               if (report.result !== 'green' && flags.json) {
                 const verdict = verdictOf(report.result);
@@ -142,7 +155,7 @@ export function registerOutcome(ctx: CliContext): void {
               closeReport = report;
               if (!flags.json) {
                 write(`Post-merge gate ${report.result} on ${state.merge.mergeCommit}`);
-                writeTimeouts(report, write);
+                writeTimeouts(report, state.spec.checks, write);
               }
               if (report.result !== 'green' && flags.json) {
                 const verdict = verdictOf(report.result);

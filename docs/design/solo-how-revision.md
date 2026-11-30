@@ -8,7 +8,7 @@ New package submissions and their reports also compare a digest of the Goal stat
 
 New package writes additionally compare the ordered Goal event identities read before the gate, so a state change that is later reversed cannot make an old result current again. A new event that does not affect the gate can also make the result stale and require a rerun. This comparison is enforced only by current journal writers and does not protect cross-Goal/project inputs or external Git operations.
 
-Close-stage reports also compare the Goal event identities read before the close gate with the journal under its write lock. A concurrent Goal event refuses the old report; retrying close runs the close gate again. This does not establish continuity for other Goals, project setup history, external Git or tools, direct store writes, or older writers, and it does not enable reopen or Solo HOW revision.
+Close-stage reports also compare the Goal event identities read before the close gate with the journal under its write lock. A concurrent Goal event refuses the old report before that invocation authorizes or performs any merge, also with `--json`; the error asks to check the Goal and rerun close with the options the intended decision needs (keeping `--merge-to <branch>` only if a merge is intended), and the rerun runs the close gate again. An authorization or merge recorded earlier is kept, and close's existing recovery checks refuse options that do not match it. This does not establish continuity for other Goals, project setup history, external Git or tools, direct store writes, or older writers, and it does not enable reopen or Solo HOW revision.
 
 ## Candidate
 

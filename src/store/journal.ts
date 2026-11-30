@@ -178,7 +178,9 @@ export class ProjectJournal implements GoalRepository {
       const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
       const gate = event.type === 'close-gate-recorded' ? 'close-stage gate' : 'package gate';
       const retry =
-        event.type === 'close-gate-recorded' ? `rerun apos outcome close ${event.goalId}` : 'rerun the gate';
+        event.type === 'close-gate-recorded'
+          ? `the close-stage report was not recorded. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs (include --merge-to <branch> only if a merge is intended)`
+          : 'rerun the gate';
       if (
         data?.expectedGoalStateDigest !== undefined &&
         (typeof data.expectedGoalStateDigest !== 'string' ||

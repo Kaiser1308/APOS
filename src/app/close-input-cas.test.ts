@@ -35,7 +35,7 @@ it('rejects a stale close report after Goal input changes while close gate runs'
         now: () => new Date().toISOString(),
       }),
     ).toThrow(
-      `Goal history changed while the close-stage gate was running for ${p.goalId}; rerun apos outcome close ${p.goalId}`,
+      `Goal history changed while the close-stage gate was running for ${p.goalId}; the close-stage report was not recorded. Check the Goal with apos goal show ${p.goalId}, then rerun apos outcome close ${p.goalId} with the options the intended decision needs (include --merge-to <branch> only if a merge is intended)`,
     );
     expect(p.state().appetite?.maxWallMinutes).toBe(before.appetite!.maxWallMinutes + 1);
     expect(p.state().closeGate).toBeUndefined();

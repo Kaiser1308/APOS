@@ -5,7 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ProjectJournal } from './journal.js';
-import { spec, proposal, sourceText, approval } from '../domain/fixtures.test-support.js';
+import { EventLog } from './event-log.js';
+import {
+  spec,
+  proposal,
+  sourceText,
+  approval,
+  soloGreen,
+  gateReport,
+  DELIVERY,
+} from '../domain/fixtures.test-support.js';
 import { parseProjectSetup } from '../domain/project-setup.js';
 import { yamlCodec } from '../domain/setup-codec.js';
 import { initProject } from '../app/init-project.js';
@@ -321,4 +330,77 @@ it('writes a v2 setup with no parts when initializing a project', async () => {
     setup: { parts: {} },
   });
   close();
+});
+
+it('rejects a stale close after another journal authorizes a merge until the post-merge gate is green', async () => {
+  const p = await project();
+  let other: ReturnType<typeof ProjectJournal.open> | undefined;
+  try {
+    p.draft();
+    p.add('goal-approved', approval);
+    p.add('goal-selected');
+    p.add('proposal-drafted', proposal);
+    p.add('proposal-approved');
+    for (const event of soloGreen()) p.add(event.type, event.data);
+    p.add('verified', { deliveryCommit: DELIVERY });
+    other = ProjectJournal.open(p.dir, p.home, newEvent);
+    const stale = other.journal.getGoal(spec.id);
+    expect(stale?.mergeAuthorization).toBeUndefined();
+    p.add('merge-authorized', {
+      goalId: spec.id,
+      goalVersion: spec.version,
+      integrationCommit: DELIVERY,
+      targetBranch: 'main',
+      scope: 'goal',
+      once: true,
+      by: 'human',
+    });
+    expect(stale?.mergeAuthorization).toBeUndefined();
+    const closeEvent = newEvent(spec.id, 'outcome-accepted', {});
+    const log = join(p.home, 'events', `${spec.id}.jsonl`);
+    const before = readFileSync(log, 'utf8');
+    expect(() => other!.journal.append(closeEvent)).toThrow(/merge.*authorized/i);
+    expect(readFileSync(log, 'utf8')).toBe(before);
+    p.add('merge-completed', { sourceRef: DELIVERY, targetBranch: 'main', mergeCommit: DELIVERY });
+    expect(() => other!.journal.append(closeEvent)).toThrow(/green post-merge/i);
+    p.add('gate-recorded', { ...gateReport(DELIVERY, 'red'), phase: 'post-merge' });
+    expect(() => other!.journal.append(closeEvent)).toThrow(/green post-merge/i);
+    p.add('gate-recorded', { ...gateReport(DELIVERY), phase: 'post-merge' });
+    other.journal.append(closeEvent);
+    expect(other.journal.getGoal(spec.id)?.status).toBe('closed');
+  } finally {
+    other?.close();
+    p.close();
+  }
+});
+
+it('replays historical closes recorded with an incomplete merge authorization', async () => {
+  const p = await project();
+  try {
+    p.draft();
+    p.add('goal-approved', approval);
+    p.add('goal-selected');
+    p.add('proposal-drafted', proposal);
+    p.add('proposal-approved');
+    for (const event of soloGreen()) p.add(event.type, event.data);
+    p.add('verified', { deliveryCommit: DELIVERY });
+    p.add('merge-authorized', {
+      goalId: spec.id,
+      goalVersion: spec.version,
+      integrationCommit: DELIVERY,
+      targetBranch: 'main',
+      scope: 'goal',
+      once: true,
+      by: 'human',
+    });
+    new EventLog(p.home).append(newEvent(spec.id, 'outcome-accepted', {}));
+    const reopened = ProjectJournal.open(p.dir, p.home, newEvent);
+    try {
+      expect(reopened.journal.getGoal(spec.id)?.status).toBe('closed');
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    p.close();
+  }
 });

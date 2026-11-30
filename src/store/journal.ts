@@ -170,6 +170,17 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
+      throw new UserError(
+        `Merge authorized for ${event.goalId} but not recorded; inspect Git and the authorized target branch before retrying close with --merge-to ${current.mergeAuthorization.targetBranch}`,
+      );
+    if (
+      event.type === 'outcome-accepted' &&
+      current?.merge &&
+      (current.postMergeGate?.result !== 'green' ||
+        current.postMergeGate.deliveryCommit.toLowerCase() !== current.merge.mergeCommit.toLowerCase())
+    )
+      throw new UserError(`A green post-merge gate on the recorded merge is required before closing ${event.goalId}`);
     if (event.type === 'goal-revised' && (current?.testLock || current?.pendingRevision))
       throw new UserError(
         `${event.goalId} has locked tests or a pending test revision: Goal revision is not supported until a safe revision workflow exists; retain the lock and escalate the impediment`,

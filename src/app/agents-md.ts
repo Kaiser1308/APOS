@@ -11,7 +11,8 @@ const AGENTS_BODY = [
   'This project uses APOS, the output-assurance layer: a change counts as done when the gate says so, not when an agent says so.',
   '',
   '- Every code change belongs to a Goal and follows the roles: PM writes the Goal, Lead plans and submits, Tester writes the acceptance tests, Worker writes the code, Reviewer blocks with a red test. Use the matching skill: `apos-pm`, `apos-lead`, `apos-tester`, `apos-worker`, `apos-reviewer`.',
-  '- At session start, identify your role (`pm`, `lead`, `tester`, `worker`, or `reviewer`) and read `.apos/skills/<role>.md` and `.apos/skills/_core/execute.md`. These managed instructions reflect the skills selected by the most recent `apos init`. Read the Goal’s `source.md` and `goal.md`, then `execution.md` and the package document when present and applicable. See `docs/setup.md` for a handoff recipe.',
+  '- At session start, identify your role (`pm`, `lead`, `tester`, `worker`, or `reviewer`) and read `.apos/skills/<role>.md` and `.apos/skills/_core/execute.md`. These managed instructions reflect the skills selected by the most recent `apos init`. Read the Goal’s `source.md` and `goal.md`, then `execution.md` and the package document when present and applicable.',
+  '- For a Worker handoff, provide the role and managed instruction paths, approved Goal ID, package and contract, base commit (including the test lock and dependency commits when applicable), allowed paths and interfaces, constraints and escalation contact. The Lead submits the resulting commit to the gate.',
   '- `apos skills-check` compares installed skill entrypoints with the selected skills and reports differences that may be stale copies or customizations. Existing entrypoints are preserved; inspect differences and update them manually if desired.',
   '- Investigating a bug (reading logs, reproducing, experiments on a scratch branch) needs no Goal. Fixing it does: open a small Goal with `apos bug open` (the Human approves it with `apos bug approve`) whose acceptance test reproduces the bug — red on the current code, locked, then green with the fix.',
   "- Restructuring code that has no tests needs a safety net first: a `characterize` Goal captures what the code does today (`apos goal create --kind characterize --covers <glob>`), then a `refactor` Goal (`--kind refactor --paths <glob>`) restructures only what is captured. Accepting a repo with no tests (`apos setup approve --baseline-missing`) is the Human's decision.",
@@ -20,7 +21,7 @@ const AGENTS_BODY = [
   '- Work is done only when `apos package submit` (or the integration gate) is green. "Done" in an agent message does not count.',
   '- Do not edit `.apos/`, locked tests or the test infrastructure.',
   '- Do not run Human commands: `goal approve|appetite|select`, `bug approve`, `maintenance approve`, `hotfix`, `outcome close|revise|stop`, `gate confirm`, `gate run --base`, `blocker resolve`, `setup approve`, `exception approve --human`. Do not pass `--on-behalf` unless the Human has clearly said yes somewhere else.',
-  '- `apos inbox` shows what is waiting for the Human. The setup is `.apos/project.yaml`; see APOS `docs/setup.md`.',
+  '- `apos inbox` shows what is waiting for the Human. The setup is `.apos/project.yaml`.',
 ].join('\n');
 
 const CLAUDE_BODY = '@AGENTS.md';

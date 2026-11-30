@@ -24,6 +24,24 @@ const count = (dir: string) =>
 const BEGIN = '<!-- apos:begin (managed by `apos init`; edits inside are replaced) -->';
 const END = '<!-- apos:end -->';
 
+it.each([false, true])('provides a local handoff recipe when project setup docs exist: %s', async hasDocs => {
+  const dir = repo();
+  const docs = join(dir, 'docs/setup.md');
+  if (hasDocs) {
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(docs, 'Project-owned documentation\n');
+  }
+  await initProject(dir);
+  const agents = read(dir, 'AGENTS.md');
+  expect(agents).not.toContain('docs/setup.md');
+  expect(agents).toMatch(/handoff[\s\S]*Goal[\s\S]*package[\s\S]*base commit/i);
+  expect(agents).toMatch(/handoff[\s\S]*paths[\s\S]*interfaces[\s\S]*constraints/i);
+  for (const path of ['.apos/skills/lead.md', '.apos/skills/worker.md', '.apos/skills/_core/execute.md'])
+    expect(existsSync(join(dir, path))).toBe(true);
+  expect(existsSync(docs)).toBe(hasDocs);
+  if (hasDocs) expect(readFileSync(docs, 'utf8')).toBe('Project-owned documentation\n');
+});
+
 it('directs a fresh agent to installed role and core instructions while preserving user files on rerun', async () => {
   const dir = repo();
   const agentsText = '# Project rules\nKeep this.\n';
@@ -53,14 +71,7 @@ it('creates AGENTS.md with the block and CLAUDE.md pointing at it in an empty re
   const agents = read(dir, 'AGENTS.md');
   expect(agents.startsWith(BEGIN)).toBe(true);
   expect(agents.trimEnd().endsWith(END)).toBe(true);
-  for (const word of [
-    'apos package submit',
-    'apos inbox',
-    '.apos/project.yaml',
-    'docs/setup.md',
-    'apos-worker',
-    '--on-behalf',
-  ])
+  for (const word of ['apos package submit', 'apos inbox', '.apos/project.yaml', 'apos-worker', '--on-behalf'])
     expect(agents).toContain(word);
   expect(read(dir, 'CLAUDE.md')).toBe('@AGENTS.md\n');
   const committed = execFileSync('git', ['-C', dir, 'ls-tree', '-r', '--name-only', 'HEAD'], { encoding: 'utf8' });

@@ -64,16 +64,33 @@ export function registerGoal(ctx: CliContext): void {
           write(`Drafted ${spec.id}${spec.kind && spec.kind !== 'feature' ? ` (${spec.kind})` : ''}`);
         }),
     );
-  goal.command('list').action(() =>
-    withJournal(journal => {
-      const goals = journal.listGoals();
-      if (!goals.length) write('No Goals yet. Draft one with `apos goal create --file goal.json --source brief.md`.');
-      for (const state of goals)
-        write(
-          `${state.spec.id}\t${state.status}\t${state.spec.outcome}\t${state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`}`,
-        );
-    }),
-  );
+  goal
+    .command('list')
+    .option('--json', 'emit machine-readable JSON')
+    .action((flags: { json?: boolean }) =>
+      withJournal(journal => {
+        const goals = journal.listGoals();
+        if (flags.json) {
+          write(
+            JSON.stringify(
+              goals.map(state => ({
+                id: state.spec.id,
+                status: state.status,
+                outcome: state.spec.outcome,
+                setupVersion: state.setupVersion ?? null,
+                appetite: state.appetite ?? null,
+              })),
+            ),
+          );
+          return;
+        }
+        if (!goals.length) write('No Goals yet. Draft one with `apos goal create --file goal.json --source brief.md`.');
+        for (const state of goals)
+          write(
+            `${state.spec.id}\t${state.status}\t${state.spec.outcome}\t${state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`}`,
+          );
+      }),
+    );
   goal
     .command('show')
     .argument('<id>')
@@ -84,12 +101,22 @@ export function registerGoal(ctx: CliContext): void {
         const state = journal.getGoal(id);
         if (!state) throw new UserError(`Goal not found: ${id}`);
         if (flags.json) {
+          let setup;
+          try {
+            setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+          } catch {
+            setup = undefined;
+          }
           const verdict = state.gate ? verdictOf(state.gate.result) : 'unverifiable';
           process.exitCode = exitFor(verdict);
           write(
             JSON.stringify({
               ...jsonResult('goal show', state, verdict, state.gate),
               status: state.status,
+              outcome: state.spec.outcome,
+              appetite: state.appetite ?? null,
+              lockSummary: lockSummary(state),
+              assurance: buildAssuranceReport(state, setup, ctx.now()),
             }),
           );
           return;

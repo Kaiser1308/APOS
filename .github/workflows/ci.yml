@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  check:
+  quality:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,19 +14,74 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The default temp dir is an 8.3 short path (C:\Users\RUNNER~1\...), which assertGitRoot compares
-      # against Git's long path and rejects. Use the runner's long-named temp directory instead.
-      # (The runner context is only available at step level, not in job-level env.)
-      - run: npm run check
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run deps:check
+      - run: npm run typecheck
+      - run: npm run bench:check
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-          # Limit parallel Git-heavy tests on Windows; assertions and timeouts stay unchanged.
           VITEST_MAX_WORKERS: 2
-          # Some tests run `git commit` in scratch repos and expect a Git identity to exist.
           GIT_AUTHOR_NAME: apos-ci
           GIT_AUTHOR_EMAIL: ci@example.invalid
           GIT_COMMITTER_NAME: apos-ci
           GIT_COMMITTER_EMAIL: ci@example.invalid
       - run: npm run build
       - run: npm run skills:check
+
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Git compares long paths to temp paths; use the runner's long-named temp directory.
+      - run: npm test -- --shard=${{ matrix.shard }}/4
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          VITEST_MAX_WORKERS: 2
+          GIT_AUTHOR_NAME: apos-ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: apos-ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid
+      - shell: pwsh
+        run: Set-Content -Path shard.txt -Value '${{ matrix.shard }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-shard-${{ matrix.shard }}
+          path: shard.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # Preserve the existing check name for consumers that require it.
+  check:
+    if: always()
+    needs: [quality, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful jobs
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          test "$QUALITY_RESULT" = success
+          test "$TEST_RESULT" = success
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ci-shard-*
+          path: shards
+      - name: Require every shard
+        run: |
+          for shard in 1 2 3 4; do
+            test -f "shards/ci-shard-$shard/shard.txt"
+            test "$(tr -d '\r\n' < "shards/ci-shard-$shard/shard.txt")" = "$shard"
+          done

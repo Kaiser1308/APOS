@@ -116,6 +116,42 @@ const junitSpec = (command: string, report?: string): GoalSpec => ({
 describe('checks that read a standard report', () => {
   const regression = (report: ReturnType<GateService['run']>) =>
     report.checks.find(item => item.checkId === 'CHK-REG')!;
+  it.each([
+    ['junit', '<testsuite><testcase classname="suite" name="broken"><failure/></testcase></testsuite>'],
+    ['apos-json', '{"tests":[{"id":"broken","status":"fail"}]}'],
+    ['apos-json', '{"findings":[{"ruleId":"r","level":"error"}]}'],
+  ] as const)(
+    'evaluates a %s report according to its content kind',
+    async (format, content) => {
+      const check: GoalSpec['checks'][number] = {
+        id: 'CHK-1',
+        kind: 'command',
+        command: 'node report.js {report}',
+        expect: 'pass',
+        format,
+        runs: 1,
+        timeoutMs: 60_000,
+        env: {},
+      };
+      const made = await project({
+        ...baseSpec,
+        checks: [check],
+        acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1'] }],
+      });
+      const script = `require('fs').writeFileSync(process.argv[2], ${JSON.stringify(content)});`;
+      const delivery = made.commit({ 'report.js': script }, 'report fixture');
+      const report = made.gate.run(baseSpec.id, made.dir, { deliveryCommit: delivery });
+      const findings = content.includes('"findings"');
+      expect(report.result).toBe(findings ? 'green' : 'unverifiable');
+      expect(report.checks[0].delivery[0]).toMatchObject({
+        commit: delivery,
+        exitCode: 0,
+        reportKind: findings ? 'findings' : 'tests',
+      });
+      expect(report.checks[0].delivery[0].failures).toHaveLength(1);
+    },
+    60_000,
+  );
   const setup = async (command: string, reportPath?: string) => {
     const made = await project(junitSpec(command, reportPath));
     const runnerCommit = made.commit({ 'junit-runner.js': junitRunner, 'fail.txt': '' }, 'junit runner');
@@ -195,8 +231,8 @@ describe('controller gate on real commits', () => {
     expect(() => new VerificationService(journal).verify(baseSpec.id, delivery)).toThrow(/gate is red/);
   }, 60_000);
 
-  it('does not go red on a new failure that does not reproduce on a fresh rerun (seen live: concurrent gates, test_run_with_callback)', async () => {
-    const { dir, commit, gate } = await project();
+  it('marks a disappearing new failure unverifiable and preserves observations', async () => {
+    const { dir, commit, gate, base, artifacts } = await project();
     const marker = join(mkdtempSync(join(tmpdir(), 'apos-flaky-')), 'seen');
     dirs.push(join(marker, '..'));
     const delivery = commit(
@@ -210,8 +246,37 @@ describe('controller gate on real commits', () => {
       [1, ['legacy-flaky-network', 'run-with-callback']],
       [1, ['legacy-flaky-network']],
     ]);
-    expect(report.result).toBe('green');
-    expect(regression.reason).toMatch(/did not reproduce on recheck \(flaky\): run-with-callback/);
+    expect(report.result).toBe('unverifiable');
+    expect(regression.status).toBe('unverifiable');
+    expect(regression.newFailures).toEqual(['run-with-callback']);
+    expect(regression.reason).toMatch(/flaky.*run-with-callback/);
+    expect(regression.base[0].commit).toBe(base);
+    expect(regression.delivery.map(run => run.commit)).toEqual([delivery, delivery]);
+    for (const run of [...regression.base, ...regression.delivery]) {
+      expect(readFileSync(run.logRef, 'utf8')).toContain(`# commit ${run.commit}`);
+    }
+    expect(JSON.parse(readFileSync(join(artifacts, baseSpec.id, report.gateId, 'report.json'), 'utf8'))).toEqual(
+      report,
+    );
+  }, 60_000);
+
+  it('marks partial reproduction unverifiable and keeps every observed new failure', async () => {
+    const { dir, commit, gate } = await project();
+    const marker = join(mkdtempSync(join(tmpdir(), 'apos-partial-')), 'seen');
+    dirs.push(join(marker, '..'));
+    const base = commit({ 'fail.txt': '' }, 'clean baseline');
+    const delivery = commit(
+      { 'feature.js': 'process.exit(0);', 'fail.txt': `persistent\nonce:transient@${marker}\n` },
+      'partially flaky delivery',
+    );
+    const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery, baseCommit: base });
+    const check = report.checks.find(item => item.checkId === 'CHK-REG')!;
+    expect(check.base[0].exitCode).toBe(0);
+    expect(check.delivery.map(run => run.failures)).toEqual([['persistent', 'transient'], ['persistent']]);
+    expect(check.newFailures).toEqual(['persistent', 'transient']);
+    expect(check.status).toBe('unverifiable');
+    expect(check.reason).toMatch(/flaky.*transient/);
+    expect(report.result).toBe('unverifiable');
   }, 60_000);
 
   it.each(['crash', 'different'])(

@@ -94,6 +94,20 @@ describe('gate shortfalls', () => {
 
 describe('checks that read a standard report', () => {
   const reported: CommandCheck = { ...regression, failurePattern: undefined, format: 'junit', report: 'r.xml' };
+  it('does not pass contradictory test reports while preserving exit-only and findings checks', () => {
+    const check = { ...reported, expect: 'pass' as const };
+    const tests = { ...run(0, ['broken']), reportKind: 'tests' as const };
+    const findings = { ...run(0, ['rule@file:1']), reportKind: 'findings' as const };
+    expect(evaluateCommandCheck(check, [], [tests]).status).toBe('unverifiable');
+    expect(evaluateCommandCheck(check, [], [{ ...tests, failures: [] }]).status).toBe('pass');
+    expect(evaluateCommandCheck(check, [], [{ ...tests, exitCode: 1, failures: [] }]).status).toBe('fail');
+    expect(evaluateCommandCheck(check, [], [findings]).status).toBe('pass');
+    expect(evaluateCommandCheck({ ...check, format: undefined }, [], [run(0, ['broken'])]).status).toBe('pass');
+    expect(evaluateCommandCheck({ ...check, runs: 2 }, [], [tests, tests]).status).toBe('unverifiable');
+    expect(evaluateCommandCheck({ ...check, runs: 2 }, [], [tests, { ...tests, failures: [] }]).status).toBe(
+      'unverifiable',
+    );
+  });
   it('is unverifiable when the delivery report is unusable, even on exit 0', () => {
     const bad = { ...run(0), reportProblem: 'junit report is empty' };
     expect(evaluateCommandCheck(reported, [run(0)], [bad])).toMatchObject({ status: 'unverifiable' });

@@ -174,6 +174,81 @@ describe('Solo Goal without any agent runtime', () => {
     expect(p.state().packages?.['WP-MAIN']).toMatchObject({ status: 'pending', attempts: 0 });
   }, 120_000);
 
+  it('shows a post-merge timeout in text and keeps the JSON response structured', async () => {
+    const slow = { ...check('CHK-2', 'slow.js'), timeoutMs: 1000 };
+    const goal: GoalSpec = {
+      ...spec,
+      checks: [check('CHK-1', 'harness.js'), slow],
+      acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1', 'CHK-2'] }],
+    };
+    const p = await project(goal, {
+      'harness.js': exists('feature.js'),
+      'slow.js':
+        "if (require('fs').existsSync('slow.flag')) { console.log('partial output'); setInterval(() => {}, 1000); }",
+    });
+    const target = p.git('branch', '--show-current');
+    await p.invoke('lead', 'propose', '--file', p.json('plan.json', { ...proposal, baseCommit: p.base }));
+    await p.invoke('lead', 'commit', spec.id);
+    p.git('switch', '-q', '-c', 'work');
+    const done = p.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
+    expect(await p.invoke('package', 'submit', spec.id, 'WP-MAIN', '--commit', done)).toBe(0);
+    p.git('switch', '-q', target);
+    p.commit({ 'slow.flag': 'x' }, 'slow post-merge');
+    p.out.length = 0;
+    await expect(p.invoke('outcome', 'close', spec.id, ...p.human, '--merge-to', target)).rejects.toThrow(
+      /Post-merge gate is unverifiable/,
+    );
+    expect(p.out.join('\n')).toMatch(/CHK-2.*timed out.*timeoutMs 1000.*ran \d+ms/);
+    expect(p.state()).toMatchObject({ status: 'verified', postMergeGate: { result: 'unverifiable' } });
+    p.out.length = 0;
+    expect(await p.invoke('outcome', 'close', spec.id, ...p.human, '--json')).toBe(3);
+    expect(p.out).toHaveLength(1);
+    expect(JSON.parse(p.out[0])).toMatchObject({ status: 'verified', verdict: 'unverifiable' });
+  }, 120_000);
+
+  it('reports a baseline timeout alongside a broken delivery report without exposing check output', async () => {
+    const regression = {
+      ...check('CHK-2', 'slow.js'),
+      command: 'node slow.js {report}',
+      expect: 'no-new-failures' as const,
+      format: 'junit' as const,
+      timeoutMs: 1000,
+    };
+    const goal: GoalSpec = {
+      ...spec,
+      checks: [check('CHK-1', 'harness.js'), regression],
+      acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1', 'CHK-2'] }],
+    };
+    const p = await project(goal, {
+      'harness.js': exists('feature.js'),
+      'slow.js': `const fs = require('fs');
+if (fs.existsSync('slow.flag')) {
+  if (!fs.existsSync('feature.js')) { console.log('private-baseline-output'); setInterval(() => {}, 1000); }
+} else fs.writeFileSync(process.argv[2], '<testsuite><testcase name="ok"/></testsuite>');`,
+    });
+    const target = p.git('branch', '--show-current');
+    await p.invoke('lead', 'propose', '--file', p.json('plan.json', { ...proposal, baseCommit: p.base }));
+    await p.invoke('lead', 'commit', spec.id);
+    p.git('switch', '-q', '-c', 'work');
+    const done = p.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
+    expect(await p.invoke('package', 'submit', spec.id, 'WP-MAIN', '--commit', done)).toBe(0);
+    p.git('switch', '-q', target);
+    p.commit({ 'slow.flag': 'x' }, 'slow baseline');
+    p.out.length = 0;
+    await expect(p.invoke('outcome', 'close', spec.id, ...p.human, '--merge-to', target)).rejects.toThrow(
+      /Post-merge gate is unverifiable/,
+    );
+    const output = p.out.join('\n');
+    expect(output).toMatch(/CHK-2.*delivery report unusable/);
+    expect(output).toMatch(/CHK-2.*baseline.*timed out.*timeoutMs 1000.*ran \d+ms/);
+    expect(output).not.toContain('private-baseline-output');
+    expect(p.state()).toMatchObject({ status: 'verified', postMergeGate: { result: 'unverifiable' } });
+    p.out.length = 0;
+    expect(await p.invoke('outcome', 'close', spec.id, ...p.human, '--json')).toBe(3);
+    expect(p.out).toHaveLength(1);
+    expect(JSON.parse(p.out[0])).toMatchObject({ status: 'verified', verdict: 'unverifiable' });
+  }, 120_000);
+
   it('keeps the Goal open when the target branch moved after verification and the post-merge gate is red', async () => {
     const p = await project(
       { ...spec, checks: [check('CHK-1', 'harness.js')] },

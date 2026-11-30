@@ -385,14 +385,17 @@ export class GateService {
       try {
         const tempReport = join(artifacts, `${check.id}-${role}-${n}.report`).replaceAll('\\', '/');
         const command = check.command.replaceAll('{report}', tempReport);
+        const started = performance.now();
         const result = this.executor.run(command, workspace.path, check.env, check.timeoutMs);
-        const log = `$ ${command}\n# commit ${commit} (${role} run ${n}), shell ${this.executor.shell}\n${workspace.preparation ? `${workspace.preparation}\n` : ''}${result.output}\n# exit ${result.exitCode}${result.timedOut ? ' (timed out)' : ''}\n`;
+        const durationMs = Math.round(performance.now() - started);
+        const log = `$ ${command}\n# commit ${commit} (${role} run ${n}), shell ${this.executor.shell}\n${workspace.preparation ? `${workspace.preparation}\n` : ''}${result.output}\n# exit ${result.exitCode}${result.timedOut ? ` (timed out: timeoutMs ${check.timeoutMs}, ran ${durationMs}ms)` : ''}\n`;
         const logRef = join(artifacts, `${check.id}-${role}-${n}.log`);
         writeFileSync(logRef, log);
         runs.push({
           commit,
           exitCode: result.exitCode,
           timedOut: result.timedOut,
+          ...(result.timedOut ? { durationMs } : {}),
           logRef,
           logSha256: createHash('sha256').update(log).digest('hex'),
           ...this.failuresOf(check, result.output, workspace.path, tempReport),

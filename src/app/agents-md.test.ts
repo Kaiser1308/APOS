@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -24,20 +24,54 @@ const count = (dir: string) =>
 const BEGIN = '<!-- apos:begin (managed by `apos init`; edits inside are replaced) -->';
 const END = '<!-- apos:end -->';
 
+it.each([false, true])('provides a local handoff recipe when project setup docs exist: %s', async hasDocs => {
+  const dir = repo();
+  const docs = join(dir, 'docs/setup.md');
+  if (hasDocs) {
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(docs, 'Project-owned documentation\n');
+  }
+  await initProject(dir);
+  const agents = read(dir, 'AGENTS.md');
+  expect(agents).not.toContain('docs/setup.md');
+  expect(agents).toMatch(/handoff[\s\S]*Goal[\s\S]*package[\s\S]*base commit/i);
+  expect(agents).toMatch(/handoff[\s\S]*paths[\s\S]*interfaces[\s\S]*constraints/i);
+  for (const path of ['.apos/skills/lead.md', '.apos/skills/worker.md', '.apos/skills/_core/execute.md'])
+    expect(existsSync(join(dir, path))).toBe(true);
+  expect(existsSync(docs)).toBe(hasDocs);
+  if (hasDocs) expect(readFileSync(docs, 'utf8')).toBe('Project-owned documentation\n');
+});
+
+it('directs a fresh agent to installed role and core instructions while preserving user files on rerun', async () => {
+  const dir = repo();
+  const agentsText = '# Project rules\nKeep this.\n';
+  const claudeText = '# Claude rules\nKeep this too.\n';
+  const custom = '.agents/skills/apos-worker/SKILL.md';
+  writeFileSync(join(dir, 'AGENTS.md'), agentsText);
+  writeFileSync(join(dir, 'CLAUDE.md'), claudeText);
+  mkdirSync(join(dir, '.agents/skills/apos-worker'), { recursive: true });
+  writeFileSync(join(dir, custom), 'custom worker instructions\n');
+  await initProject(dir);
+  await initProject(dir);
+  const agents = read(dir, 'AGENTS.md');
+  expect(agents.startsWith(agentsText)).toBe(true);
+  expect(read(dir, 'CLAUDE.md')).toContain(claudeText);
+  expect(read(dir, custom)).toBe('custom worker instructions\n');
+  expect(agents).toContain('.apos/skills/<role>.md');
+  expect(agents).toContain('.apos/skills/_core/execute.md');
+  expect(agents).toContain('apos skills-check');
+  for (const role of ['pm', 'lead', 'tester', 'worker', 'reviewer'])
+    expect(existsSync(join(dir, '.apos/skills', `${role}.md`))).toBe(true);
+  expect(existsSync(join(dir, '.apos/skills/_core/execute.md'))).toBe(true);
+});
+
 it('creates AGENTS.md with the block and CLAUDE.md pointing at it in an empty repo', async () => {
   const dir = repo();
   await initProject(dir);
   const agents = read(dir, 'AGENTS.md');
   expect(agents.startsWith(BEGIN)).toBe(true);
   expect(agents.trimEnd().endsWith(END)).toBe(true);
-  for (const word of [
-    'apos package submit',
-    'apos inbox',
-    '.apos/project.yaml',
-    'docs/setup.md',
-    'apos-worker',
-    '--on-behalf',
-  ])
+  for (const word of ['apos package submit', 'apos inbox', '.apos/project.yaml', 'apos-worker', '--on-behalf'])
     expect(agents).toContain(word);
   expect(read(dir, 'CLAUDE.md')).toBe('@AGENTS.md\n');
   const committed = execFileSync('git', ['-C', dir, 'ls-tree', '-r', '--name-only', 'HEAD'], { encoding: 'utf8' });

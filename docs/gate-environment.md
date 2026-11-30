@@ -1,0 +1,9 @@
+# Gate check environment and diagnosis
+
+Command checks run in a fresh checkout using the environment of the process that launched APOS. A check's `env` entries override inherited values with the same name. Configure environment-dependent tools in the launching environment or, for non-secret values specific to a check, in that check's `env`; changes to a different shell after APOS starts do not update the running process.
+
+Checks can read inherited credentials and other sensitive values. The gate captures command output in artifacts and includes the command in its log; tools may also print values themselves. Avoid putting secrets in check commands or committed check configuration, and review and redact logs before sharing them. APOS does not automatically redact check output.
+
+When a gate fails during installation, inspect the failed check's log and determine which command and step failed, including the exit status and any timeout or missing-report indication. Compare the same commit, command, tool versions, and relevant non-secret environment configuration in an isolated checkout; where safe, verify access to the named dependency source independently. An install error or a network-related message alone does not establish a transient network cause: investigate the underlying error and distinguish observations from hypotheses.
+
+Adjust the environment only when the tool's documented configuration fits the observed problem, then rerun the gate through the normal workflow. For example, a native dependency may support building from source if the compiler and required headers are available; that changes the environment and may itself fail. A failed check remains failed until a gate proves the required checks on the required commit; the post-merge workflow has no user-invoked retry of a single check.

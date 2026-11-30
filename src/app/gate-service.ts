@@ -316,11 +316,7 @@ export class GateService {
     this.store.append(newEvent(goalId, 'check-confirmed', input, this.now()));
   }
 
-  /**
-   * Seen live: two gates ran the same commit at once and one saw a new failure the other did not
-   * (test_run_with_callback), which sent the owner to fix nothing. A new failure counts only if it
-   * reproduces on one fresh delivery rerun.
-   */
+  /** A new failure must reproduce on a fresh rerun; disagreement leaves the result unverifiable. */
   private evaluate(
     check: CommandCheck,
     repoPath: string,
@@ -354,21 +350,19 @@ export class GateService {
         reason: `recheck inconclusive: ${unexpected.length ? `different failure(s): ${unexpected.join(', ')}` : contradictory ? 'exit 0 with failures' : recheck.reason}`,
       };
     const seen = new Set(again?.failures ?? []);
-    const persistent = first.newFailures.filter(item => seen.has(item));
     const delivery = again ? [...first.delivery, again] : first.delivery;
-    if (persistent.length)
+    const missing = first.newFailures.filter(item => !seen.has(item));
+    if (missing.length)
       return {
         ...first,
         delivery,
-        newFailures: persistent,
-        reason: `${persistent.length} new failure(s) vs base, reproduced on recheck`,
+        status: 'unverifiable',
+        reason: `flaky: new failure(s) did not reproduce on recheck: ${missing.join(', ')}`,
       };
     return {
       ...first,
       delivery,
-      status: 'pass',
-      newFailures: [],
-      reason: `new failure(s) did not reproduce on recheck (flaky): ${first.newFailures.join(', ')}`,
+      reason: `${first.newFailures.length} new failure(s) vs base, reproduced on recheck`,
     };
   }
 
@@ -413,17 +407,21 @@ export class GateService {
     output: string,
     workspace: string,
     tempReport: string,
-  ): Pick<CheckRun, 'failures' | 'reportProblem'> {
+  ): Pick<CheckRun, 'failures' | 'reportProblem' | 'reportKind'> {
     if (!check.format) return { failures: extractFailures(output, check.failurePattern) };
-    const outcome = reportFailures(
-      readToolReport({
-        format: check.format,
-        command: check.command,
-        report: check.report,
-        cwd: workspace,
-        tempReport,
-      }),
-    );
-    return 'problem' in outcome ? { failures: [], reportProblem: outcome.problem } : { failures: outcome.failures };
+    const report = readToolReport({
+      format: check.format,
+      command: check.command,
+      report: check.report,
+      cwd: workspace,
+      tempReport,
+    });
+    const outcome = reportFailures(report);
+    return 'problem' in outcome
+      ? { failures: [], reportProblem: outcome.problem }
+      : {
+          failures: outcome.failures,
+          ...(report.kind === 'tests' || report.kind === 'findings' ? { reportKind: report.kind } : {}),
+        };
   }
 }

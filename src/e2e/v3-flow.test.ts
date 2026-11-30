@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCli } from '../cli.js';
 import { ProjectJournal } from '../store/journal.js';
+import { MergeService } from '../app/merge.js';
+import { newEvent } from '../app/events.js';
 import { proposal, sourceText, spec as baseSpec } from '../domain/fixtures.test-support.js';
 import type { GoalSpec } from '../domain/contracts.js';
 
@@ -94,6 +96,70 @@ describe('Solo Goal without any agent runtime', () => {
 
     await p.invoke('outcome', 'close', spec.id, ...p.human);
     expect(p.state().status).toBe('closed');
+  }, 120_000);
+
+  it('recovers an interrupted merge without closing before the post-merge gate', async () => {
+    const p = await project(spec, { 'harness.js': exists('feature.js') });
+    const target = p.git('branch', '--show-current');
+    await p.invoke('lead', 'propose', '--file', p.json('plan.json', { ...proposal, baseCommit: p.base }));
+    await p.invoke('lead', 'commit', spec.id);
+    p.git('switch', '-q', '-c', 'work');
+    const done = p.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
+    expect(await p.invoke('package', 'submit', spec.id, 'WP-MAIN', '--commit', done)).toBe(0);
+    p.git('switch', '-q', target);
+    expect(p.state().mergeAuthorization).toBeUndefined();
+    const opened = ProjectJournal.open(p.dir, p.home, newEvent);
+    try {
+      new MergeService(opened.journal).authorize(spec.id, target, 'human');
+    } finally {
+      opened.close();
+    }
+    expect(p.state().mergeAuthorization?.targetBranch).toBe(target);
+    await expect(p.invoke('outcome', 'close', spec.id, ...p.human)).rejects.toThrow(/merge.*authorized/i);
+    expect(p.state().status).toBe('verified');
+    expect(p.state().postMergeGate).toBeUndefined();
+    p.out.length = 0;
+    expect(await p.invoke('outcome', 'close', spec.id, ...p.human, '--json')).toBe(3);
+    expect(JSON.parse(p.out.at(-1)!)).toMatchObject({
+      verdict: 'unverifiable',
+      error: expect.stringMatching(/inspect Git/i),
+    });
+    await expect(p.invoke('outcome', 'close', spec.id, ...p.human, '--merge-to', 'other')).rejects.toThrow(/not other/);
+    p.git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'merge', '--no-ff', '--no-edit', done);
+    const merged = p.git('rev-parse', 'HEAD');
+    expect(p.state().merge).toBeUndefined();
+    await p.invoke('outcome', 'close', spec.id, ...p.human, '--merge-to', target);
+    expect(p.state()).toMatchObject({
+      status: 'closed',
+      merge: { mergeCommit: merged },
+      postMergeGate: { result: 'green' },
+    });
+  }, 120_000);
+
+  it('guides a recorded merge to a plain close and reruns the post-merge gate', async () => {
+    const p = await project(spec, { 'harness.js': exists('feature.js') });
+    const target = p.git('branch', '--show-current');
+    await p.invoke('lead', 'propose', '--file', p.json('plan.json', { ...proposal, baseCommit: p.base }));
+    await p.invoke('lead', 'commit', spec.id);
+    p.git('switch', '-q', '-c', 'work');
+    const done = p.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
+    await p.invoke('package', 'submit', spec.id, 'WP-MAIN', '--commit', done);
+    p.git('switch', '-q', target);
+    const opened = ProjectJournal.open(p.dir, p.home, newEvent);
+    try {
+      const service = new MergeService(opened.journal);
+      service.authorize(spec.id, target, 'human');
+      service.merge(spec.id, p.dir, done, target);
+    } finally {
+      opened.close();
+    }
+    await expect(p.invoke('outcome', 'close', spec.id, ...p.human, '--merge-to', target)).rejects.toThrow(
+      /without --merge-to/,
+    );
+    expect(p.state().status).toBe('verified');
+    expect(p.state().postMergeGate).toBeUndefined();
+    await p.invoke('outcome', 'close', spec.id, ...p.human);
+    expect(p.state()).toMatchObject({ status: 'closed', postMergeGate: { result: 'green' } });
   }, 120_000);
 
   it('refuses a Human command with no terminal and no --on-behalf, and a commit that is not in the repo', async () => {

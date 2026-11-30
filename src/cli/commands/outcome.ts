@@ -48,6 +48,21 @@ export function registerOutcome(ctx: CliContext): void {
           let closeReport: GateReport | undefined;
           if (decision === 'close') {
             if (state?.status !== 'verified') throw new Error('Verified Goal required before closing');
+            const auth = state.mergeAuthorization;
+            let recovery: string | undefined;
+            if (state.merge && flags.mergeTo) {
+              recovery = `Merge already recorded for ${id}; rerun apos outcome close ${id} without --merge-to`;
+            } else if (auth && !state.merge && !flags.mergeTo) {
+              recovery = `Merge authorized for ${id} but not recorded; inspect Git and target branch ${auth.targetBranch} before retrying apos outcome close ${id} --merge-to ${auth.targetBranch}`;
+            } else if (auth && !state.merge && flags.mergeTo !== auth.targetBranch) {
+              recovery = `Merge authorized for ${id} on ${auth.targetBranch}, not ${flags.mergeTo}; inspect Git before retrying apos outcome close ${id} --merge-to ${auth.targetBranch}`;
+            }
+            if (recovery) {
+              if (!flags.json) throw new UserError(recovery);
+              process.exitCode = 3;
+              write(JSON.stringify({ ...closeResult(journal, id, 'unverifiable'), error: recovery }));
+              return;
+            }
             // Before any merge: a close that is going to be refused must not have merged anything first.
             const problems = closeProblems(state);
             if (problems.length) throw new UserError(problems.join('; '));

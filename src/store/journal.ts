@@ -170,6 +170,18 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    if (event.type === 'package-submitted' || event.type === 'package-gate-recorded') {
+      const data = event.data as { expectedGoalStateDigest?: unknown } | undefined;
+      if (
+        data?.expectedGoalStateDigest !== undefined &&
+        (typeof data.expectedGoalStateDigest !== 'string' ||
+          !current ||
+          data.expectedGoalStateDigest !== sourceDigest(JSON.stringify(current)))
+      )
+        throw new UserError(
+          `Goal state changed while the package gate was running for ${event.goalId}; rerun the gate`,
+        );
+    }
     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
       throw new UserError(
         `Merge authorized for ${event.goalId} but not recorded; inspect Git and the authorized target branch before retrying close with --merge-to ${current.mergeAuthorization.targetBranch}`,

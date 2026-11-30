@@ -4,6 +4,8 @@ Status: proposal for issue #98, not implemented. Today a Solo Goal has one impli
 
 New package submissions bind each gate report to its submission identity, preventing a report for one submission from being attached to a later submission of the same commit and attempt. Historical submissions without an identity replay as before. This is one containment measure only: it does not bind the input state of a long-running gate, authorize reopen, or establish continuity across an execution revision.
 
+New package submissions and their reports also compare a digest of the Goal state read before the gate with the journal state under its write lock. A concurrent Goal-state change refuses the stale submission or report; rerun the gate on the current state. The digest is an append-time check only, so historical events replay unchanged. The whole-state comparison may reject changes unrelated to the gate, and it does not cover project-wide setup history, Git refs, external tools, direct store writes, or an old binary that ignores the check. It is not an execution epoch or a safe reopen protocol.
+
 ## Candidate
 
 Add a versioned Solo HOW revision that keeps the approved Goal, acceptance and pinned setup unchanged. It would record the reason and prior plan/package version, accept only HOW changes inside the approved WHAT, and preserve the exact active test lock and any pending test revision. Validate and append under the journal lock against the current version so concurrent revisions or test locks cannot create a gap. Reject ambiguous changes instead of moving a lock to different acceptance criteria.

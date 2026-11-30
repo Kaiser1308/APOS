@@ -10,6 +10,7 @@ import {
   type GoalState,
 } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
+import { LEGACY_EVENT_TYPES } from '../domain/legacy-events.js';
 import { buildAssuranceReport, renderAssuranceText } from '../domain/assurance-report.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
@@ -26,6 +27,7 @@ import { EventLog, controllerHome } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
 import { SqliteStore } from './sqlite.js';
+import { closeAfterFailure } from './close-after-failure.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 
 /** Events after which the readable Goal record in the repo is refreshed and committed. */
@@ -70,7 +72,12 @@ export class ProjectJournal implements GoalRepository {
     const dir = home ?? controllerHome(repoPath);
     mkdirSync(dir, { recursive: true });
     const store = SqliteStore.open(join(dir, 'state.sqlite'));
-    return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
+    try {
+      return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
+    } catch (error) {
+      // The index rebuild failed: release the database, which otherwise stays open (and undeletable on Windows).
+      throw closeAfterFailure(error, () => store.close());
+    }
   }
 
   private rebuildIndex(): void {
@@ -96,6 +103,7 @@ export class ProjectJournal implements GoalRepository {
     withLock(this.home, () => {
       this.rebuildIndex();
       if (this.store.hasEvent(event.id)) return;
+      this.refuseUnknownHistory(event.goalId);
       this.validateEvent(event);
       const path = this.sourcePath(spec.id, spec.version);
       if (existsSync(path)) {
@@ -159,11 +167,33 @@ export class ProjectJournal implements GoalRepository {
   private appendLocked(event: GoalEvent): void {
     this.rebuildIndex();
     if (this.store.hasEvent(event.id)) return;
+    this.refuseUnknownHistory(event.goalId);
     const next = this.validateEvent(event);
     this.log.append(event);
     this.store.append(event);
     if (MILESTONES.has(event.type) || (event.type === 'package-gate-recorded' && next.status === 'verified'))
       this.publish(event.goalId, next, `apos: ${event.goalId} ${event.type}`);
+  }
+
+  /**
+   * Replay ignores an event type this build does not know (written by a newer APOS) where the reducer reaches its default
+   * case, so its state may be missing what that event changed; writing on top of that partial state is refused. Replay
+   * can still throw (an event after a terminal Goal, or a later known event that depends on the unknown one), and then
+   * this build cannot read the project at all. Caller holds the lock.
+   */
+  private refuseUnknownHistory(goalId: string): void {
+    const unknown = [
+      ...new Set(
+        this.store
+          .events(goalId)
+          .map(item => item.type)
+          .filter(type => !isWritableEventType(type) && !LEGACY_EVENT_TYPES.has(type)),
+      ),
+    ];
+    if (unknown.length)
+      throw new UserError(
+        `${goalId} has events this APOS build does not know (${unknown.join(', ')}): a newer APOS wrote them. Upgrade APOS before changing this Goal`,
+      );
   }
 
   /** Validate before any associated source snapshot or event is written. Caller holds the journal lock. */
@@ -342,6 +372,13 @@ export class ProjectJournal implements GoalRepository {
         imported.push(goalId);
       }
       return { imported, skipped };
+    });
+  }
+
+  assertWritable(goalId: string): void {
+    withLock(this.home, () => {
+      this.rebuildIndex();
+      this.refuseUnknownHistory(goalId);
     });
   }
 

@@ -486,6 +486,14 @@ Stop all APOS processes, including older versions, and back up every relevant co
 
 APOS checks old homes derived from the path supplied and its current real path. Old homes created through other symlink names, renamed or moved paths, or aliases that no longer exist cannot be discovered reliably; inspect any such paths and backups yourself before starting a new history. Concurrent old versions can still write the old location, so they must remain stopped during recovery. Filesystems and path aliases differ by platform; the Windows case-insensitive and junction behavior is covered by CI where available, but unusual network filesystems or changes to symlinks during use are not guaranteed.
 
+### Mixed APOS versions
+
+An event log written by a newer APOS can contain event types an older build does not know. A build with this check refuses to change a Goal whose log holds such an event, and checks again just before a Git merge. It cannot protect against older builds: builds from before the check ignore unknown events on replay and keep writing from incomplete state, and some even older builds fail to rebuild the index. Replay can also fail outright on a newer log, for example after a closed or stopped Goal, in which case the older build cannot open the project at all.
+
+The merge check is not atomic with the merge: another process can add an event after the check and before the merge is recorded, leaving the target branch merged while the journal refuses to record it. Only a build that knows that event can record the merge afterwards.
+
+Before any APOS version that writes a new event type is used on a project, stop every APOS process for that project on every machine, rebuild and relink each installation (`npm run build && npm link`), and only then resume. Git operations outside APOS and direct edits to the controller files are not covered.
+
 ## Trust model
 
 - **The log is tamper-evident, not a security boundary.** Each event carries the hash of its predecessor, so an edit breaks the chain and is detected; a process running as the same OS user can still read or delete files. APOS assumes a single host operated by a trusted developer.

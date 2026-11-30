@@ -229,6 +229,8 @@ A Goal is a strictly validated JSON document (`src/domain/contracts.ts`). A mini
 
 The build and dry run share that command’s worktree; a separate build check cannot supply `dist/` to it. Manual checks use recorded human confirmations rather than executing a command in a worktree. Setup layer tools also run each invocation in a fresh worktree; built-in assurance checks include non-command checks and do not all use this execution path. See [setup workspaces and dependencies](docs/setup.md#workspaces-and-dependencies) for dependency preparation and reports.
 
+For inherited environment variables, safe configuration and diagnosing failed checks, see [gate check environment and diagnosis](docs/gate-environment.md).
+
 **Simplest: leave `source` out of `goal.json`.** `goal create` then fills `path`, `sha256`, `capturedAt` and `origin` from `--source`. If you write the `sha256` yourself, APOS hashes the text with CRLF turned into LF, so `Get-FileHash` or `shasum` of a CRLF file on Windows will not match; the error prints the digest APOS expects.
 
 `goal create` snapshots the source with its sha256. **Approval refuses** an unmapped requirement, a `blocked` ambiguity, a missing appetite, and a source snapshot that no longer matches.

@@ -174,28 +174,35 @@ export class ProjectJournal implements GoalRepository {
     if (
       event.type === 'package-submitted' ||
       event.type === 'package-gate-recorded' ||
-      event.type === 'close-gate-recorded'
+      event.type === 'close-gate-recorded' ||
+      event.type === 'tests-locked' ||
+      event.type === 'tests-revision-pending'
     ) {
       const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
-      const gate = event.type === 'close-gate-recorded' ? 'close-stage gate' : 'package gate';
+      const tests = event.type === 'tests-locked' || event.type === 'tests-revision-pending';
+      const gate =
+        event.type === 'close-gate-recorded' ? 'close-stage gate' : tests ? 'tests were being checked' : 'package gate';
+      const during = tests ? gate : `${gate} was running`;
       const retry =
         event.type === 'close-gate-recorded'
           ? `the close-stage report was not recorded. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs (include --merge-to <branch> only if a merge is intended)`
-          : 'rerun the gate';
+          : tests
+            ? `nothing was locked. Check the Goal with apos goal show ${event.goalId} and rerun the tests command`
+            : 'rerun the gate';
       if (
         data?.expectedGoalStateDigest !== undefined &&
         (typeof data.expectedGoalStateDigest !== 'string' ||
           !current ||
           data.expectedGoalStateDigest !== sourceDigest(JSON.stringify(current)))
       )
-        throw new UserError(`Goal state changed while the ${gate} was running for ${event.goalId}; ${retry}`);
+        throw new UserError(`Goal state changed while the ${during} for ${event.goalId}; ${retry}`);
       if (
         data?.expectedGoalEventsDigest !== undefined &&
         (typeof data.expectedGoalEventsDigest !== 'string' ||
           data.expectedGoalEventsDigest !==
             sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id))))
       )
-        throw new UserError(`Goal history changed while the ${gate} was running for ${event.goalId}; ${retry}`);
+        throw new UserError(`Goal history changed while the ${during} for ${event.goalId}; ${retry}`);
     }
     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
       throw new UserError(

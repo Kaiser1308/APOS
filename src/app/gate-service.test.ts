@@ -361,6 +361,30 @@ console.log('FAIL legacy-flaky-network'); process.exit(${exit});`;
     expect(existsSync(join(dir, 'node_modules', 'tool', 'bin.txt'))).toBe(true);
   }, 60_000);
 
+  it('records partial output and timeout duration for a timed out delivery', async () => {
+    const timeoutSpec: GoalSpec = {
+      ...spec,
+      checks: [
+        { id: 'CHK-1', kind: 'command', command: 'node harness.js', expect: 'pass', runs: 1, timeoutMs: 1000, env: {} },
+      ],
+      acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1'] }],
+    };
+    const { dir, base, commit, gate, add } = await project(timeoutSpec);
+    const delivery = commit(
+      { 'feature.js': "console.log('partial stdout'); console.error('partial stderr'); setInterval(() => {}, 1000);" },
+      'slow check',
+    );
+    add('package-submitted', { packageId: 'WP-MAIN', version: 1, commit: delivery, base, by: 'lead' });
+    const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery });
+    const check = report.checks.find(item => item.checkId === 'CHK-1')!;
+    expect(check.status).toBe('unverifiable');
+    expect(check.reason).toMatch(/timeoutMs 1000.*ran \d+ms/);
+    const log = readFileSync(check.delivery[0].logRef, 'utf8');
+    expect(log).toContain('partial stdout');
+    expect(log).toContain('partial stderr');
+    expect(log).toMatch(/timeoutMs 1000.*ran \d+ms/);
+  }, 30_000);
+
   it('kills a hung check at its timeout and still removes the workspace', async () => {
     const { dir, base } = await project();
     const workspace = new GitWorktreeFactory().checkout(dir, base);

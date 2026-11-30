@@ -9,6 +9,7 @@ export type CheckRun = {
   commit: string;
   exitCode: number | null;
   timedOut: boolean;
+  durationMs?: number;
   logRef: string;
   logSha256: string;
   failures: string[];
@@ -108,8 +109,10 @@ export function extractFailures(output: string, pattern: string | undefined): st
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((item, index) => item === b[index]);
 
 /** Repeated runs of the same commit must agree, otherwise the result is flaky and proves nothing. */
-function consistent(runs: CheckRun[]): string | undefined {
-  if (runs.some(run => run.timedOut)) return 'timed out';
+function consistent(runs: CheckRun[], timeoutMs: number): string | undefined {
+  const timedOut = runs.find(run => run.timedOut);
+  if (timedOut)
+    return `timed out: timeoutMs ${timeoutMs}${timedOut.durationMs === undefined ? '' : `, ran ${timedOut.durationMs}ms`}`;
   const [first, ...rest] = runs;
   if (rest.some(run => (run.exitCode === 0) !== (first.exitCode === 0) || !same(run.failures, first.failures)))
     return 'flaky: repeated runs disagree';
@@ -126,7 +129,7 @@ export function evaluateCommandCheck(check: CommandCheck, base: CheckRun[], deli
     newFailures,
   });
   if (!delivery.length) return result('unverifiable', 'delivery was not run');
-  const deliveryProblem = consistent(delivery);
+  const deliveryProblem = consistent(delivery, check.timeoutMs);
   if (deliveryProblem) return result('unverifiable', `delivery ${deliveryProblem}`);
   const reportProblem = delivery.find(run => run.reportProblem)?.reportProblem;
   if (reportProblem) return result('unverifiable', `delivery report unusable: ${reportProblem}`);
@@ -139,7 +142,7 @@ export function evaluateCommandCheck(check: CommandCheck, base: CheckRun[], deli
   if (!base.length) return result('unverifiable', 'baseline was not run');
   const baseReportProblem = base.find(run => run.reportProblem)?.reportProblem;
   if (baseReportProblem) return result('unverifiable', `baseline report unusable: ${baseReportProblem}`);
-  const baseProblem = consistent(base);
+  const baseProblem = consistent(base, check.timeoutMs);
   if (baseProblem) return result('unverifiable', `baseline ${baseProblem}`);
   if (base[0].exitCode !== 0 && !base[0].failures.length)
     return result('unverifiable', `baseline exit ${base[0].exitCode} without identifiable failures`);

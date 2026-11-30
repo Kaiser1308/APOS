@@ -10,6 +10,7 @@ import {
   type GoalState,
 } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
+import { LEGACY_EVENT_TYPES } from '../domain/legacy-events.js';
 import { buildAssuranceReport, renderAssuranceText } from '../domain/assurance-report.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
@@ -96,6 +97,7 @@ export class ProjectJournal implements GoalRepository {
     withLock(this.home, () => {
       this.rebuildIndex();
       if (this.store.hasEvent(event.id)) return;
+      this.refuseUnknownHistory(event.goalId);
       this.validateEvent(event);
       const path = this.sourcePath(spec.id, spec.version);
       if (existsSync(path)) {
@@ -159,11 +161,31 @@ export class ProjectJournal implements GoalRepository {
   private appendLocked(event: GoalEvent): void {
     this.rebuildIndex();
     if (this.store.hasEvent(event.id)) return;
+    this.refuseUnknownHistory(event.goalId);
     const next = this.validateEvent(event);
     this.log.append(event);
     this.store.append(event);
     if (MILESTONES.has(event.type) || (event.type === 'package-gate-recorded' && next.status === 'verified'))
       this.publish(event.goalId, next, `apos: ${event.goalId} ${event.type}`);
+  }
+
+  /**
+   * Replay ignores an event type this build does not know (written by a newer APOS), so its state may be missing what
+   * that event changed. Reading stays possible; writing on top of that partial state is refused. Caller holds the lock.
+   */
+  private refuseUnknownHistory(goalId: string): void {
+    const unknown = [
+      ...new Set(
+        this.store
+          .events(goalId)
+          .map(item => item.type)
+          .filter(type => !isWritableEventType(type) && !LEGACY_EVENT_TYPES.has(type)),
+      ),
+    ];
+    if (unknown.length)
+      throw new UserError(
+        `${goalId} has events this APOS build does not know (${unknown.join(', ')}): a newer APOS wrote them. Upgrade APOS before changing this Goal; reading it still works`,
+      );
   }
 
   /** Validate before any associated source snapshot or event is written. Caller holds the journal lock. */

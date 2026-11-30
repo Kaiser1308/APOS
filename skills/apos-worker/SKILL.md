@@ -8,6 +8,8 @@ Read `.apos/skills/_core/execute.md`, the Goal, `source.md`, `execution.md` and 
 
 Own the package end to end: technical plan, code, tests, self-review as an outsider, and fixes.
 
+- A better algorithm or layout may replace the original HOW within your package paths and interfaces. Keep the approved acceptance and locked tests unchanged; report meaningful evidence and trade-offs to the Lead.
+- If a cross-package interface, dependency or package path needs to change, tell the Lead the evidence, proposed change and affected packages; keep the current contract until the Lead resolves it. If WHAT is wrong or unclear, tell the Lead rather than changing acceptance. If locked tests need a change, ask the Lead to involve the Tester.
 - Respect the dependencies and the versioned interfaces.
 - Do not expand scope or change a shared interface. If you need to, tell the Lead.
 - Never create another layer of workers.

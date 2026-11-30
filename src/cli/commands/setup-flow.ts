@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadCatalog } from '../../app/catalog-loader.js';
@@ -39,9 +39,27 @@ export function registerSetupFlow(ctx: CliContext): void {
     .action((flags: { part?: string[]; force?: boolean }) => {
       const file = join(repo(), SETUP_FILE);
       if (!existsSync(join(repo(), '.apos'))) throw new UserError('Run apos init first');
-      if (existsSync(file) && !flags.force) {
-        const current = parseProjectSetup(readFileSync(file, 'utf8'), codec);
-        if (current.version === 2 && Object.keys(current.setup.parts).length)
+      let existing: ReturnType<typeof lstatSync> | undefined;
+      try {
+        existing = lstatSync(file);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      if (existing) {
+        if (!existing.isFile())
+          throw new UserError(
+            `${SETUP_FILE} must be a regular file, not a symlink or directory; restore a regular setup file first`,
+          );
+        let current: ReturnType<typeof parseProjectSetup>;
+        try {
+          current = parseProjectSetup(readFileSync(file, 'utf8'), codec);
+        } catch (error) {
+          if (!(error instanceof UserError)) throw error;
+          throw new UserError(
+            `${error.message}; restore or repair the setup, or upgrade APOS for a newer schemaVersion`,
+          );
+        }
+        if (!flags.force && current.version === 2 && Object.keys(current.setup.parts).length)
           throw new UserError(`${SETUP_FILE} already has a v2 setup; pass --force to overwrite it`);
       }
       const { entries, warnings } = loadCatalog({ codec });

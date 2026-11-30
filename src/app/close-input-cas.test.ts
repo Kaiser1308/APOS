@@ -34,7 +34,9 @@ it('rejects a stale close report after Goal input changes while close gate runs'
         artifactRoot: p.artifacts,
         now: () => new Date().toISOString(),
       }),
-    ).toThrow(/changed.*gate/i);
+    ).toThrow(
+      `Goal history changed while the close-stage gate was running for ${p.goalId}; rerun apos outcome close ${p.goalId}`,
+    );
     expect(p.state().appetite?.maxWallMinutes).toBe(before.appetite!.maxWallMinutes + 1);
     expect(p.state().closeGate).toBeUndefined();
   } finally {

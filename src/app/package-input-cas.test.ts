@@ -38,7 +38,9 @@ it('rejects a gate after the Goal state changes and returns to the same value', 
       expect(other.journal.getGoal(goal)).toEqual(before);
       return report;
     });
-    await expect(p.submit(commit)).rejects.toThrow(/changed.*gate/i);
+    await expect(p.submit(commit)).rejects.toThrow(
+      `Goal history changed while the package gate was running for ${p.goalId}; rerun the gate`,
+    );
     expect(p.state().status).toBe('executing');
     expect(p.state().testLock).toEqual(before.testLock);
     expect(p.state().appetite).toEqual(before.appetite);

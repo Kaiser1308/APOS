@@ -221,6 +221,8 @@ A Goal is a strictly validated JSON document (`src/domain/contracts.ts`). A mini
 - `acceptance[]` carries `requirementIds`, `checkIds`, and optionally `examples` (`{ "input": "<text>", "expected": "<text>" }[]` — objects, not strings), `boundaries` (`string[]`), `prohibited` (`string[]`), and `ambiguity` (`{ "status": "resolved", "decision": "<text>" } | { "status": "blocked", "question": "<text>" }`).
 - `checks[]` are either `{ kind: "command", command, expect: "pass" | "no-new-failures", failurePattern?, runs, timeoutMs, env }` or `{ kind: "manual", procedure, expectedResult }`. `no-new-failures` needs a `failurePattern` (a regex that recognises a failing line); it runs base and delivery and fails only on failures that are new at delivery.
 
+**Timeout diagnostics:** A timed-out command check is unverifiable. Its artifact preserves stdout and stderr received by APOS before termination, subject to the executor's output limit. Output a script redirects to its own files, buffers without flushing, or deletes on exit cannot be recovered from the captured streams. For long steps, print a short progress message to stdout before starting each step and flush output as needed; avoid printing secrets. Set `timeoutMs` on the check to suit its expected duration.
+
 **Command check workspace contract:** Each execution gets a fresh detached worktree at the commit being checked, removed after the run. This applies separately to each check, each repetition, base and delivery runs, and any recheck. Uncommitted files and generated files from another run are not carried over. Make each command produce any uncommitted build artifacts it needs within that same command, for example:
 
 ```json

@@ -20,6 +20,30 @@ afterAll(() => {
   rmSync(homeRoot, { recursive: true, force: true });
 });
 
+it('reads draft Goals without an appetite and keeps show scoped to the requested Goal', async () => {
+  const p = await testingProject();
+  p.journal.appendWithSource(
+    newEvent('GOAL-002', 'goal-drafted', { ...spec, id: 'GOAL-002', outcome: 'private second outcome' }),
+    sourceText,
+  );
+  p.close();
+  const target = controllerHome(p.dir, homeRoot);
+  mkdirSync(target, { recursive: true });
+  cpSync(p.home, target, { recursive: true });
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--repo', p.dir, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, APOS_HOME: homeRoot },
+    });
+  const list = JSON.parse(run('goal', 'list', '--json').stdout) as { id: string; appetite: unknown }[];
+  expect(list.find(row => row.id === 'GOAL-002')?.appetite).toBeNull();
+  const draft = run('goal', 'show', 'GOAL-002', '--json');
+  expect(JSON.parse(draft.stdout).appetite).toBeNull();
+  const first = run('goal', 'show', p.goalId, '--json');
+  expect(first.stdout).not.toContain('private second outcome');
+  expect(run('goal', 'show', 'GOAL-MISSING', '--json').status).toBe(1);
+});
+
 it('validates real CLI snapshots and a resumable event stream against the published schemas', async () => {
   const p = await testingProject({
     goal: {
@@ -42,7 +66,15 @@ it('validates real CLI snapshots and a resumable event stream against the publis
   const eventSchema: unknown = JSON.parse(readFileSync(join(root, 'schemas/events-v1.schema.json'), 'utf8'));
   const result = ajv.compile(resultSchema as object);
   const event = ajv.compile(eventSchema as object);
+  const list = run('goal', 'list', '--json');
+  expect(list.status).toBe(0);
+  expect(JSON.parse(list.stdout)).toEqual([
+    { id: p.goalId, status: 'testing', outcome: spec.outcome, setupVersion: 1, appetite: approval.appetite },
+  ]);
   const goal = run('goal', 'show', p.goalId, '--json');
+  expect(JSON.parse(goal.stdout)).toMatchObject({ outcome: spec.outcome, appetite: approval.appetite });
+  expect(JSON.parse(goal.stdout).lockSummary).toBeInstanceOf(Array);
+  expect(JSON.parse(goal.stdout).assurance.goalId).toBe(p.goalId);
   expect(goal.status).toBe(3);
   expect(JSON.parse(goal.stdout).verdict).toBe('unverifiable');
   expect(result(JSON.parse(goal.stdout))).toBe(true);

@@ -170,7 +170,11 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
-    if (event.type === 'package-submitted' || event.type === 'package-gate-recorded') {
+    if (
+      event.type === 'package-submitted' ||
+      event.type === 'package-gate-recorded' ||
+      event.type === 'close-gate-recorded'
+    ) {
       const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
       if (
         data?.expectedGoalStateDigest !== undefined &&

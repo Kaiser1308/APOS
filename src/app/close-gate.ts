@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { newEvent } from './events.js';
 import { UserError } from '../domain/errors.js';
-import { attemptKey, summarizeGate, type GateReport } from '../domain/gate.js';
+import { attemptKey, sourceDigest, summarizeGate, type GateReport } from '../domain/gate.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { AssuranceService } from './assurance-service.js';
@@ -24,6 +24,7 @@ export function recordCloseGate(
     now: () => string;
   },
 ): GateReport | undefined {
+  const eventIds = store.events(goalId).map(event => event.id);
   const state = store.getGoal(goalId);
   if (state?.status !== 'verified' || !state.verifiedCommit)
     throw new UserError('A verified Goal is required for the close stage');
@@ -60,6 +61,13 @@ export function recordCloseGate(
   const dir = join(deps.artifactRoot, goalId, report.gateId);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'report.json'), JSON.stringify(report, null, 2));
-  store.append(newEvent(goalId, 'close-gate-recorded', report, deps.now()));
+  store.append(
+    newEvent(
+      goalId,
+      'close-gate-recorded',
+      { ...report, expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)) },
+      deps.now(),
+    ),
+  );
   return report;
 }

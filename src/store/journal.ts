@@ -170,26 +170,31 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
-    if (event.type === 'package-submitted' || event.type === 'package-gate-recorded') {
+    if (
+      event.type === 'package-submitted' ||
+      event.type === 'package-gate-recorded' ||
+      event.type === 'close-gate-recorded'
+    ) {
       const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
+      const gate = event.type === 'close-gate-recorded' ? 'close-stage gate' : 'package gate';
+      const retry =
+        event.type === 'close-gate-recorded'
+          ? `the close-stage report was not recorded. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs (include --merge-to <branch> only if a merge is intended)`
+          : 'rerun the gate';
       if (
         data?.expectedGoalStateDigest !== undefined &&
         (typeof data.expectedGoalStateDigest !== 'string' ||
           !current ||
           data.expectedGoalStateDigest !== sourceDigest(JSON.stringify(current)))
       )
-        throw new UserError(
-          `Goal state changed while the package gate was running for ${event.goalId}; rerun the gate`,
-        );
+        throw new UserError(`Goal state changed while the ${gate} was running for ${event.goalId}; ${retry}`);
       if (
         data?.expectedGoalEventsDigest !== undefined &&
         (typeof data.expectedGoalEventsDigest !== 'string' ||
           data.expectedGoalEventsDigest !==
             sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id))))
       )
-        throw new UserError(
-          `Goal history changed while the package gate was running for ${event.goalId}; rerun the gate`,
-        );
+        throw new UserError(`Goal history changed while the ${gate} was running for ${event.goalId}; ${retry}`);
     }
     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
       throw new UserError(

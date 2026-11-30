@@ -93,7 +93,19 @@ export function registerOutcome(ctx: CliContext): void {
                 ...options.gate,
                 assurance: assuranceService(ctx, journal, id),
               });
-              closeReport = gate.runClose(id, repo());
+              try {
+                closeReport = gate.runClose(id, repo());
+              } catch (error) {
+                if (!flags.json) throw error;
+                process.exitCode = 3;
+                write(
+                  JSON.stringify({
+                    ...closeResult(journal, id, 'unverifiable'),
+                    error: error instanceof Error ? error.message : String(error),
+                  }),
+                );
+                return;
+              }
               if (!flags.json) {
                 write(`Close-stage layers ${closeReport?.result ?? 'did not run'} on ${state.verifiedCommit}`);
                 if (closeReport) writeTimeouts(closeReport, state.spec.checks, write);

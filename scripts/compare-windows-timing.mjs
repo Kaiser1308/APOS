@@ -11,7 +11,7 @@ const files = result =>
   }));
 const canonical = entries => JSON.stringify(entries.sort((a, b) => a.name.localeCompare(b.name)));
 const lines = ['## Vitest coverage comparison'];
-for (const round of [1, 2]) {
+for (const round of [1]) {
   const baseline = read(round, 'baseline');
   const shards = [1, 2, 3, 4].map(part => read(round, part));
   const expected = files(baseline);

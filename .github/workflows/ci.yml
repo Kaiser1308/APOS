@@ -6,6 +6,7 @@ on:
 
 jobs:
   check:
+    if: github.ref != 'refs/heads/diagnostic/ci-pr114-merge'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

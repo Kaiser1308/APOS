@@ -38,6 +38,27 @@ async function setup() {
 
 // Every CLI call commits to a scratch Git repo; a full parallel run on Windows measured 3-5x slower than alone.
 describe('PM plan and requirement coverage tracking (#21)', { timeout: 60_000 }, () => {
+  it.each([undefined, 4])('explains a missing proposal version with previous version %s', async previous => {
+    const { dir, home, invoke } = await setup();
+    const opened = ProjectJournal.open(dir, home, newEvent);
+    opened.journal.appendWithSource(newEvent(spec.id, 'goal-drafted', spec), sourceText);
+    opened.journal.append(newEvent(spec.id, 'goal-approved', approval));
+    opened.journal.append(newEvent(spec.id, 'goal-selected'));
+    if (previous) opened.journal.append(newEvent(spec.id, 'proposal-drafted', { ...proposal, version: previous }));
+    opened.close();
+    const file = join(dir, 'proposal.json');
+    writeFileSync(file, JSON.stringify({ ...proposal, version: undefined }));
+    let caught: unknown;
+    try {
+      await invoke('lead', 'propose', '--file', file);
+    } catch (error) {
+      caught = error;
+    }
+    expect(describeError(caught)).toMatch(/proposal\.version.*required/i);
+    expect(describeError(caught)).toMatch(/positive integer/i);
+    expect(describeError(caught)).toMatch(/greater than.*previous/i);
+  });
+
   it('refuses goal create when an excluded requirement lacks exclusion.kind, naming the field', async () => {
     const { dir, sourceFile, invoke } = await setup();
     const badGoal = {

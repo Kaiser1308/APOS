@@ -78,6 +78,13 @@ export class ToolRunner {
     root: string,
     vars: { changed?: string[] } = {},
   ): { exec: ExecResult; report?: ParsedReport } {
+    // cmd.exe does not treat apostrophes as argument quotes. A single-quoted placeholder outside a
+    // double-quoted script would reach the tool with literal apostrophes or split on spaces.
+    if (
+      process.platform === 'win32' &&
+      [...command.matchAll(/\{(?:changed|report|apos)\}/g)].some(match => quoteAt(command, match.index) === 'single')
+    )
+      return { exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: single quotes on Windows' } };
     // The legacy template contract is a comma-delimited shell string, not an argv or manifest.
     // Reject characters that either the shell or that format cannot represent unambiguously.
     if (command.includes('{changed}') && (vars.changed ?? []).some(file => !/^[\p{L}\p{N}._/ -]+$/u.test(file)))

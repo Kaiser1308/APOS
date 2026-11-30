@@ -86,3 +86,48 @@ it('keeps merge commits separate from the changes on their branches', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('records a conflict resolution that differs from both parents under the merge commit', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-git-resolution-'));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git('init', '-q');
+    git('config', 'user.email', 'fixture@example.test');
+    git('config', 'user.name', 'Fixture');
+    git('config', 'core.quotePath', 'false');
+    const name = 'hòa giải, report.txt';
+    writeFileSync(join(dir, name), 'base\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    const initialBranch = git('branch', '--show-current');
+    git('checkout', '-qb', 'side');
+    writeFileSync(join(dir, name), 'side\n');
+    git('add', '.');
+    git('commit', '-qm', 'side');
+    const side = git('rev-parse', 'HEAD');
+    git('checkout', '-q', initialBranch);
+    writeFileSync(join(dir, name), 'main\n');
+    git('add', '.');
+    git('commit', '-qm', 'main');
+    const main = git('rev-parse', 'HEAD');
+    expect(() => git('merge', '--no-ff', '--no-commit', 'side')).toThrow();
+    expect(git('diff', '--name-only', '--diff-filter=U')).toBe(name);
+    writeFileSync(join(dir, name), 'a third resolution\n');
+    git('add', name);
+    git('commit', '-qm', 'resolve merge');
+    const merge = git('rev-parse', 'HEAD');
+    const history = filesByCommit(dir, base, merge);
+    expect(history.find(item => item.commit === merge)?.files).toEqual([name]);
+    expect(history.find(item => item.commit === side)?.files).toEqual([name]);
+    expect(history.find(item => item.commit === main)?.files).toEqual([name]);
+    const legacy = git('log', '-c', '--no-renames', '--name-only', '--format=@@%H', `${base}..${merge}`);
+    expect(legacy).toContain(`@@${merge}\n\n${name}`);
+    const changed = new GitCommitInspector().files(dir, merge, main);
+    expect(changed).toEqual([name]);
+    expect(scopeCheck({ changed, paths: ['elsewhere/**'], needsHuman: [], lockedFiles: [] }).status).toBe('fail');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

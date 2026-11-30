@@ -27,6 +27,7 @@ import { EventLog, controllerHome } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
 import { SqliteStore } from './sqlite.js';
+import { closeAfterFailure } from './close-after-failure.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 
 /** Events after which the readable Goal record in the repo is refreshed and committed. */
@@ -75,8 +76,7 @@ export class ProjectJournal implements GoalRepository {
       return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
     } catch (error) {
       // The index rebuild failed: release the database, which otherwise stays open (and undeletable on Windows).
-      store.close();
-      throw error;
+      throw closeAfterFailure(error, () => store.close());
     }
   }
 

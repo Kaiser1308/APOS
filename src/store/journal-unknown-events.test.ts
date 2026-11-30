@@ -72,6 +72,30 @@ it('limit: an unknown event after a terminal Goal makes the index rebuild throw,
   expect(close).toHaveBeenCalledTimes(1);
 }, 120_000);
 
+it('keeps the rebuild error when closing the index after a failed open also throws, and still closes it', async () => {
+  const p = await lockedProject();
+  p.journal.append(newEvent(p.goalId, 'outcome-stopped'));
+  p.close();
+  new EventLog(p.home).append(future(p.goalId));
+  const original = SqliteStore.prototype.close;
+  const cleanup = new Error('fixture: close failed');
+  // Really close (Windows must be able to delete the home), then fail as a broken cleanup would.
+  const close = vi.spyOn(SqliteStore.prototype, 'close').mockImplementationOnce(function (this: SqliteStore) {
+    original.call(this);
+    throw cleanup;
+  });
+  let thrown: unknown;
+  try {
+    ProjectJournal.open(p.dir, p.home, newEvent);
+  } catch (error) {
+    thrown = error;
+  }
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(thrown).toBeInstanceOf(Error);
+  expect((thrown as Error).message).toMatch(/Goal is terminal/);
+  expect((thrown as Error & { suppressed?: unknown }).suppressed).toBe(cleanup);
+}, 120_000);
+
 it('limit: a known event a newer build wrote after an unknown one can fail this build’s replay', async () => {
   const p = await lockedProject();
   p.close();

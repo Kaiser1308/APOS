@@ -28,6 +28,13 @@ function closeResult(journal: ProjectJournal, id: string, verdict: Verdict, repo
   };
 }
 
+function writeTimeouts(report: GateReport, write: (line: string) => void): void {
+  for (const check of report.checks) {
+    if ([...check.base, ...check.delivery].some(run => run.timedOut))
+      write(`  ${check.checkId} ${check.status}: ${check.reason}`);
+  }
+}
+
 export function registerOutcome(ctx: CliContext): void {
   const { program, options, write, repo, withJournal, withJournalAsync, assertHuman } = ctx;
   const outcome = program.command('outcome');
@@ -59,8 +66,10 @@ export function registerOutcome(ctx: CliContext): void {
                 assurance: assuranceService(ctx, journal, id),
               });
               closeReport = gate.runClose(id, repo());
-              if (!flags.json)
+              if (!flags.json) {
                 write(`Close-stage layers ${closeReport?.result ?? 'did not run'} on ${state.verifiedCommit}`);
+                if (closeReport) writeTimeouts(closeReport, write);
+              }
               const blocked = closeLayerProblems(journal.getGoal(id)!);
               if (blocked.length && flags.json) {
                 const verdict =
@@ -97,7 +106,10 @@ export function registerOutcome(ctx: CliContext): void {
                 return;
               }
               closeReport = report;
-              if (!flags.json) write(`Merged ${id}: ${mergeCommit}; post-merge gate ${report.result}`);
+              if (!flags.json) {
+                write(`Merged ${id}: ${mergeCommit}; post-merge gate ${report.result}`);
+                writeTimeouts(report, write);
+              }
               if (report.result !== 'green' && flags.json) {
                 const verdict = verdictOf(report.result);
                 process.exitCode = exitFor(verdict);
@@ -128,7 +140,10 @@ export function registerOutcome(ctx: CliContext): void {
                 return;
               }
               closeReport = report;
-              if (!flags.json) write(`Post-merge gate ${report.result} on ${state.merge.mergeCommit}`);
+              if (!flags.json) {
+                write(`Post-merge gate ${report.result} on ${state.merge.mergeCommit}`);
+                writeTimeouts(report, write);
+              }
               if (report.result !== 'green' && flags.json) {
                 const verdict = verdictOf(report.result);
                 process.exitCode = exitFor(verdict);

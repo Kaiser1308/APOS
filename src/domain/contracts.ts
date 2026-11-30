@@ -315,7 +315,15 @@ const goalSchema = z
 const proposalSchema = z
   .object({
     id,
-    version,
+    version: z
+      .number({
+        error: issue =>
+          issue.input === undefined
+            ? 'proposal.version is required: use a positive integer; for a revision use a version greater than the previous proposal version'
+            : undefined,
+      })
+      .int()
+      .positive(),
     goalId: id,
     goalVersion: version,
     mode: z.enum(['solo-direct', 'solo-phased', 'multi-wp']),

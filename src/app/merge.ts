@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { newEvent } from './events.js';
+import { UserError } from '../domain/errors.js';
 import { assertGitRoot } from '../store/project-history.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 
@@ -37,6 +38,11 @@ export class MergeService {
 
   /** Merges exactly the authorized, gated commit into the authorized branch; nothing else. */
   merge(goalId: string, repoPath: string, sourceRef: string, targetBranch: string): string {
+    // Before Git changes: a Goal this build cannot record the merge for must not be merged. It narrows, not closes, the
+    // window: an event written after this check and before the merge is appended still leaves Git ahead of the journal.
+    if (!this.store.assertWritable)
+      throw new UserError('This store cannot confirm the Goal may be changed: merge only through the project journal');
+    this.store.assertWritable(goalId);
     const state = this.store.getGoal(goalId);
     const auth = state?.mergeAuthorization;
     if (state?.status !== 'verified' || !auth || state.merge)

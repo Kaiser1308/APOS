@@ -20,7 +20,7 @@ it('refuses to write to a Goal whose log holds an event type this build does not
   // Another process (a newer build) appends while this journal is open: the write path rebuilds under the lock.
   new EventLog(p.home).append(future(p.goalId));
   expect(() => p.journal.append(newEvent(p.goalId, 'human-notified', { note: 'old build' }))).toThrow(
-    `${p.goalId} has events this APOS build does not know (review-held-future): a newer APOS wrote them. Upgrade APOS before changing this Goal; reading it still works`,
+    `${p.goalId} has events this APOS build does not know (review-held-future): a newer APOS wrote them. Upgrade APOS before changing this Goal`,
   );
   expect(p.journal.events(p.goalId)).toHaveLength(count + 1);
   expect(p.journal.events(p.goalId).at(-1)?.type).toBe('review-held-future');
@@ -53,4 +53,24 @@ it('does not treat legacy event types from old logs as unknown', async () => {
     /is a legacy Goal recorded by an older APOS/,
   );
   expect(p.state().status).toBe('legacy');
+}, 120_000);
+
+/** Limits, not guarantees: an unknown event is ignored on replay only where the reducer reaches its default case. */
+it('limit: an unknown event after a terminal Goal makes the index rebuild throw, so reading fails too', async () => {
+  const p = await lockedProject();
+  p.journal.append(newEvent(p.goalId, 'outcome-stopped'));
+  expect(p.state().status).toBe('stopped');
+  p.close();
+  new EventLog(p.home).append(future(p.goalId));
+  expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow(/Goal is terminal/);
+}, 120_000);
+
+it('limit: a known event a newer build wrote after an unknown one can fail this build’s replay', async () => {
+  const p = await lockedProject();
+  p.close();
+  const log = new EventLog(p.home);
+  log.append(future(p.goalId));
+  // Valid for the newer build (after its own event), not for this one: the Goal is executing here, not verified.
+  log.append(newEvent(p.goalId, 'merge-authorized', { goalId: p.goalId }));
+  expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow();
 }, 120_000);

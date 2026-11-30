@@ -50,7 +50,14 @@ it('merges only the gated commit, only after the Human authorizes that one merge
   });
   for (const item of soloGreen(source)) add(item.type, item.data);
   add('verified', { deliveryCommit: source });
-  const service = new MergeService(store);
+  // A bare index has no log to check for events this build does not know; this fixture vouches for it explicitly.
+  const service = new MergeService({
+    append: event => store.append(event),
+    getGoal: id => store.getGoal(id),
+    listGoals: () => store.listGoals(),
+    events: id => store.events(id),
+    assertWritable: () => {},
+  });
   expect(() => service.merge(spec.id, dir, source, target)).toThrow(/Human merge authorization/);
   service.authorize(spec.id, target, 'human');
   expect(() => service.merge(spec.id, dir, stale, target)).toThrow(/controller gate verified/i);

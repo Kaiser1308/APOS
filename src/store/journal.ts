@@ -170,8 +170,10 @@ export class ProjectJournal implements GoalRepository {
   }
 
   /**
-   * Replay ignores an event type this build does not know (written by a newer APOS), so its state may be missing what
-   * that event changed. Reading stays possible; writing on top of that partial state is refused. Caller holds the lock.
+   * Replay ignores an event type this build does not know (written by a newer APOS) where the reducer reaches its default
+   * case, so its state may be missing what that event changed; writing on top of that partial state is refused. Replay
+   * can still throw (an event after a terminal Goal, or a later known event that depends on the unknown one), and then
+   * this build cannot read the project at all. Caller holds the lock.
    */
   private refuseUnknownHistory(goalId: string): void {
     const unknown = [
@@ -184,7 +186,7 @@ export class ProjectJournal implements GoalRepository {
     ];
     if (unknown.length)
       throw new UserError(
-        `${goalId} has events this APOS build does not know (${unknown.join(', ')}): a newer APOS wrote them. Upgrade APOS before changing this Goal; reading it still works`,
+        `${goalId} has events this APOS build does not know (${unknown.join(', ')}): a newer APOS wrote them. Upgrade APOS before changing this Goal`,
       );
   }
 
@@ -364,6 +366,13 @@ export class ProjectJournal implements GoalRepository {
         imported.push(goalId);
       }
       return { imported, skipped };
+    });
+  }
+
+  assertWritable(goalId: string): void {
+    withLock(this.home, () => {
+      this.rebuildIndex();
+      this.refuseUnknownHistory(goalId);
     });
   }
 

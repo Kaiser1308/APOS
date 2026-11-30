@@ -49,6 +49,8 @@ export type Snapshot = {
   inbox: UiInboxItem[];
   goals: GoalRow[];
   plan?: PlanSummary;
+  /** Goals that could not be loaded; when set, the inbox is partial and no plan is given. */
+  incomplete?: string[];
 };
 
 const lastAt = (events: GoalEvent[]) => events.at(-1)?.at;
@@ -128,7 +130,14 @@ export function buildSnapshot(repo: ReadOnlyJournal, now: () => Date = () => new
     .filter((item): item is string => Boolean(item))
     .sort()
     .at(-1);
-  const inbox: UiInboxItem[] = [...gateItems(repo), ...buildInbox(repo)];
+  // A Goal that could not be loaded makes the inbox and plan partial: say so, leave out what is derived across Goals,
+  // and show no plan rather than one that treats the Goal as absent.
+  const incomplete = [...repo.failures].map(([id, reason]) => `${id}: ${reason}`);
+  const inbox: UiInboxItem[] = [
+    ...gateItems(repo),
+    ...buildInbox(repo, undefined, { acrossGoals: !incomplete.length }),
+  ];
+  if (incomplete.length) return { readAt: now().toISOString(), lastEventAt, inbox, goals, incomplete };
   const plan = buildPlan(repo.listGoals());
   return { readAt: now().toISOString(), lastEventAt, inbox, goals, plan };
 }

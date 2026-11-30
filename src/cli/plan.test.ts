@@ -9,6 +9,8 @@ import { runCli, describeError } from '../cli.js';
 import { initProject } from '../app/init-project.js';
 import { ProjectJournal } from '../store/journal.js';
 import { ReadOnlyJournal } from '../store/readonly-journal.js';
+import { EventLog } from '../store/event-log.js';
+import type { GoalEventType } from '../domain/transitions.js';
 import { buildInbox } from '../app/inbox.js';
 import { buildSnapshot } from '../ui/read-model.js';
 import { approval, DELIVERY, proposal, soloGreen, sourceText, spec } from '../domain/fixtures.test-support.js';
@@ -357,5 +359,78 @@ describe('PM plan and requirement coverage tracking (#21)', { timeout: 60_000 },
     expect([...ro.failures]).toEqual([]);
     const snap = buildSnapshot(ro);
     expect(snap.plan?.requirements.find(r => r.id === 'R-OLD')?.status).toBe('unplanned');
+  });
+
+  it('does not invent an orphan or a plan when the adopting Goal cannot be read by this build', async () => {
+    const { dir, home, sourceFile, invoke } = await setup();
+    const deferred = {
+      id: 'R-2',
+      sourceSpan: 'line 4',
+      text: 'never lose data',
+      disposition: 'excluded',
+      exclusion: { kind: 'deferred', to: 'GOAL-002' },
+      exclusionReason: 'deferred to GOAL-002',
+    };
+    writeFileSync(
+      join(dir, 'g1.json'),
+      JSON.stringify({ ...spec, id: 'GOAL-001', requirements: [spec.requirements[0], deferred] }),
+    );
+    writeFileSync(
+      join(dir, 'g2.json'),
+      JSON.stringify({ ...spec, id: 'GOAL-002', requirements: [spec.requirements[0]] }),
+    );
+    await invoke('goal', 'create', '--file', join(dir, 'g1.json'), '--source', sourceFile);
+    await invoke('goal', 'create', '--file', join(dir, 'g2.json'), '--source', sourceFile);
+    const opened = ProjectJournal.open(dir, home, newEvent);
+    let n = 0;
+    const add = (goalId: string, type: string, data?: unknown) =>
+      opened.journal.append({ id: `UNR-${++n}`, goalId, type: type as never, data, at: '2026-11-18T06:00:00.000Z' });
+    add('GOAL-002', 'goal-approved', approval);
+    add('GOAL-002', 'goal-selected');
+    add('GOAL-002', 'proposal-drafted', { ...proposal, goalId: 'GOAL-002' });
+    add('GOAL-002', 'proposal-approved');
+    for (const item of soloGreen()) add('GOAL-002', item.type, item.data);
+    add('GOAL-002', 'verified', { deliveryCommit: DELIVERY });
+    opened.close();
+    await invoke('outcome', 'close', 'GOAL-002', '--on-behalf', 'test');
+    const newBrief = join(dir, 'new-brief.md');
+    writeFileSync(newBrief, 'Adopt the deferred requirement');
+    const adopter = {
+      id: 'GOAL-003',
+      version: 1,
+      outcome: 'Preserve data',
+      requirements: [
+        {
+          id: 'R-2',
+          sourceSpan: 'new brief',
+          text: 'never lose data',
+          disposition: 'acceptance',
+          adopts: { sourceSha256: createHash('sha256').update(sourceText).digest('hex'), requirementId: 'R-2' },
+        },
+      ],
+    };
+    writeFileSync(join(dir, 'g3.json'), JSON.stringify(adopter));
+    await invoke('goal', 'create', '--file', join(dir, 'g3.json'), '--source', newBrief);
+    const orphans = () =>
+      buildInbox(new ReadOnlyJournal(home)).filter(item => item.detail.includes('orphan-requirement'));
+    expect(orphans()).toHaveLength(0);
+    // A newer build writes an event this build does not know into the adopting Goal.
+    new EventLog(home).append({
+      ...newEvent('GOAL-003', 'human-notified', {}),
+      type: 'execution-reopened-future' as GoalEventType,
+    });
+    const readOnly = new ReadOnlyJournal(home);
+    expect(readOnly.failures.has('GOAL-003')).toBe(true);
+    // Computed without GOAL-003 the requirement would look orphaned: such cross-Goal items are left out instead.
+    expect(
+      buildInbox(readOnly, undefined, { acrossGoals: false }).filter(item => item.detail.includes('orphan')),
+    ).toEqual([]);
+    const snapshot = buildSnapshot(readOnly);
+    expect(snapshot.plan).toBeUndefined();
+    expect(snapshot.incomplete).toEqual([
+      expect.stringMatching(/^GOAL-003: GOAL-003 has events this APOS build does not know/),
+    ]);
+    expect(snapshot.inbox.filter(item => item.detail.includes('orphan-requirement'))).toEqual([]);
+    await expect(invoke('plan')).rejects.toThrow(/Some Goals cannot be read by this APOS build \(GOAL-003\)/);
   });
 });

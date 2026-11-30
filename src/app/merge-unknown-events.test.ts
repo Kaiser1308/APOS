@@ -16,6 +16,8 @@ const future = (goalId: string) => ({
   type: 'review-held-future' as GoalEventType,
 });
 
+const logged = (p: { home: string; goalId: string }) => new EventLog(p.home).read(p.goalId).map(event => event.type);
+
 /** A verified Goal authorized to merge into `main`, with `main` checked out at the lock commit. */
 async function authorized() {
   const p = await lockedProject();
@@ -46,8 +48,9 @@ it('refuses to merge before touching Git when the Goal log holds an event this b
     );
     expect(p.git('rev-parse', 'main')).toBe(p.mainBefore);
     expect(p.contains()).toBe(false);
-    expect(p.state().merge).toBeUndefined();
-    expect(p.state().mergeAuthorization?.targetBranch).toBe('main');
+    // The Goal is unreadable to this build now, so the log itself is checked.
+    expect(logged(p)).not.toContain('merge-completed');
+    expect(logged(p)).toContain('merge-authorized');
   }
 }, 120_000);
 
@@ -59,7 +62,7 @@ it('still merges and records the merge when every event is known, and a retry is
   expect(() => p.merges.merge(p.goalId, p.dir, p.delivery, 'main')).toThrow(/unused Human merge authorization/);
 }, 120_000);
 
-it('documents the remaining window: an unknown event landing after the check but before Git leaves Git merged and the journal unchanged', async () => {
+it('catches an unknown event written right after the writable check, at the state read before Git', async () => {
   const p = await authorized();
   const original = p.journal.assertWritable.bind(p.journal);
   vi.spyOn(p.journal, 'assertWritable').mockImplementationOnce((goalId: string) => {
@@ -67,8 +70,20 @@ it('documents the remaining window: an unknown event landing after the check but
     new EventLog(p.home).append(future(goalId));
   });
   expect(() => p.merges.merge(p.goalId, p.dir, p.delivery, 'main')).toThrow(/does not know \(review-held-future\)/);
+  expect(p.contains()).toBe(false);
+}, 120_000);
+
+it('documents the remaining window: an unknown event landing after the last state read but before Git leaves Git merged and the journal unchanged', async () => {
+  const p = await authorized();
+  const original = p.journal.getGoal.bind(p.journal);
+  vi.spyOn(p.journal, 'getGoal').mockImplementationOnce((goalId: string) => {
+    const state = original(goalId);
+    new EventLog(p.home).append(future(goalId));
+    return state;
+  });
+  expect(() => p.merges.merge(p.goalId, p.dir, p.delivery, 'main')).toThrow(/does not know \(review-held-future\)/);
   expect(p.contains()).toBe(true);
-  expect(p.state().merge).toBeUndefined();
+  expect(logged(p)).not.toContain('merge-completed');
   // A retry by this build refuses before Git again; only a build that knows the event can record the merge that happened.
   expect(() => p.merges.merge(p.goalId, p.dir, p.delivery, 'main')).toThrow(/does not know/);
 }, 120_000);

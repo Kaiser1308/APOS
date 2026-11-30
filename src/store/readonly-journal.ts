@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyEvent, type GoalEvent, type GoalState } from '../domain/transitions.js';
 import { verifyChain } from './event-log.js';
+import { unknownEventTypes, unreadableReason } from '../domain/unknown-events.js';
 import { readProjectEvents } from './project-log.js';
 import type { ProjectEvent } from '../domain/setup-history.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
@@ -33,6 +34,11 @@ export class ReadOnlyJournal implements GoalRepository {
         const raw = readFileSync(join(dir, name), 'utf8');
         const complete = raw.split('\n').slice(0, -1);
         const events = verifyChain(goalId, complete).map(line => line.event);
+        const unknown = unknownEventTypes(events);
+        if (unknown.length) {
+          this.failures.set(goalId, unreadableReason(goalId, unknown));
+          continue;
+        }
         const state = events.reduce<GoalState | undefined>((current, event) => applyEvent(current, event), undefined);
         this.loaded.set(goalId, { events, state });
       } catch (error) {

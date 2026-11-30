@@ -8,12 +8,14 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  renameSync,
   truncateSync,
+  unlinkSync,
   writeSync,
 } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { GoalEvent } from '../domain/transitions.js';
 import { InvariantError, UserError } from '../domain/errors.js';
 
@@ -92,6 +94,10 @@ export class ChainFile<E> {
     return verifyChain<E>(this.name, complete);
   }
 
+  exists(): boolean {
+    return existsSync(this.path);
+  }
+
   read(): E[] {
     return this.lines().map(line => line.event);
   }
@@ -128,6 +134,49 @@ export class ChainFile<E> {
       closeSync(fd);
     }
   }
+
+  /**
+   * Replaces the whole file with `events`, chained from the start: written to a temporary file next to it, fsynced,
+   * then renamed into place (and the directory fsynced where the platform allows). Readers see the old file or the
+   * complete new one; a crash before the rename leaves only the temporary file, which no reader picks up.
+   */
+  writeWhole(events: E[]): void {
+    let prev = GENESIS;
+    const lines: string[] = [];
+    for (const event of events) {
+      const hash = chain(prev, event);
+      lines.push(JSON.stringify({ event, prev, hash } satisfies Line<E>));
+      prev = hash;
+    }
+    const data = Buffer.from(lines.length ? `${lines.join('\n')}\n` : '');
+    const temp = `${this.path}.tmp-${randomUUID()}`;
+    const fd = openSync(temp, 'wx');
+    try {
+      try {
+        for (let offset = 0; offset < data.length;) {
+          const written = writeSync(fd, data, offset, data.length - offset);
+          if (!written) throw new InvariantError('Unable to write event log');
+          offset += written;
+        }
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(temp, this.path);
+    } catch (error) {
+      if (existsSync(temp)) unlinkSync(temp);
+      throw error;
+    }
+    // Windows does not let Node open a directory for fsync; the rename itself is still atomic there.
+    if (process.platform !== 'win32') {
+      const dir = openSync(dirname(this.path), 'r');
+      try {
+        fsyncSync(dir);
+      } finally {
+        closeSync(dir);
+      }
+    }
+  }
 }
 
 /** One chained log per Goal under `events/`. */
@@ -152,7 +201,17 @@ export class EventLog {
     return this.file(goalId).read();
   }
 
+  /** Whether the Goal has a log file at all, even an empty one: an existing file of unknown origin is never replaced. */
+  exists(goalId: string): boolean {
+    return this.file(goalId).exists();
+  }
+
   append(event: GoalEvent): void {
     this.file(event.goalId).append(event);
+  }
+
+  /** Replaces one Goal's log as a whole (see `ChainFile.writeWhole`). */
+  writeWhole(goalId: string, events: GoalEvent[]): void {
+    this.file(goalId).writeWhole(events);
   }
 }

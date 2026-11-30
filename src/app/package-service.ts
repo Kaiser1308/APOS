@@ -1,9 +1,9 @@
 import { parseWorkPackage, type WorkPackageSpec } from '../domain/packages.js';
 import { newEvent } from './events.js';
-import { minutesOverBudget, type GoalEventType, type GoalState } from '../domain/transitions.js';
+import { applyEvent, minutesOverBudget, type GoalEventType, type GoalState } from '../domain/transitions.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
-import { summarizeGate, type GateReport, type GateResult } from '../domain/gate.js';
+import { sourceDigest, summarizeGate, type GateReport, type GateResult } from '../domain/gate.js';
 import { INFRA_CHECK, SCOPE_CHECK } from '../domain/assurance.js';
 import { randomUUID } from 'node:crypto';
 import { reviewOverrideBy, reviewRef } from '../domain/review-tests.js';
@@ -172,7 +172,15 @@ export class PackageService {
     const submitted = newEvent(
       goalId,
       'package-submitted',
-      { packageId, version: item.spec.version, commit, base, by, submissionId },
+      {
+        packageId,
+        version: item.spec.version,
+        commit,
+        base,
+        by,
+        submissionId,
+        expectedGoalStateDigest: sourceDigest(JSON.stringify(state)),
+      },
       checkedAt,
     );
     this.store.append(submitted);
@@ -180,6 +188,7 @@ export class PackageService {
       newEvent(goalId, 'package-gate-recorded', {
         packageId,
         submissionId,
+        expectedGoalStateDigest: sourceDigest(JSON.stringify(applyEvent(state, submitted))),
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')

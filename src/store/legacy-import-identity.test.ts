@@ -239,3 +239,40 @@ it.each([
   },
   120_000,
 );
+
+it.each([
+  { name: 'an unknown event (as if reopened)', dependent: false },
+  { name: 'an unknown event and a known one that depends on it', dependent: true },
+])(
+  'does not import a legacy history holding $name, and other Goals import as usual',
+  async ({ dependent }) => {
+    const p = await lockedProject();
+    commitLegacy(p, { 'GOAL-OK': ['OK-1', 'OK-2'] });
+    const dir = join(p.dir, '.apos', 'goals', 'GOAL-LEG');
+    mkdirSync(dir, { recursive: true });
+    const events = [
+      ...legacyEvents('GOAL-LEG', ['LEG-1', 'LEG-2']),
+      { id: 'LEG-3', goalId: 'GOAL-LEG', type: 'execution-reopened-future', data: {}, at },
+      ...(dependent ? [{ id: 'LEG-4', goalId: 'GOAL-LEG', type: 'goal-selected', at }] : []),
+    ];
+    writeFileSync(join(dir, 'events.jsonl'), events.map(item => JSON.stringify(item)).join('\n') + '\n');
+    writeFileSync(join(dir, 'source.md'), sourceText);
+    p.git('add', '-A');
+    p.git('commit', '-qm', 'legacy with a future event');
+    p.close();
+    const opened = ProjectJournal.open(p.dir, p.home, newEvent);
+    try {
+      const result = opened.journal.importLegacy();
+      expect(result.imported).toEqual(['GOAL-OK']);
+      expect(result.skipped).toContainEqual({
+        goalId: 'GOAL-LEG',
+        reason: 'GOAL-LEG has events this APOS build does not know (execution-reopened-future)',
+      });
+      expect(opened.journal.getGoal('GOAL-OK')?.status).toBe('approved');
+    } finally {
+      opened.close();
+    }
+    nothingWritten(p, 'GOAL-LEG');
+  },
+  120_000,
+);

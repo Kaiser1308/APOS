@@ -11,6 +11,7 @@ import {
 } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
 import { UnreadableGoals } from './unreadable-goals.js';
+import { unknownEventTypes } from '../domain/unknown-events.js';
 import { goalDocuments } from './goal-documents.js';
 import { JournalLock } from './journal-lock.js';
 import { parseGoalSpec } from '../domain/contracts.js';
@@ -305,6 +306,10 @@ export class ProjectJournal implements GoalRepository {
         }
         const events = legacyGoalEvents(this.repoPath, goalId);
         try {
+          // Replay would skip events this build does not know, so such a history would import as a stale Goal.
+          const unknown = unknownEventTypes(events);
+          if (unknown.length)
+            throw new Error(`${goalId} has events this APOS build does not know (${unknown.join(', ')})`);
           // Every event must belong to the folder's Goal: a history moved under another id would replay but not index.
           const stray = events.find(item => item.goalId !== goalId);
           if (stray) throw new Error(`Event ${stray.id} belongs to ${stray.goalId}, not ${goalId}`);

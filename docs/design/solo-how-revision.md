@@ -2,6 +2,8 @@
 
 Status: proposal for issue #98, not implemented. Today a Solo Goal has one implicit `WP-MAIN`; after tests lock, proposal, Goal and outcome revisions are refused, and `package revise` requires Multi-WP. An in-scope implementation change needs no plan revision. A legitimate change that needs new paths or entries may be blocked, including when the Human needs more work after verification: retain the lock and escalate until a safe workflow exists.
 
+New package submissions bind each gate report to its submission identity, preventing a report for one submission from being attached to a later submission of the same commit and attempt. Historical submissions without an identity replay as before. This is one containment measure only: it does not bind the input state of a long-running gate, authorize reopen, or establish continuity across an execution revision.
+
 ## Candidate
 
 Add a versioned Solo HOW revision that keeps the approved Goal, acceptance and pinned setup unchanged. It would record the reason and prior plan/package version, accept only HOW changes inside the approved WHAT, and preserve the exact active test lock and any pending test revision. Validate and append under the journal lock against the current version so concurrent revisions or test locks cannot create a gap. Reject ambiguous changes instead of moving a lock to different acceptance criteria.

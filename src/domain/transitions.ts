@@ -103,7 +103,7 @@ export type PackageState = {
   status: PackageStatus;
   /** Gate runs that came back red. */
   attempts: number;
-  submission?: { commit: string; base: string; by: string };
+  submission?: { commit: string; base: string; by: string; submissionId?: string };
   gate?: GateReport;
   finding?: string;
 };
@@ -611,7 +611,14 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         !minutesOverBudget(state, event.at),
         `The time budget is exhausted: ${minutesOverBudget(state, event.at)}`,
       );
-      const data = event.data as { packageId?: string; version?: number; commit?: string; base?: string; by?: string };
+      const data = event.data as {
+        packageId?: string;
+        version?: number;
+        commit?: string;
+        base?: string;
+        by?: string;
+        submissionId?: string;
+      };
       const item = state.packages?.[data?.packageId ?? ''];
       requireThat(item, 'Unknown package');
       requireThat(
@@ -621,6 +628,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
       requireThat(data.version === item.spec.version, 'Submission is for another package version');
       requireThat(FULL_SHA.test(data.commit ?? '') && FULL_SHA.test(data.base ?? ''), 'Full commit hashes required');
       requireThat(data.by?.trim(), 'Submission needs who submitted');
+      requireThat(data.submissionId === undefined || data.submissionId.trim(), 'Submission identity must not be empty');
       requireThat(
         item.spec.dependencies.every(dep => state.packages?.[dep]?.status === 'green'),
         'Package dependencies must be green',
@@ -632,13 +640,18 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
           [item.spec.id]: {
             ...item,
             status: 'submitted',
-            submission: { commit: data.commit!, base: data.base!, by: data.by! },
+            submission: {
+              commit: data.commit!,
+              base: data.base!,
+              by: data.by!,
+              ...(data.submissionId ? { submissionId: data.submissionId } : {}),
+            },
           },
         },
       };
     }
     case 'package-gate-recorded': {
-      const data = event.data as { packageId?: string; report?: GateReport; signature?: string };
+      const data = event.data as { packageId?: string; report?: GateReport; signature?: string; submissionId?: string };
       const item = state.packages?.[data?.packageId ?? ''];
       requireThat(state.status === 'executing', 'Executing Goal required for a package gate');
       requireThat(
@@ -647,6 +660,10 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
           data.report.attemptKey === `${item.spec.id}@${item.spec.version}:${item.attempts}` &&
           data.report.deliveryCommit.toLowerCase() === item.submission?.commit.toLowerCase(),
         'Package gate must be for the submitted commit and attempt',
+      );
+      requireThat(
+        !item.submission?.submissionId || item.submission.submissionId === data.submissionId,
+        'Package gate submission identity does not match',
       );
       const report = data.report;
       const solo = state.proposal?.mode !== 'multi-wp';

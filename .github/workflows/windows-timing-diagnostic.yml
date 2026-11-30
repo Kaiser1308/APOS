@@ -2,7 +2,7 @@ name: Windows timing diagnostic
 
 on:
   push:
-    branches: [diagnostic/ci-pr114-merge]
+    branches: [diagnostic/ci-pr114-merge-updated]
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4925f04374b79a3d59252800b713edd3d616eace
+          ref: d4ecc83fc10d8bd2a19c53ff96a7eb78190064a8
           path: source
           fetch-depth: 0
       - uses: actions/setup-node@v4
@@ -44,8 +44,10 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           git show -s --format='commit %H%nparents %P%ntree %T' HEAD
-          if ((git rev-parse HEAD) -ne '4925f04374b79a3d59252800b713edd3d616eace') { throw 'Wrong commit' }
-          if ((git rev-parse 'HEAD^{tree}') -ne 'a971b65abf503db1d940a2355feb64bd8ab2ab4b') { throw 'Wrong tree' }
+          if ((git rev-parse HEAD) -ne 'd4ecc83fc10d8bd2a19c53ff96a7eb78190064a8') { throw 'Wrong commit' }
+          if ((git rev-parse 'HEAD^{tree}') -ne 'ec3a1f401df0813eac01e037663b11b848bf542c') { throw 'Wrong tree' }
+          if ((git rev-parse 'HEAD^1') -ne 'f6c8a36445e31a1584a9544fcbcd4fda4f51818e') { throw 'Wrong base' }
+          if ((git rev-parse 'HEAD^2') -ne 'c4aff569c74ee4dc29b9e92ce322115e7397fd98') { throw 'Wrong head' }
           Get-CimInstance Win32_ComputerSystem | Select-Object NumberOfLogicalProcessors, TotalPhysicalMemory
           Get-PSDrive -Name $env:SystemDrive.Substring(0,1) | Select-Object Used, Free
           Write-Host "Image: $env:ImageOS $env:ImageVersion"

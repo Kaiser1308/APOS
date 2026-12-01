@@ -9,7 +9,8 @@
   "files": [
     "dist/",
     "skills/",
-    "catalog/"
+    "catalog/",
+    "scripts/go-junit/main.go"
   ],
   "bin": {
     "apos": "./dist/cli.js"
@@ -18,7 +19,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "prepack": "npm run build",
+    "prepack": "node scripts/prepare-package.mjs",
     "test:package": "node --test scripts/package-artifact.check.mjs",
     "demo:ts": "npm run build && node scripts/demo-goal.mjs ts-orders",
     "demo:py": "npm run build && node scripts/demo-goal.mjs py-parking",

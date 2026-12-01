@@ -121,6 +121,6 @@ export async function watchEvents<T>(
   });
 }
 
-export function readOnlyRepo(home: string): ReadOnlyJournal {
-  return new ReadOnlyJournal(home);
+export function readOnlyRepo(home: string, repoPath?: string): ReadOnlyJournal {
+  return new ReadOnlyJournal(home, repoPath);
 }

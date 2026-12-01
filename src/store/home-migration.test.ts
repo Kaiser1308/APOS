@@ -361,7 +361,8 @@ it('refuses on a reappeared v2 home before rebuilding: the v3 log (torn tail inc
   expect(readFileSync(log).equals(bytes)).toBe(true);
 }, 30_000);
 
-it('refuses when an empty v3 folder appears after the check but before the move, leaving both untouched', () => {
+it('refuses when an empty v3 folder appears after the check but before the move, leaving both untouched', ctx => {
+  if (process.platform === 'win32') return ctx.skip(); // POSIX claims the name; Windows uses rename instead.
   const p = withV2Home();
   // Another process creates the target in the window: the exclusive claim of the name fails instead of replacing it.
   expect(() =>
@@ -372,6 +373,22 @@ it('refuses when an empty v3 folder appears after the check but before the move,
       },
     }),
   ).toThrow(/EEXIST|already exists/);
+  expect(existsSync(join(p.v2, 'events', `${spec.id}.jsonl`))).toBe(true);
+  expect(readdirSync(p.v3)).toEqual([]);
+  expect(existsSync(join(p.v2, '.apos.lock'))).toBe(false);
+}, 30_000);
+
+it('on Windows refuses a target created immediately before rename, preserving both homes', ctx => {
+  if (process.platform !== 'win32') return ctx.skip();
+  const p = withV2Home();
+  expect(() =>
+    migrateControllerHome(p.repo, p.root, {
+      rename: (from, to) => {
+        mkdirSync(to);
+        renameSync(from, to);
+      },
+    }),
+  ).toThrow();
   expect(existsSync(join(p.v2, 'events', `${spec.id}.jsonl`))).toBe(true);
   expect(readdirSync(p.v3)).toEqual([]);
   expect(existsSync(join(p.v2, '.apos.lock'))).toBe(false);

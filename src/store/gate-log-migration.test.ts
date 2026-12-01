@@ -92,7 +92,20 @@ it('after the move, recorded log paths are the old ones; resolved against v3 the
   }
   // The resumable event stream (what automation reads) carries the recorded paths as they were.
   const stream = readEventStream(p.v3, 0, { initialize: true }) as { events: { event: { data: unknown } }[] };
-  expect(JSON.stringify(stream.events)).toContain(p.runs[0]!.logRef);
+  expect(stream.events).toContainEqual(
+    expect.objectContaining({
+      event: expect.objectContaining({
+        type: 'gate-recorded',
+        data: expect.objectContaining({
+          checks: expect.arrayContaining([
+            expect.objectContaining({
+              delivery: expect.arrayContaining([expect.objectContaining({ logRef: p.runs[0]!.logRef })]),
+            }),
+          ]),
+        }),
+      }),
+    }),
+  );
   // The UI serves them by digest from the new place.
   const reply = route(p.v3, new URL(`http://127.0.0.1/api/goals/${p.goalId}/gate-log/${p.runs[0]!.logSha256}`));
   expect(reply.status).toBe(200);

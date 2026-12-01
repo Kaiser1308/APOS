@@ -27,7 +27,8 @@ export function assertGitRoot(repoPath: string): string {
   } catch {
     throw new Error(`Not a Git repository: ${repo}`);
   }
-  if (realpathSync(root) !== realpathSync(repo)) throw new Error(`Path must be a Git project root: ${repo}`);
+  if (realpathSync.native(root) !== realpathSync.native(repo))
+    throw new Error(`Path must be a Git project root: ${repo}`);
   return repo;
 }
 

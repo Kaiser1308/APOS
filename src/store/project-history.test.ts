@@ -65,7 +65,7 @@ describe('goal documents in the managed repo', () => {
     const submodule = join(dir, 'module');
     const source = repo();
     execFileSync('git', ['-C', source, 'commit', '--allow-empty', '-qm', 'initial']);
-    execFileSync('git', ['-C', dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, submodule]);
+    execFileSync('git', ['-C', dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'module']);
     for (const root of [worktree, submodule]) {
       mkdirSync(join(root, 'nested'));
       expect(assertGitRoot(root)).toBe(root);
@@ -74,13 +74,19 @@ describe('goal documents in the managed repo', () => {
   });
   it.skipIf(process.platform !== 'win32')('uses one root and controller home for Windows path spellings', () => {
     const dir = repo();
-    const short = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${dir}") do @echo %~sI`], {
-      encoding: 'utf8',
-    }).trim();
+    const short = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:APOS_TEST_ROOT).ShortPath',
+      ],
+      { encoding: 'utf8', env: { ...process.env, APOS_TEST_ROOT: dir } },
+    ).trim();
     const caseVariant = dir.toUpperCase();
     const homeRoot = temp('apos-windows-home-');
     for (const alias of [short, caseVariant]) {
-      expect(realpathSync(alias)).toBe(realpathSync(dir));
       expect(realpathSync.native(alias)).toBe(realpathSync.native(dir));
       expect(assertGitRoot(alias)).toBe(alias);
       expect(controllerHome(alias, homeRoot)).toBe(controllerHome(dir, homeRoot));

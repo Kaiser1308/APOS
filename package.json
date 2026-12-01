@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist/",
+    "skills/",
+    "catalog/"
+  ],
   "bin": {
     "apos": "./dist/cli.js"
   },
@@ -10,6 +18,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "prepack": "npm run build",
+    "test:package": "node --test scripts/package-artifact.check.mjs",
     "demo:ts": "npm run build && node scripts/demo-goal.mjs ts-orders",
     "demo:py": "npm run build && node scripts/demo-goal.mjs py-parking",
     "demo:bug": "npm run build && node scripts/demo-goal.mjs ts-bug",

@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { MergeService } from '../../app/merge.js';
 import { buildHumanInbox, filterInboxSince, parseDurationMs, readOnlyRepo, watchEvents } from '../../app/wait.js';
+import type { GoalRepository } from '../../ports/goal-repository.js';
+import type { ReadOnlyJournal } from '../../store/readonly-journal.js';
 import { DEFAULT_UI_PORT, startUi } from '../../ui/server.js';
 import { VerificationService } from '../../app/verification.js';
 import { GateService } from '../../app/gate-service.js';
@@ -231,8 +233,19 @@ export function registerOutcome(ctx: CliContext): void {
       if (!flags.wait && !flags.since && !flags.json) {
         withJournal(journal => {
           // Same item set as --since, --wait and --json: gates A and B included, as in the UI's "Needs you" (#28).
-          const items = buildHumanInbox(journal, ctx.now());
-          if (!items.length) write('Inbox is clean: nothing waits for the Human.');
+          // Goals this build cannot read are named, not silently dropped: the list below leaves them out.
+          const { goals, unreadable } = journal.readableGoals();
+          for (const item of unreadable) write(`warning: Goal ${item.goalId} is not shown: ${item.reason}`);
+          if (unreadable.length)
+            write('warning: items derived from several Goals (hotfix warnings, orphan requirements) are left out');
+          const view: GoalRepository = {
+            append: event => journal.append(event),
+            getGoal: id => journal.getGoal(id),
+            listGoals: () => goals,
+            events: id => journal.events(id),
+          };
+          const items = buildHumanInbox(view, ctx.now(), { acrossGoals: !unreadable.length });
+          if (!items.length && !unreadable.length) write('Inbox is clean: nothing waits for the Human.');
           for (const item of items) write(`${item.goalId}\t${item.kind}\t${item.detail}`);
         });
         return;
@@ -240,9 +253,21 @@ export function registerOutcome(ctx: CliContext): void {
       if (!existsSync(join(repo(), '.apos', 'project.yaml'))) throw new Error('Run apos init first');
       const homeDir = options.home ?? controllerHome(repo());
       const timeoutMs = parseDurationMs(flags.timeout);
+      // A Goal the read-only view could not load is not silently dropped: it ends a wait and is named in the result.
+      const unreadableNotes = (snapshot: ReadOnlyJournal) =>
+        snapshot.failures.size
+          ? [
+              ...[...snapshot.failures].map(([id, reason]) => `Goal ${id} is not shown: ${reason}`),
+              'Items derived from several Goals (hotfix warnings, orphan requirements) are left out while a Goal is not shown.',
+            ]
+          : [];
+      const humanInbox = (snapshot: ReadOnlyJournal) =>
+        buildHumanInbox(snapshot, ctx.now(), { acrossGoals: !snapshot.failures.size });
       const check = () => {
-        const current = filterInboxSince(buildHumanInbox(readOnlyRepo(homeDir), ctx.now()), flags.since);
-        return current.fresh.length ? current : undefined;
+        const snapshot = readOnlyRepo(homeDir);
+        const current = filterInboxSince(humanInbox(snapshot), flags.since);
+        const notes = unreadableNotes(snapshot);
+        return current.fresh.length || notes.length ? { ...current, notes } : undefined;
       };
       let hit = check();
       if (!hit && flags.wait) {
@@ -267,19 +292,23 @@ export function registerOutcome(ctx: CliContext): void {
         process.exitCode = 2;
         return;
       }
-      const result = hit ?? filterInboxSince(buildHumanInbox(readOnlyRepo(homeDir), ctx.now()), flags.since);
+      const last = readOnlyRepo(homeDir);
+      const result = hit ?? { ...filterInboxSince(humanInbox(last), flags.since), notes: unreadableNotes(last) };
       process.exitCode = flags.json ? 3 : 0;
       if (flags.json) {
+        const base = jsonResult('inbox', undefined, 'unverifiable');
         write(
           JSON.stringify({
-            ...jsonResult('inbox', undefined, 'unverifiable'),
+            ...base,
+            assuranceLimitations: [...base.assuranceLimitations, ...result.notes],
             cursor: result.cursor,
             items: result.fresh,
           }),
         );
         return;
       }
-      if (!result.fresh.length) {
+      for (const note of result.notes) write(`warning: ${note}`);
+      if (!result.fresh.length && !result.notes.length) {
         write('Inbox is clean: nothing waits for the Human.');
         write(`cursor: ${result.cursor}`);
         return;

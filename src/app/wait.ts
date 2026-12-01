@@ -20,7 +20,11 @@ export function parseDurationMs(raw: string | undefined, defaultMs = 300_000): n
   return Math.max(1, Math.round(value * mult));
 }
 
-export function buildHumanInbox(repo: GoalRepository, now?: string): HumanInboxItem[] {
+export function buildHumanInbox(
+  repo: GoalRepository,
+  now?: string,
+  options: { acrossGoals?: boolean } = {},
+): HumanInboxItem[] {
   const gates: HumanInboxItem[] = [];
   for (const state of repo.listGoals()) {
     const events = repo.events(state.spec.id);
@@ -39,7 +43,7 @@ export function buildHumanInbox(repo: GoalRepository, now?: string): HumanInboxI
         at: [...events].reverse().find(item => item.type === 'goal-approved')?.at,
       });
   }
-  return [...gates, ...buildInbox(repo, now)];
+  return [...gates, ...buildInbox(repo, now, options)];
 }
 
 export const itemCursorId = (item: HumanInboxItem): string =>

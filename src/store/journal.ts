@@ -10,19 +10,14 @@ import {
   type GoalState,
 } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
-import { LEGACY_EVENT_TYPES } from '../domain/legacy-events.js';
-import { buildAssuranceReport, renderAssuranceText } from '../domain/assurance-report.js';
+import { UnreadableGoals } from './unreadable-goals.js';
+import { unknownEventTypes } from '../domain/unknown-events.js';
+import { goalDocuments } from './goal-documents.js';
+import { JournalLock } from './journal-lock.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
-import {
-  assertGitRoot,
-  commitGoalDocuments,
-  legacyGoalEvents,
-  legacyGoalIds,
-  withLock,
-  type DocumentUpdate,
-} from './project-history.js';
+import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
 import { EventLog, controllerHome } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
@@ -49,6 +44,8 @@ export class ProjectJournal implements GoalRepository {
   readonly home: string;
   private readonly log: EventLog;
   private readonly projectLog: ProjectLog;
+  private readonly unreadable = new UnreadableGoals();
+  private readonly lock: JournalLock;
 
   constructor(
     private readonly repoPath: string,
@@ -60,10 +57,10 @@ export class ProjectJournal implements GoalRepository {
     this.home = home ?? controllerHome(repoPath);
     this.log = new EventLog(this.home);
     this.projectLog = new ProjectLog(this.home);
-    withLock(this.home, () => this.rebuildIndex());
+    this.lock = new JournalLock(this.home);
+    this.lock.run(() => this.rebuildIndex());
   }
 
-  /** Opens the journal with its SQLite index inside the controller home. */
   static open(
     repoPath: string,
     home?: string,
@@ -81,16 +78,24 @@ export class ProjectJournal implements GoalRepository {
   }
 
   private rebuildIndex(): void {
-    for (const goalId of this.log.goals()) {
-      const events = this.log.read(goalId);
-      if (JSON.stringify(events.map(item => item.id)) !== JSON.stringify(this.store.eventIds(goalId)))
-        this.store.replaceGoalEvents(goalId, events);
-    }
+    this.lock.synced(() => {
+      this.unreadable.reset();
+      for (const goalId of this.log.goals()) {
+        const events = this.log.read(goalId);
+        if (this.unreadable.scan(goalId, events)) continue;
+        if (JSON.stringify(events.map(item => item.id)) !== JSON.stringify(this.store.eventIds(goalId)))
+          this.store.replaceGoalEvents(goalId, events);
+      }
+    });
+  }
+
+  private read<T>(extract: () => T): T {
+    return this.lock.read(() => this.rebuildIndex(), extract);
   }
 
   append(event: GoalEvent): void {
     if (event.type === 'documents-published') throw new Error('Document milestones are controller-only');
-    withLock(this.home, () => this.appendLocked(event));
+    this.lock.run(() => this.appendLocked(event));
   }
 
   /** Drafts or revises a Goal together with its verbatim source snapshot. */
@@ -100,10 +105,10 @@ export class ProjectJournal implements GoalRepository {
     const spec = parseGoalSpec(event.data);
     if (sourceDigest(sourceText) !== spec.source.sha256)
       throw new Error('Source text does not match the Goal source sha256');
-    withLock(this.home, () => {
+    this.lock.run(() => {
       this.rebuildIndex();
+      this.unreadable.refuse(event.goalId, event.id);
       if (this.store.hasEvent(event.id)) return;
-      this.refuseUnknownHistory(event.goalId);
       this.validateEvent(event);
       const path = this.sourcePath(spec.id, spec.version);
       if (existsSync(path)) {
@@ -141,7 +146,10 @@ export class ProjectJournal implements GoalRepository {
   }
 
   currentSourceDigest(goalId: string): string | undefined {
-    const state = this.store.getGoal(goalId);
+    const state = this.read(() => {
+      this.unreadable.refuse(goalId);
+      return this.store.getGoal(goalId);
+    });
     const path = state && this.sourcePath(goalId, state.spec.version);
     return path && existsSync(path) ? sourceDigest(readFileSync(path, 'utf8')) : undefined;
   }
@@ -157,7 +165,7 @@ export class ProjectJournal implements GoalRepository {
 
   /** Appends a setup probe or approval; an approval without a passing probe of the same sha256 is refused. */
   appendProjectEvent(event: ProjectEvent): void {
-    withLock(this.home, () => this.projectLog.append(event));
+    this.lock.run(() => this.projectLog.append(event));
   }
 
   artifactRoot(): string {
@@ -166,34 +174,13 @@ export class ProjectJournal implements GoalRepository {
 
   private appendLocked(event: GoalEvent): void {
     this.rebuildIndex();
+    this.unreadable.refuse(event.goalId, event.id);
     if (this.store.hasEvent(event.id)) return;
-    this.refuseUnknownHistory(event.goalId);
     const next = this.validateEvent(event);
     this.log.append(event);
     this.store.append(event);
     if (MILESTONES.has(event.type) || (event.type === 'package-gate-recorded' && next.status === 'verified'))
       this.publish(event.goalId, next, `apos: ${event.goalId} ${event.type}`);
-  }
-
-  /**
-   * Replay ignores an event type this build does not know (written by a newer APOS) where the reducer reaches its default
-   * case, so its state may be missing what that event changed; writing on top of that partial state is refused. Replay
-   * can still throw (an event after a terminal Goal, or a later known event that depends on the unknown one), and then
-   * this build cannot read the project at all. Caller holds the lock.
-   */
-  private refuseUnknownHistory(goalId: string): void {
-    const unknown = [
-      ...new Set(
-        this.store
-          .events(goalId)
-          .map(item => item.type)
-          .filter(type => !isWritableEventType(type) && !LEGACY_EVENT_TYPES.has(type)),
-      ),
-    ];
-    if (unknown.length)
-      throw new UserError(
-        `${goalId} has events this APOS build does not know (${unknown.join(', ')}): a newer APOS wrote them. Upgrade APOS before changing this Goal`,
-      );
   }
 
   /** Validate before any associated source snapshot or event is written. Caller holds the journal lock. */
@@ -280,50 +267,11 @@ export class ProjectJournal implements GoalRepository {
     return applyEvent(current, event);
   }
 
-  /** Renders the readable Goal record from controller state. Appetite never leaves the controller. */
+  /** Commits the readable Goal record (see `goalDocuments`) and records the milestone. */
   private publish(goalId: string, state: GoalState, message: string): void {
-    const docs: DocumentUpdate[] = [];
-    const json = (value: unknown) => `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\`\n`;
-    docs.push({
-      path: 'goal.md',
-      content: `# ${goalId} v${state.spec.version}: ${state.spec.outcome}\n\nStatus: ${state.status}\n\n${json(state.spec)}`,
-    });
     const source = this.sourcePath(goalId, state.spec.version);
-    if (existsSync(source)) docs.push({ path: 'source.md', content: readFileSync(source, 'utf8') });
-    if (state.proposal)
-      docs.push({
-        path: 'execution.md',
-        content: `# ${state.proposal.id} v${state.proposal.version}: ${state.proposal.mode}\n\n${state.proposal.approach}\n\n${json(state.proposal)}`,
-      });
-    for (const item of Object.values(state.packages ?? {}))
-      docs.push({
-        path: `packages/${item.spec.id}.md`,
-        content: `# ${item.spec.id} v${item.spec.version}: ${item.spec.outcome}\n\n${json(item.spec)}`,
-      });
-    const events = this.log.read(goalId);
-    const decisions = events
-      .filter(item => item.type === 'decision-logged')
-      .map(item => `- ${item.at} ${(item.data as { note: string }).note}`);
-    if (decisions.length)
-      docs.push({ path: 'decisions.md', content: `# Decisions for ${goalId}\n\n${decisions.join('\n')}\n` });
-    if (state.reviews.length)
-      docs.push({
-        path: 'reviews.md',
-        content: `# Reviews for ${goalId}\n\n${state.reviews.map(review => `- ${review.subject}${review.packageId ? ` ${review.packageId} v${review.packageVersion}` : ''}: **${review.result}** by ${review.reviewer} on ${review.commitRef} — ${review.note}`).join('\n')}\n`,
-      });
-    if (state.gate) {
-      const gate = state.gate;
-      docs.push({
-        path: 'verification.md',
-        content: `# ${goalId}: controller gate ${gate.result}\n\nBase ${gate.baseCommit} → delivery ${gate.deliveryCommit} (${gate.environment.shell}, ${gate.environment.node})\n\n${gate.checks.map(item => `- ${item.checkId}: **${item.status}** — ${item.reason}${item.newFailures.length ? ` (new: ${item.newFailures.join(', ')})` : ''}`).join('\n')}\n`,
-      });
-    }
-    // The assurance table of a Goal pinned to a setup is part of its record, refreshed at every milestone.
-    if (state.setupVersion !== undefined)
-      docs.push({
-        path: 'assurance.md',
-        content: `# ${goalId}: mức bảo đảm\n\n\`\`\`\n${renderAssuranceText(buildAssuranceReport(state))}\n\`\`\`\n`,
-      });
+    const sourceText = existsSync(source) ? readFileSync(source, 'utf8') : undefined;
+    const docs = goalDocuments(goalId, state, this.log.read(goalId), sourceText);
     const commit = commitGoalDocuments(this.repoPath, goalId, docs, message);
     if (!commit) return;
     const files: Record<string, string> = {};
@@ -344,16 +292,35 @@ export class ProjectJournal implements GoalRepository {
    * events no longer satisfy the current contract is skipped with its reason; nothing is half-imported.
    */
   importLegacy(): { imported: string[]; skipped: { goalId: string; reason: string }[] } {
-    return withLock(this.home, () => {
+    return this.lock.run(() => {
+      this.rebuildIndex();
       const imported: string[] = [];
       const skipped: { goalId: string; reason: string }[] = [];
+      const taken = new Set<string>();
       for (const goalId of legacyGoalIds(this.repoPath)) {
-        if (this.log.read(goalId).length) {
+        // Any existing controller log file is left alone, even an empty one: its content cannot prove a crashed import
+        // (a valid Goal can match a prefix of the history), and an import never leaves a partial log (see `writeWhole`).
+        if (this.log.exists(goalId)) {
           skipped.push({ goalId, reason: 'already in controller log' });
           continue;
         }
         const events = legacyGoalEvents(this.repoPath, goalId);
         try {
+          // Replay would skip events this build does not know, so such a history would import as a stale Goal.
+          const unknown = unknownEventTypes(events);
+          if (unknown.length)
+            throw new Error(`${goalId} has events this APOS build does not know (${unknown.join(', ')})`);
+          // Every event must belong to the folder's Goal: a history moved under another id would replay but not index.
+          const stray = events.find(item => item.goalId !== goalId);
+          if (stray) throw new Error(`Event ${stray.id} belongs to ${stray.goalId}, not ${goalId}`);
+          // Event ids are global: none may already be indexed, reserved by an unreadable Goal, or imported just now.
+          const ids = new Set<string>();
+          for (const item of events) {
+            this.unreadable.refuse(goalId, item.id);
+            if (this.store.hasEvent(item.id) || taken.has(item.id) || ids.has(item.id))
+              throw new Error(`Event ${item.id} is already recorded`);
+            ids.add(item.id);
+          }
           let state: GoalState | undefined;
           for (const item of events) state = applyEvent(state, item);
           if (!state) throw new Error('no events');
@@ -367,8 +334,9 @@ export class ProjectJournal implements GoalRepository {
           skipped.push({ goalId, reason: error instanceof Error ? error.message.split('\n')[0] : String(error) });
           continue;
         }
-        for (const item of events) this.log.append(item);
+        this.log.writeWhole(goalId, events);
         this.store.replaceGoalEvents(goalId, events);
+        for (const item of events) taken.add(item.id);
         imported.push(goalId);
       }
       return { imported, skipped };
@@ -376,19 +344,38 @@ export class ProjectJournal implements GoalRepository {
   }
 
   assertWritable(goalId: string): void {
-    withLock(this.home, () => {
+    this.lock.run(() => {
       this.rebuildIndex();
-      this.refuseUnknownHistory(goalId);
+      this.unreadable.refuse(goalId);
     });
   }
 
   getGoal(id: string): GoalState | undefined {
-    return this.store.getGoal(id);
+    return this.read(() => {
+      this.unreadable.refuse(id);
+      return this.store.getGoal(id);
+    });
   }
+
+  /** Every Goal; refused while one cannot be read, so nothing that looks across Goals works from a partial list. */
   listGoals(): GoalState[] {
-    return this.store.listGoals();
+    return this.read(() => {
+      this.unreadable.refuseAny();
+      return this.store.listGoals();
+    });
+  }
+
+  /** For display only: the Goals this build can read, and the ones it cannot (to be shown as such). */
+  readableGoals(): { goals: GoalState[]; unreadable: { goalId: string; reason: string }[] } {
+    return this.read(() => ({
+      goals: this.log.goals().flatMap(id => (this.unreadable.has(id) ? [] : (this.store.getGoal(id) ?? []))),
+      unreadable: this.unreadable.list(),
+    }));
   }
   events(id: string): GoalEvent[] {
-    return this.store.events(id);
+    return this.read(() => {
+      this.unreadable.refuse(id);
+      return this.store.events(id);
+    });
   }
 }

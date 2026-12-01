@@ -130,7 +130,9 @@ details > summary { cursor:pointer; color:var(--accent); }
   function renderInbox() {
     var box = document.getElementById("inbox"); clear(box);
     var items = state.snap ? state.snap.inbox : [];
-    if (!items.length) { box.appendChild(h("div", { class: "mute", text: "Nothing is waiting for you." })); return; }
+    var incomplete = state.snap && state.snap.incomplete;
+    if (incomplete && incomplete.length) box.appendChild(h("div", { class: "err", text: "Incomplete: some Goals could not be read (" + incomplete.join("; ") + "). Items that depend on several Goals are left out; upgrade APOS or check the logs." }));
+    if (!items.length) { if (!(incomplete && incomplete.length)) box.appendChild(h("div", { class: "mute", text: "Nothing is waiting for you." })); return; }
     items.forEach(function (it) {
       box.appendChild(h("div", { class: "item", onclick: function () { select(it.goalId); } }, [
         h("div", null, [h("span", { class: "k", text: it.goalId + " " }), chip(it.kind, it.kind === "needs-decision" ? "red" : "lead"), h("span", { class: "mute", text: "  " + age(it.at) })]),
@@ -157,6 +159,8 @@ details > summary { cursor:pointer; color:var(--accent); }
   function renderList(view) {
     var goals = state.snap ? state.snap.goals : [];
     var plan = state.snap && state.snap.plan;
+    if (state.snap && state.snap.incomplete && state.snap.incomplete.length)
+      view.appendChild(h("section", null, [h("h2", { text: "Kế hoạch" }), h("div", { class: "err", text: "Plan unavailable: some Goals could not be read (" + state.snap.incomplete.join("; ") + ")." })]));
     if (plan && plan.requirements && plan.requirements.length) {
       var psec = h("section", null, [h("h2", { text: "Kế hoạch (" + plan.requirements.length + " requirements)" })]);
       var deferredGoals = (plan.goals || []).filter(function (g) { return g.status === "deferred" || g.sketch; });

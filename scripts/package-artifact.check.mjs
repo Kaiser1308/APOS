@@ -214,14 +214,17 @@ test('a clean build produces an installable package without repository state', {
       assert.deepEqual(snapshot(home), controllerContents);
     };
     assert.equal(version(), originalVersion);
+    assert.equal(runShim(['--version']).trim(), originalVersion);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, newer.filename));
     assert.equal(version(), '999.0.0');
+    assert.equal(runShim(['--version']).trim(), '999.0.0');
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();
     assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
     assert.equal(version(), originalVersion);
+    assert.equal(runShim(['--version']).trim(), originalVersion);
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();

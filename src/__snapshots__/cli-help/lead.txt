@@ -7,6 +7,10 @@ Commands:
   propose [options]
   preview-how [options] <id>  inspect a Solo HOW and test candidate without
                               activating it
+  stage-how [options] <id>    inspect and stage a Solo HOW candidate without
+                              activating it
+  show-how [options] <id>     show the staged Solo HOW candidate
+  discard-how [options] <id>  discard a staged Solo HOW candidate
   commit [options] <id>       Lead commits its plan; APOS machine-checks it.
                               Delivery then goes through `apos package submit`
   help [command]              display help for command

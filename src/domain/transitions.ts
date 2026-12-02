@@ -25,6 +25,7 @@ import { applyException, type ExceptionRecord } from './exceptions.js';
 import { FLAG_PATTERN } from './goal-flags.js';
 import { applyReviewBlocked, type ReviewTestLock } from './review-tests.js';
 import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './test-lock.js';
+import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
@@ -37,6 +38,8 @@ export const GOAL_EVENT_TYPES = [
   'proposal-drafted',
   'proposal-approved',
   'proposal-revised',
+  'solo-how-candidate',
+  'solo-how-discarded',
   'blocked',
   'unblocked',
   'decision-logged',
@@ -177,6 +180,7 @@ export type GoalState = {
   testRevisions?: number;
   /** A revision of the locked tests waiting for an approved exception. */
   pendingRevision?: TestRevisionPending;
+  soloHowCandidate?: SoloHowCandidate;
   exceptions?: ExceptionRecord[];
   /** The tests reviewers added with `apos review block`: locked into the next delivery of their package. */
   reviewTests?: ReviewTestLock[];
@@ -437,6 +441,17 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         testLock: undefined,
         pendingRevision: undefined,
       };
+    }
+    case 'solo-how-candidate':
+      return { ...state, soloHowCandidate: parseSoloHowCandidate(state, event.data) };
+    case 'solo-how-discarded': {
+      const data = event.data as { candidateId?: unknown; by?: unknown } | undefined;
+      requireThat(
+        state.soloHowCandidate && data?.candidateId === state.soloHowCandidate.candidateId,
+        'Current HOW candidate identity required',
+      );
+      requireThat(typeof data?.by === 'string' && data.by.trim(), 'Candidate discard author required');
+      return { ...state, soloHowCandidate: undefined };
     }
     case 'proposal-approved': {
       requireThat(

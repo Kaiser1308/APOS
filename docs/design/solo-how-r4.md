@@ -1,6 +1,6 @@
 # Solo HOW revision: staged design
 
-Status: preview only. `apos lead preview-how` inspects a candidate and reports problems, weakening and unchecked entry rules without recording, approving or activating it; the existing lock guards remain. The candidate, approval, activation and reopen protocol below is proposed future work and has not been implemented.
+Status: preview and staging only. `apos lead stage-how` records a candidate, and `apos lead discard-how` removes the exact candidate; neither approves or activates it. `apos lead preview-how` inspects a candidate and reports problems, weakening and unchecked entry rules without recording, approving or activating it; the existing lock guards remain. Candidate-bound approval, activation and reopen below are proposed future work and have not been implemented.
 
 The Lead may revise a Solo HOW within the approved WHAT. The Goal specification, source, acceptance, setup pin, selected time and appetite stay unchanged; ambiguous scope or an acceptance change is an intent gap for the PM/Human. The command records the Lead and reason and accepts a complete proposal with a newer version; only HOW fields may differ, while identity, mode, Goal version, base, source digest and acceptance mapping remain fixed.
 

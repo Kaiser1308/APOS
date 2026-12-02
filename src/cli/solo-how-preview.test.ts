@@ -23,7 +23,26 @@ it('previews a candidate plan and test commit without changing the Goal', async 
     gate: { artifactRoot: p.artifacts },
     write: text => output.push(text),
   });
-  expect(output.join('\n')).toMatch(/preview.*nothing.*changed/i);
+  expect(output.join('\n')).toMatch(/Goal.*journal.*unchanged/i);
+  expect(output.join('\n')).toMatch(/run.*test.*artifacts/i);
   expect(p.journal.events(p.goalId)).toEqual(events);
   expect(p.state()).toEqual(before);
+}, 120_000);
+
+it('reports a candidate without paths as invalid rather than a successful preview', async () => {
+  const p = await lockedProject();
+  const { paths, ...proposal } = p.state().proposal!;
+  expect(paths).toBeDefined();
+  const file = join(p.dir, 'candidate.json');
+  writeFileSync(file, JSON.stringify({ ...proposal, version: 2 }));
+  const out: string[] = [];
+  await runCli(['--repo', p.dir, 'lead', 'preview-how', p.goalId, '--file', file, '--commit', p.lockCommit], {
+    home: p.home,
+    codec: jsonCodec,
+    gate: { artifactRoot: p.artifacts },
+    write: line => out.push(line),
+  });
+  expect(process.exitCode).toBe(1);
+  expect(out.join('\n')).toContain('proposal.paths is required');
+  expect(p.state().testLock?.commit).toBe(p.lockCommit);
 }, 120_000);

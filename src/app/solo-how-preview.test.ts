@@ -71,3 +71,14 @@ it('refuses a preview if Goal history changes during inspection', async () => {
   ).toThrow(/history changed/i);
   expect(p.state().proposal?.version).toBe(1);
 }, 120_000);
+
+it('reports a pinned Solo candidate without paths as an invalid plan', async () => {
+  const p = await lockedProject();
+  const { paths, ...rest } = p.state().proposal!;
+  expect(paths).toBeDefined();
+  const candidate = { ...rest, version: 2 };
+  const preview = new SoloHowPreview(p.journal, { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup });
+  const result = preview.inspect(p.goalId, candidate, p.lockCommit);
+  expect(result.problems.join('\n')).toMatch(/proposal\.paths is required/);
+  expect(p.state().testLock?.commit).toBe(p.lockCommit);
+}, 120_000);

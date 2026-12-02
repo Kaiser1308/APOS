@@ -104,6 +104,14 @@ export function registerLead(ctx: CliContext): void {
         const preview = new SoloHowPreview(journal, {
           repoPath: repo(),
           runner: runnerFor(ctx, journal, id, 'how-preview'),
+          planProblems: candidate => {
+            assertProposalRationale(candidate.proposal!);
+            return [
+              ...maintenancePlanProblems(candidate),
+              ...refactorPlanProblems(ctx, journal, candidate),
+              ...planLayerProblems(candidate, pinnedSetupOf(ctx, journal, candidate.setupVersion)),
+            ];
+          },
           inspector: options.inspector,
           loadSetup: state => {
             const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
@@ -111,7 +119,9 @@ export function registerLead(ctx: CliContext): void {
             return setup;
           },
         }).inspect(id, readJsonFile(flags.file), flags.commit);
-        write(`Solo HOW preview for ${id}: nothing was changed; this does not approve or activate the candidate`);
+        write(
+          `Solo HOW preview for ${id}: Goal and journal unchanged by this preview; it does not approve or activate the candidate. It runs test commands and may create artifacts and worktrees.`,
+        );
         for (const problem of preview.problems) write(`  problem: ${problem}`);
         for (const problem of preview.weakened) write(`  weakening: ${problem}`);
         if (preview.unchecked.length) write(`  entry rules unchecked: ${preview.unchecked.join(', ')}`);

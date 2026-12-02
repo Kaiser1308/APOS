@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -12,8 +12,10 @@ test('a clean build produces an installable package without repository state', {
   const source = join(temp, 'source');
   const prefix = join(temp, 'prefix');
   const project = join(temp, 'project');
+  const home = join(temp, 'controller-home');
+  const env = { ...process.env, APOS_HOME: home };
   const run = (command, args, cwd, input) =>
-    execFileSync(command, args, { cwd, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    execFileSync(command, args, { cwd, input, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   const npm = (...args) => run(process.execPath, [process.env.npm_execpath, ...args], source);
   try {
     mkdirSync(source);
@@ -54,7 +56,17 @@ test('a clean build produces an installable package without repository state', {
     rmSync(stale);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
     const cli = join(prefix, 'node_modules', 'apos', 'dist', 'cli.js');
-    assert.match(run(process.execPath, [cli, '--help'], project), /Usage: apos/);
+    const shim = join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'apos.cmd' : 'apos');
+    const runShim = () =>
+      process.platform === 'win32'
+        ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${shim}" --help"`], {
+            cwd: project,
+            env,
+            encoding: 'utf8',
+            windowsVerbatimArguments: true,
+          })
+        : run(shim, ['--help'], project);
+    assert.match(runShim(), /Usage: apos/);
     run('git', ['init', '-q'], project);
     assert.match(run(process.execPath, [cli, 'init'], project), /Initialized/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
@@ -109,11 +121,68 @@ test('a clean build produces an installable package without repository state', {
       assert.match(result, /app\.L1 go-unit/);
       assert.match(result, /probe passed/);
     });
+    const goal = join(project, 'goal.json');
+    const brief = join(project, 'brief.md');
+    cpSync(join(source, 'examples', 'ts-orders', 'goal.json'), goal);
+    writeFileSync(brief, 'Fixture brief for a draft Goal.\n');
+    run(process.execPath, [cli, 'goal', 'create', '--file', goal, '--source', brief], project);
+    assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
+
+    // Two synthetic versions of this same build exercise npm replacement, not cross-release compatibility.
+    const manifestPath = join(source, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const originalVersion = manifest.version;
+    manifest.version = '999.0.0';
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    const newer = JSON.parse(npm('pack', '--json', '--pack-destination', temp))[0];
+    const installedManifest = join(prefix, 'node_modules', 'apos', 'package.json');
+    const version = () => JSON.parse(readFileSync(installedManifest, 'utf8')).version;
+    const snapshot = path => {
+      const entries = readdirSync(path, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      return Object.fromEntries(
+        entries.map(entry => {
+          const child = join(path, entry.name);
+          return [entry.name, entry.isDirectory() ? snapshot(child) : readFileSync(child)];
+        }),
+      );
+    };
+    const projectPaths = ['.apos', '.agents', '.claude', 'AGENTS.md', 'CLAUDE.md'];
+    const projectContents = projectPaths.map(file => {
+      const path = join(project, file);
+      return file.endsWith('.md') ? readFileSync(path) : snapshot(path);
+    });
+    const homes = readdirSync(join(home, 'projects')).filter(name =>
+      existsSync(join(home, 'projects', name, 'events', 'GOAL-001.jsonl')),
+    );
+    assert.equal(homes.length, 1);
+    const controller = join(home, 'projects', homes[0]);
+    assert.match(readFileSync(join(controller, 'events', 'GOAL-001.jsonl'), 'utf8'), /goal-drafted/);
+    assert.equal(readFileSync(join(controller, 'sources', 'GOAL-001', 'v1.md'), 'utf8'), readFileSync(brief, 'utf8'));
+    const controllerContents = snapshot(home);
+    const assertDataUnchanged = () => {
+      projectPaths.forEach((file, index) => {
+        const path = join(project, file);
+        assert.deepEqual(file.endsWith('.md') ? readFileSync(path) : snapshot(path), projectContents[index]);
+      });
+      assert.deepEqual(snapshot(home), controllerContents);
+    };
+    assert.equal(version(), originalVersion);
+    npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, newer.filename));
+    assert.equal(version(), '999.0.0');
+    assert.match(runShim(), /Usage: apos/);
+    assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
+    assertDataUnchanged();
+    assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
-    assert.match(run(process.execPath, [cli, '--help'], project), /Usage: apos/);
+    assert.equal(version(), originalVersion);
+    assert.match(runShim(), /Usage: apos/);
+    assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
+    assertDataUnchanged();
+    assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
     npm('uninstall', '--no-audit', '--no-fund', '--prefix', prefix, 'apos');
     assert.ok(!existsSync(cli));
-    assert.ok(existsSync(join(project, '.apos', 'project.yaml')));
+    assert.ok(!existsSync(shim));
+    assertDataUnchanged();
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

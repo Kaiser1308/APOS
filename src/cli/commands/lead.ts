@@ -1,4 +1,6 @@
 import { newEvent } from '../../app/events.js';
+import { SoloHowPreview } from '../../app/solo-how-preview.js';
+import { runnerFor } from '../test-lock-wiring.js';
 import { assertProposalRationale, parseExecutionProposal, proposalRationale } from '../../domain/contracts.js';
 import { GitCommitInspector } from '../../app/integration.js';
 import { goalNeedsTests, setupLocksTests, testPlanProblems } from '../../domain/test-plan.js';
@@ -89,6 +91,42 @@ export function registerLead(ctx: CliContext): void {
           );
           write(`Proposed ${proposal.id}`);
         }),
+    );
+
+  lead
+    .command('preview-how')
+    .argument('<id>')
+    .requiredOption('--file <json>', 'candidate Solo proposal')
+    .requiredOption('--commit <sha>', 'candidate tests commit')
+    .description('inspect a Solo HOW and test candidate without activating it')
+    .action((id: string, flags: { file: string; commit: string }) =>
+      withJournal(journal => {
+        const preview = new SoloHowPreview(journal, {
+          repoPath: repo(),
+          runner: runnerFor(ctx, journal, id, 'how-preview'),
+          planProblems: candidate => {
+            assertProposalRationale(candidate.proposal!);
+            return [
+              ...maintenancePlanProblems(candidate),
+              ...refactorPlanProblems(ctx, journal, candidate),
+              ...planLayerProblems(candidate, pinnedSetupOf(ctx, journal, candidate.setupVersion)),
+            ];
+          },
+          inspector: options.inspector,
+          loadSetup: state => {
+            const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+            if (!setup) throw new UserError(`${id} has no pinned setup`);
+            return setup;
+          },
+        }).inspect(id, readJsonFile(flags.file), flags.commit);
+        write(
+          `Solo HOW preview for ${id}: Goal and journal unchanged by this preview; it does not approve or activate the candidate. It runs test commands and may create artifacts and worktrees.`,
+        );
+        for (const problem of preview.problems) write(`  problem: ${problem}`);
+        for (const problem of preview.weakened) write(`  weakening: ${problem}`);
+        if (preview.unchecked.length) write(`  entry rules unchecked: ${preview.unchecked.join(', ')}`);
+        if (preview.problems.length || preview.weakened.length) process.exitCode = 1;
+      }),
     );
 
   // No Human gate on HOW: the Lead commits its plan and APOS machine-checks it.

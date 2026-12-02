@@ -24,6 +24,7 @@ import { fileAt, filesAt, filesByCommit, sha256Of } from './git-files.js';
 import type { ToolRunner } from './layer-runner.js';
 import { untrustedProtectedFiles } from './protected-milestones.js';
 import { checkGoEntries } from './go-entry.js';
+import { testInfraRevisionProblems } from '../domain/test-infra-revision.js';
 
 export type Inspection = {
   problems: string[];
@@ -296,6 +297,7 @@ export function inspectTests(input: InspectInput): Inspection {
     }
   const before = input.revising;
   if (before) {
+    problems.push(...testInfraRevisionProblems(before.infra, infra));
     // A locked file the revision did not touch is carried over unchanged.
     for (const [path, hash] of Object.entries(before.files))
       if (!(path in files) && !testFiles.includes(path)) {

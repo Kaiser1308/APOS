@@ -25,6 +25,7 @@ import { applyException, parseException, type ExceptionRecord } from './exceptio
 import { FLAG_PATTERN } from './goal-flags.js';
 import { applyReviewBlocked, type ReviewTestLock } from './review-tests.js';
 import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './test-lock.js';
+import { applySoloHowActivation } from './solo-how-activation.js';
 import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
 
@@ -39,6 +40,7 @@ export const GOAL_EVENT_TYPES = [
   'proposal-approved',
   'proposal-revised',
   'solo-how-candidate',
+  'solo-how-activated',
   'solo-how-discarded',
   'solo-how-weakening-approved',
   'blocked',
@@ -444,6 +446,8 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         pendingRevision: undefined,
       };
     }
+    case 'solo-how-activated':
+      return applySoloHowActivation(state, event);
     case 'solo-how-candidate':
       return { ...state, soloHowCandidate: parseSoloHowCandidate(state, event.data) };
     case 'solo-how-discarded': {

@@ -123,10 +123,31 @@ it('shows a candidate-specific agent approval without activating it', async () =
     '--by',
     'agent:lead',
   );
-  expect(approval.join(' ')).toMatch(/activation.*not available/i);
+  expect(approval.join(' ')).toMatch(/lead activate-how/i);
   const shown: string[] = [];
   await invoke(shown, 'lead', 'show-how', p.goalId, '--json');
   expect(JSON.parse(shown.join('\n')).approval).toMatchObject({ candidateId: id, by: 'agent:lead' });
   expect(p.state().testLock).toEqual(before.testLock);
   expect(p.state().proposal).toEqual(before.proposal);
+}, 120_000);
+
+it('activates the exact staged candidate without changing Goal acceptance or budget', async () => {
+  const p = await lockedProject();
+  const before = p.state();
+  const file = join(p.dir, 'candidate.json');
+  writeFileSync(file, JSON.stringify({ ...before.proposal!, version: 2, paths: ['src/new.txt'] }));
+  const invoke = (...args: string[]) =>
+    runCli(['--repo', p.dir, ...args], {
+      home: p.home,
+      codec: jsonCodec,
+      gate: { artifactRoot: p.artifacts },
+      write: () => undefined,
+    });
+  await invoke('lead', 'stage-how', p.goalId, '--file', file, '--commit', p.lockCommit, '--reason', 'pivot');
+  const id = p.state().soloHowCandidate!.candidateId;
+  await invoke('lead', 'activate-how', p.goalId, '--candidate', id);
+  expect(p.state().proposal?.version).toBe(2);
+  expect(p.state().spec.acceptance).toEqual(before.spec.acceptance);
+  expect(p.state().appetite).toEqual(before.appetite);
+  expect(p.state().packages?.['WP-MAIN']?.status).toBe('pending');
 }, 120_000);

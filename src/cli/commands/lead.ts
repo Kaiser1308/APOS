@@ -1,4 +1,5 @@
 import { newEvent } from '../../app/events.js';
+import { SoloHowActivation } from '../../app/solo-how-activation.js';
 import { SoloHowStage } from '../../app/solo-how-stage.js';
 import { SoloHowPreview } from '../../app/solo-how-preview.js';
 import { runnerFor } from '../test-lock-wiring.js';
@@ -168,7 +169,7 @@ export function registerLead(ctx: CliContext): void {
         for (const item of result.weakened ?? []) write(`  weakening: ${item}`);
         for (const part of result.unchecked) write(`  entry rules unchecked: ${part}`);
         write(
-          'Candidate activation is not available yet; test commands ran and may have created artifacts and worktrees.',
+          'Use lead activate-how with this candidate after any required weakening approval; test commands ran and may have created artifacts and worktrees.',
         );
       }),
     );
@@ -197,7 +198,38 @@ export function registerLead(ctx: CliContext): void {
         if (candidate.unchecked.length) write(`  entry rules unchecked: ${candidate.unchecked.join(', ')}`);
         if (state.soloHowApproval)
           write(`  tests-weakened approved by ${state.soloHowApproval.by}: ${state.soloHowApproval.reason}`);
-        write('Staging does not activate the candidate; activation is not available yet.');
+        write('Staging does not activate the candidate; use lead activate-how to recheck and activate it.');
+      }),
+    );
+  lead
+    .command('activate-how')
+    .argument('<id>')
+    .requiredOption('--candidate <sha256>', 'the exact staged candidate identity')
+    .option('--by <name>', 'who activates the HOW', 'lead')
+    .description('recheck and atomically activate an executing Solo HOW candidate')
+    .action((id: string, flags: { candidate: string; by: string }) =>
+      withJournal(journal => {
+        new SoloHowActivation(journal, {
+          repoPath: repo(),
+          runner: runnerFor(ctx, journal, id, 'how-activation'),
+          inspector: options.inspector,
+          loadSetup: state => {
+            const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+            if (!setup) throw new UserError(`${id} has no pinned setup`);
+            return setup;
+          },
+          planProblems: candidate => {
+            assertProposalRationale(candidate.proposal!);
+            return [
+              ...maintenancePlanProblems(candidate),
+              ...refactorPlanProblems(ctx, journal, candidate),
+              ...planLayerProblems(candidate, pinnedSetupOf(ctx, journal, candidate.setupVersion)),
+            ];
+          },
+        }).activate(id, flags.candidate, flags.by);
+        write(
+          `HOW candidate ${flags.candidate} activated for ${id}; submit a new package gate. Test commands ran and may have created artifacts and worktrees.`,
+        );
       }),
     );
   lead

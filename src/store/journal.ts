@@ -14,6 +14,7 @@ import { UnreadableGoals } from './unreadable-goals.js';
 import { unknownEventTypes } from '../domain/unknown-events.js';
 import { goalDocuments } from './goal-documents.js';
 import { JournalLock } from './journal-lock.js';
+import { assertSoloHowActivationHistory } from './solo-how-history.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
@@ -239,6 +240,7 @@ export class ProjectJournal implements GoalRepository {
     }
     if (
       event.type === 'solo-how-candidate' ||
+      event.type === 'solo-how-activated' ||
       event.type === 'solo-how-discarded' ||
       event.type === 'solo-how-weakening-approved'
     ) {
@@ -258,6 +260,8 @@ export class ProjectJournal implements GoalRepository {
           `Goal history changed since the HOW candidate was staged for ${event.goalId}; discard and inspect again`,
         );
     }
+    if (event.type === 'solo-how-activated')
+      assertSoloHowActivationHistory(event.goalId, current?.soloHowCandidate, this.store.events(event.goalId).at(-1));
     if (event.type === 'package-gate-recorded') {
       const data = event.data as { report?: { goalId?: string; baseCommit?: string }; packageId?: string };
       if (data.report?.goalId !== event.goalId)

@@ -138,7 +138,7 @@ export function registerPackage(ctx: CliContext): void {
           );
           if (done.scope === 'solo-how') {
             write(
-              `Approved tests-weakened for HOW candidate ${done.ref} on ${done.commit}; activation is not available yet.`,
+              `Approved tests-weakened for HOW candidate ${done.ref} on ${done.commit}; use lead activate-how to recheck and activate it.`,
             );
             return;
           }

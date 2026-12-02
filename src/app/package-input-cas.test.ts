@@ -8,6 +8,7 @@ import { ProjectJournal } from '../store/journal.js';
 import { EventLog } from '../store/event-log.js';
 import { newEvent } from './events.js';
 import { sourceDigest } from '../domain/gate.js';
+import type { GoalEvent } from '../domain/transitions.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -245,5 +246,54 @@ it('replays after an interruption between the submission and report', async () =
     expect(state.packages?.['WP-MAIN']?.attempts).toBe(originalState.packages?.['WP-MAIN']?.attempts);
   } finally {
     replay.close();
+  }
+}, 120_000);
+
+it('refuses a package report belonging to a different Goal without breaking replay', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
+  const original = p.gate.runPackage.bind(p.gate);
+  vi.spyOn(p.gate, 'runPackage').mockImplementation((...args) => ({ ...original(...args), goalId: 'GOAL-OTHER' }));
+  let rejected: GoalEvent | undefined;
+  const append = p.journal.append.bind(p.journal);
+  vi.spyOn(p.journal, 'append').mockImplementation(event => {
+    if (event.type === 'package-gate-recorded') rejected = event;
+    append(event);
+  });
+  await expect(p.submit(commit)).rejects.toThrow(/report.*goal/i);
+  expect(p.state().packages?.['WP-MAIN']?.status).toBe('submitted');
+  expect(rejected).toBeDefined();
+  p.close();
+  new EventLog(p.home).append(rejected!);
+  const reopened = ProjectJournal.open(p.dir, p.home, newEvent);
+  try {
+    expect(reopened.journal.getGoal(p.goalId)?.status).toBe('verified');
+  } finally {
+    reopened.close();
+  }
+}, 120_000);
+
+it('does not block from an outdated budget snapshot', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
+  const other = ProjectJournal.open(p.dir, p.home, newEvent);
+  const appetite = p.state().appetite!;
+  other.journal.append(
+    newEvent(p.goalId, 'appetite-set', { appetite: { ...appetite, maxWallMinutes: 1 }, reason: 'fixture' }),
+  );
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(Date.now() + 120_000));
+  const append = p.journal.append.bind(p.journal);
+  vi.spyOn(p.journal, 'append').mockImplementation(event => {
+    if (event.type === 'blocked')
+      other.journal.append(newEvent(p.goalId, 'appetite-set', { appetite, reason: 'raised' }));
+    append(event);
+  });
+  try {
+    await expect(p.submit(commit)).rejects.toThrow(/changed/i);
+    expect(p.state().status).toBe('executing');
+  } finally {
+    vi.useRealTimers();
+    other.close();
   }
 }, 120_000);

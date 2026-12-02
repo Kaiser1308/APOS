@@ -237,6 +237,25 @@ export class ProjectJournal implements GoalRepository {
       )
         throw new UserError(`Goal history changed while the ${during} for ${event.goalId}; ${retry}`);
     }
+    if (event.type === 'package-gate-recorded') {
+      const data = event.data as { report?: { goalId?: string; baseCommit?: string }; packageId?: string };
+      if (data.report?.goalId !== event.goalId)
+        throw new UserError(`Package report Goal does not match ${event.goalId}`);
+      const submission = current?.packages?.[data.packageId ?? '']?.submission;
+      if (submission && data.report?.baseCommit?.toLowerCase() !== submission.base.toLowerCase())
+        throw new UserError(`Package report base does not match submission for ${event.goalId}`);
+    }
+    if (event.type === 'blocked') {
+      const data = event.data as { expectedGoalEventsDigest?: unknown } | undefined;
+      if (
+        data?.expectedGoalEventsDigest !== undefined &&
+        data.expectedGoalEventsDigest !==
+          sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id)))
+      )
+        throw new UserError(
+          `Goal history changed while checking the time budget for ${event.goalId}; retry submission`,
+        );
+    }
     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
       throw new UserError(
         `Merge authorized for ${event.goalId} but not recorded; inspect Git and the authorized target branch before retrying close with --merge-to ${current.mergeAuthorization.targetBranch}`,

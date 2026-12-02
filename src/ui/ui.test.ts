@@ -365,7 +365,7 @@ it('leaves out notices that are history or repeat the status, in the UI and in a
   closed.add('proposal-drafted', { ...proposal, goalId: 'GOAL-X' });
   closed.add('proposal-approved');
   closed.add('human-notified', { kind: 'idle', goalId: 'GOAL-X', note: 'old' });
-  for (const item of soloGreen()) closed.add(item.type, item.data);
+  for (const item of soloGreen(DELIVERY, closed.spec)) closed.add(item.type, item.data);
   closed.add('verified', { deliveryCommit: DELIVERY });
   closed.add('human-notified', { kind: 'awaiting-outcome', goalId: 'GOAL-X' });
   const open = p.goal('GOAL-Y');
@@ -382,7 +382,7 @@ it('leaves out notices that are history or repeat the status, in the UI and in a
   done.add('proposal-drafted', { ...proposal, goalId: 'GOAL-Z' });
   done.add('proposal-approved');
   done.add('human-notified', { kind: 'idle', goalId: 'GOAL-Z', note: 'ancient' });
-  for (const item of soloGreen()) done.add(item.type, item.data);
+  for (const item of soloGreen(DELIVERY, done.spec)) done.add(item.type, item.data);
   done.add('verified', { deliveryCommit: DELIVERY });
   done.add('outcome-accepted');
   p.close();

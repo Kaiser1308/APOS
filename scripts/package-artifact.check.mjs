@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 test('a clean build produces an installable package without repository state', { timeout: 240_000 }, async t => {
   const root = resolve(import.meta.dirname, '..');
-  const temp = mkdtempSync(join(tmpdir(), 'apos-package-'));
+  const temp = mkdtempSync(join(tmpdir(), 'apos~package-'));
   const source = join(temp, 'source');
   const prefix = join(temp, 'prefix');
   const project = join(temp, 'project');

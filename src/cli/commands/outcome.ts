@@ -255,16 +255,17 @@ export function registerOutcome(ctx: CliContext): void {
       const timeoutMs = parseDurationMs(flags.timeout);
       // A Goal the read-only view could not load is not silently dropped: it ends a wait and is named in the result.
       const unreadableNotes = (snapshot: ReadOnlyJournal) =>
-        snapshot.failures.size
+        snapshot.failures.size || snapshot.conflict
           ? [
+              ...(snapshot.conflict ? [snapshot.conflict] : []),
               ...[...snapshot.failures].map(([id, reason]) => `Goal ${id} is not shown: ${reason}`),
               'Items derived from several Goals (hotfix warnings, orphan requirements) are left out while a Goal is not shown.',
             ]
           : [];
       const humanInbox = (snapshot: ReadOnlyJournal) =>
-        buildHumanInbox(snapshot, ctx.now(), { acrossGoals: !snapshot.failures.size });
+        buildHumanInbox(snapshot, ctx.now(), { acrossGoals: !snapshot.failures.size && !snapshot.conflict });
       const check = () => {
-        const snapshot = readOnlyRepo(homeDir);
+        const snapshot = readOnlyRepo(homeDir, repo());
         const current = filterInboxSince(humanInbox(snapshot), flags.since);
         const notes = unreadableNotes(snapshot);
         return current.fresh.length || notes.length ? { ...current, notes } : undefined;
@@ -274,7 +275,7 @@ export function registerOutcome(ctx: CliContext): void {
         hit = await watchEvents(homeDir, timeoutMs, check);
       }
       if (!hit && flags.wait) {
-        const snapshot = readOnlyRepo(homeDir);
+        const snapshot = readOnlyRepo(homeDir, repo());
         const goals = snapshot.listGoals();
         const cursor = filterInboxSince(buildHumanInbox(snapshot, ctx.now()), flags.since).cursor;
         const summary = goals.length ? goals.map(g => `${g.spec.id}:${g.status}`).join(', ') : 'no Goals';
@@ -292,7 +293,7 @@ export function registerOutcome(ctx: CliContext): void {
         process.exitCode = 2;
         return;
       }
-      const last = readOnlyRepo(homeDir);
+      const last = readOnlyRepo(homeDir, repo());
       const result = hit ?? { ...filterInboxSince(humanInbox(last), flags.since), notes: unreadableNotes(last) };
       process.exitCode = flags.json ? 3 : 0;
       if (flags.json) {
@@ -325,7 +326,7 @@ export function registerOutcome(ctx: CliContext): void {
       const number = Number(port);
       if (!Number.isInteger(number) || number < 0 || number > 65535)
         throw new Error('--port must be an integer from 0 to 65535');
-      const server = await startUi(options.home ?? controllerHome(repo()), number);
+      const server = await startUi(options.home ?? controllerHome(repo()), number, repo());
       write(`APOS UI: http://127.0.0.1:${(server.address() as { port: number }).port}  (read-only; Ctrl+C to stop)`);
     });
   const finding = program.command('finding');

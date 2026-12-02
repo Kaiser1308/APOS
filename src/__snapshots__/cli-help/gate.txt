@@ -6,6 +6,9 @@ Options:
   -h, --help                            display help for command
 
 Commands:
+  log [options] <goalId> <logSha256>    print a gate log found by its recorded
+                                        digest, verified; works after `apos home
+                                        migrate`
   run [options] <goalId>
   confirm [options] <goalId> <checkId>
   help [command]                        display help for command

@@ -5,12 +5,42 @@ import { VerificationService } from '../../app/verification.js';
 import { GateService } from '../../app/gate-service.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import type { CliContext } from '../context.js';
+import { ReadOnlyJournal, type GateLogResult } from '../../store/readonly-journal.js';
+import { UserError } from '../../domain/errors.js';
+
+function gateLogProblem(goalId: string, digest: string, log: Exclude<GateLogResult, { state: 'ok' }>): string {
+  switch (log.state) {
+    case 'unknown':
+      return `No gate of ${goalId} recorded a log with digest ${digest}`;
+    case 'conflict':
+    case 'unreadable':
+      return log.reason;
+    case 'outside':
+      return `The gate log ${log.path} is outside this project's artifact folder: not served`;
+    case 'missing':
+      return `The gate log ${log.path} is gone: this evidence is unavailable (restore it from a backup)`;
+    case 'mismatch':
+      return `The gate log ${log.path} no longer matches its recorded digest: it is not evidence`;
+  }
+}
 
 export function registerChecks(ctx: CliContext): void {
   const { program, options, write, repo, withJournal, withJournalAsync, assertHuman, readJsonFile } = ctx;
   const gate = program
     .command('gate')
     .description('controller-run checks on exact commits; owner claims are not evidence');
+  gate
+    .command('log')
+    .argument('<goalId>')
+    .argument('<logSha256>', 'the digest the gate recorded for the log (logSha256 in the event stream)')
+    .option('--path', 'print where the verified log is now instead of its content')
+    .description('print a gate log found by its recorded digest, verified; works after `apos home migrate`')
+    .action((goalId: string, logSha256: string, flags: { path?: boolean }) => {
+      if (!/^[0-9a-f]{64}$/.test(logSha256)) throw new UserError('Give the 64-character logSha256 the gate recorded');
+      const log = new ReadOnlyJournal(ctx.home()).gateLog(goalId, logSha256);
+      if (log.state !== 'ok') throw new UserError(gateLogProblem(goalId, logSha256, log));
+      write(flags.path ? log.path : log.bytes.toString('utf8'));
+    });
   gate
     .command('run')
     .argument('<goalId>')

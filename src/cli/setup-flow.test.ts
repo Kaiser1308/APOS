@@ -48,7 +48,9 @@ it('drafts, probes and approves a setup; approval is a Human decision; a setup e
   await invoke('setup', 'draft');
   expect(out.join('\n')).toMatch(/Wrote .apos\/project.yaml: app/);
   const draftText = readFileSync(join(dir, '.apos', 'project.yaml'), 'utf8');
-  expect(draftText).toMatch(/^# Project setup: see docs\/setup\.md/m);
+  expect(draftText).toMatch(
+    /https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/main\/docs\/setup\.md.*current main.*network.*may differ/,
+  );
   expect(draftText).toContain('schemaVersion: 2');
   const drafted = yamlCodec.parse(draftText) as {
     parts: { app: { stack: string } };

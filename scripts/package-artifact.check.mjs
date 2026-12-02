@@ -72,6 +72,15 @@ test('a clean build produces an installable package without repository state', {
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     writeFileSync(join(project, 'package.json'), '{"name":"fixture","version":"1.0.0"}\n');
     assert.match(run(process.execPath, [cli, 'setup', 'draft'], project), /app/);
+    assert.match(
+      readFileSync(join(project, '.apos', 'project.yaml'), 'utf8'),
+      /https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/main\/docs\/setup\.md.*current main.*network.*may differ/,
+    );
+    assert.doesNotMatch(readFileSync(join(prefix, 'node_modules', 'apos', 'README.md'), 'utf8'), /\]\(docs\/setup\.md/);
+    assert.match(
+      readFileSync(join(prefix, 'node_modules', 'apos', 'README.md'), 'utf8'),
+      /\]\(https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/main\/docs\/catalog\.md\)/,
+    );
     await t.test('packaged init preserves local agent instructions and repairs missing entrypoints', () => {
       const repo = join(temp, 'agent-project');
       mkdirSync(repo);

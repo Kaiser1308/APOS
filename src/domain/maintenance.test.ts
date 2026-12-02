@@ -83,7 +83,7 @@ describe('the scope and the plan of a maintenance Goal', () => {
     });
     const bare = setupOf({ app: { root: '.', layers: {} } });
     expect(() => maintenanceProposal({ goal: goal({}), version: 1, baseCommit: 'a'.repeat(40), setup: bare })).toThrow(
-      /lists no manifests/,
+      /lists no manifests.*current main.*network.*may differ/,
     );
   });
 });

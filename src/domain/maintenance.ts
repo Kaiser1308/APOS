@@ -103,7 +103,7 @@ export function maintenanceProposal(input: {
   const parts = goal.part ? [goal.part] : Object.keys(setup.parts);
   if (!parts.some(part => manifestGlobs(setup, part).length))
     throw new UserError(
-      `the setup lists no manifests for ${parts.length === 1 ? `part "${parts[0]}"` : 'any part'}: add \`manifests\` to it (docs/setup.md), approve the setup again, then plan`,
+      `the setup lists no manifests for ${parts.length === 1 ? `part "${parts[0]}"` : 'any part'}: add \`manifests\` to it (https://github.com/Kaiser1308/APOS/blob/main/docs/setup.md (current main; requires network; may differ from installed version)), approve the setup again, then plan`,
     );
   return parseExecutionProposal({
     id: `EXEC-${goal.id.replace(/^GOAL-/, '')}`,
@@ -170,7 +170,7 @@ export function maintenanceApprovalProblems(goal: GoalSpec, setup: ProjectSetup 
   const parts = goal.part ? [goal.part] : Object.keys(setup.parts);
   if (!parts.some(part => manifestGlobs(setup, part).length))
     return [
-      `the setup lists no manifests for ${parts.length === 1 ? `part "${parts[0]}"` : 'any part'}: add \`manifests\` to it (docs/setup.md) and approve the setup again, so the gate knows what the change may touch`,
+      `the setup lists no manifests for ${parts.length === 1 ? `part "${parts[0]}"` : 'any part'}: add \`manifests\` to it (https://github.com/Kaiser1308/APOS/blob/main/docs/setup.md (current main; requires network; may differ from installed version)) and approve the setup again, so the gate knows what the change may touch`,
     ];
   const named = goal.security ?? [];
   if (!named.length) return [];

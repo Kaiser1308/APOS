@@ -173,6 +173,32 @@ export function registerLead(ctx: CliContext): void {
       }),
     );
   lead
+    .command('show-how')
+    .argument('<id>')
+    .option('--json', 'emit the staged candidate as JSON')
+    .description('show the staged Solo HOW candidate')
+    .action((id: string, flags: { json?: boolean }) =>
+      withJournal(journal => {
+        const state = journal.getGoal(id);
+        if (!state) throw new UserError(`Goal not found: ${id}`);
+        const candidate = state.soloHowCandidate;
+        if (flags.json) {
+          write(JSON.stringify(candidate ?? null));
+          return;
+        }
+        if (!candidate) {
+          write(`${id}: no staged Solo HOW candidate`);
+          return;
+        }
+        write(`HOW candidate ${candidate.candidateId} for ${id}: not activated`);
+        write(`  test commit: ${candidate.commit}; by ${candidate.by}; reason: ${candidate.reason}`);
+        write(`  proposal: ${JSON.stringify(candidate.proposal)}`);
+        for (const item of candidate.weakened) write(`  weakening: ${item}`);
+        if (candidate.unchecked.length) write(`  entry rules unchecked: ${candidate.unchecked.join(', ')}`);
+        write('Candidate approval and activation are not available yet; staging does not approve or activate it.');
+      }),
+    );
+  lead
     .command('discard-how')
     .argument('<id>')
     .requiredOption('--candidate <sha256>', 'the exact candidate identity')

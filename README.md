@@ -610,11 +610,13 @@ Logs written by APOS v2, which started, woke and watched agents itself, still re
 
 ```bash
 npm ci
-npm run check         # format, lint, deps, typecheck, test: run before every commit
+npm run check         # format, lint, deps, typecheck, test, benchmark checks
 npm test              # vitest; covers the safety cases in docs/fault-injection.md
 npm run build         # tsc -> dist/
 npm run skills:check  # bundled skills intact
 ```
+
+Run checks appropriate to the change locally; rely on CI to verify the checks before merging.
 
 ```text
 src/

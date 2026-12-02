@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { cleanProjects, lockedProject, mapFor } from './test-lock.test-support.js';
 import { SoloHowStage } from './solo-how-stage.js';
+import { SoloHowPreview } from './solo-how-preview.js';
 import { SoloHowActivation } from './solo-how-activation.js';
 import { ExceptionService } from './exceptions.js';
 import { execFileSync } from 'node:child_process';
@@ -8,6 +9,7 @@ import { resolve } from 'node:path';
 import { sourceDigest } from '../domain/gate.js';
 import { newEvent } from './events.js';
 import { ProjectJournal } from '../store/journal.js';
+import { EventLog } from '../store/event-log.js';
 
 beforeAll(() => {
   execFileSync(process.execPath, [resolve('node_modules', 'typescript', 'bin', 'tsc'), '-p', '.']);
@@ -238,4 +240,135 @@ it('retains review-test obligations and attempts across the HOW change', async (
   expect(p.state().reviewTests).toEqual(before.reviewTests);
   expect(p.state().packages?.['WP-MAIN']?.attempts).toBe(before.packages?.['WP-MAIN']?.attempts);
   await expect(p.submit(delivery)).rejects.toThrow(/does not contain the review commit/i);
+}, 120_000);
+
+it.each([
+  ['change', { 'tests/infra.cfg': 'plain changed\n' }],
+  ['delete', { 'tests/infra.cfg': null }],
+])(
+  'refuses to stage a HOW candidate that would rebaseline test infrastructure: %s',
+  async (_label, files) => {
+    const p = await lockedProject();
+    const before = p.state();
+    const commit = p.commit(files, 'infra');
+    const deps = { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup };
+    const result = new SoloHowStage(p.journal, deps).stage(
+      p.goalId,
+      { ...before.proposal!, version: 2 },
+      commit,
+      'pivot',
+      'lead',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.problems.join('\n')).toMatch(/tests\/infra\.cfg.*infrastructure/i);
+    expect(p.state().testLock).toEqual(before.testLock);
+    expect(p.state().soloHowCandidate).toBeUndefined();
+  },
+  120_000,
+);
+
+it.each([
+  ['change', { 'tests/infra.cfg': 'plain changed\n' }],
+  ['delete', { 'tests/infra.cfg': null }],
+])(
+  'refuses activation of a previously staged candidate that rebaselines infrastructure: %s',
+  async (_label, files) => {
+    const p = await lockedProject();
+    const before = p.state();
+    const commit = p.commit(files, 'infra');
+    const deps = { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup };
+    const inspect = SoloHowPreview.prototype.inspect;
+    const oldInspector = vi
+      .spyOn(SoloHowPreview.prototype, 'inspect')
+      .mockImplementation(function (goal, proposal, sha) {
+        const result = inspect.call(this, goal, proposal, sha);
+        return { ...result, problems: result.problems.filter(item => !/infrastructure.*revision/i.test(item)) };
+      });
+    const staged = new SoloHowStage(p.journal, deps).stage(
+      p.goalId,
+      { ...before.proposal!, version: 2 },
+      commit,
+      'pivot',
+      'lead',
+    );
+    oldInspector.mockRestore();
+    if (!staged.ok) throw new Error(staged.problems.join('; '));
+    const events = p.journal.events(p.goalId);
+    expect(() => new SoloHowActivation(p.journal, deps).activate(p.goalId, staged.candidateId, 'lead')).toThrow(
+      /infrastructure/i,
+    );
+    expect(p.state().testLock).toEqual(before.testLock);
+    expect(p.state().proposal).toEqual(before.proposal);
+    expect(p.journal.events(p.goalId)).toEqual(events);
+  },
+  120_000,
+);
+
+it('refuses a direct activation append for a historical candidate with changed infrastructure', async () => {
+  const p = await lockedProject();
+  const before = p.state();
+  const commit = p.commit({ 'tests/infra.cfg': 'plain changed\n' }, 'infra');
+  const deps = { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup };
+  const inspect = SoloHowPreview.prototype.inspect;
+  const oldInspector = vi.spyOn(SoloHowPreview.prototype, 'inspect').mockImplementation(function (goal, proposal, sha) {
+    const result = inspect.call(this, goal, proposal, sha);
+    return { ...result, problems: result.problems.filter(item => !/infrastructure.*revision/i.test(item)) };
+  });
+  const staged = new SoloHowStage(p.journal, deps).stage(
+    p.goalId,
+    { ...before.proposal!, version: 2 },
+    commit,
+    'pivot',
+    'lead',
+  );
+  oldInspector.mockRestore();
+  if (!staged.ok) throw new Error(staged.problems.join('; '));
+  const expectedGoalEventsDigest = sourceDigest(JSON.stringify(p.journal.events(p.goalId).map(event => event.id)));
+  expect(() =>
+    p.journal.append(
+      newEvent(p.goalId, 'solo-how-activated', {
+        candidateId: staged.candidateId,
+        by: 'lead',
+        expectedGoalEventsDigest,
+      }),
+    ),
+  ).toThrow(/infrastructure/i);
+  expect(p.state().testLock).toEqual(before.testLock);
+}, 120_000);
+
+it('replays an already recorded historical activation with a changed infrastructure baseline', async () => {
+  const p = await lockedProject();
+  const before = p.state();
+  const commit = p.commit({ 'tests/infra.cfg': 'plain changed\n' }, 'infra');
+  const deps = { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup };
+  const inspect = SoloHowPreview.prototype.inspect;
+  const oldInspector = vi.spyOn(SoloHowPreview.prototype, 'inspect').mockImplementation(function (goal, proposal, sha) {
+    const result = inspect.call(this, goal, proposal, sha);
+    return { ...result, problems: result.problems.filter(item => !/infrastructure.*revision/i.test(item)) };
+  });
+  const staged = new SoloHowStage(p.journal, deps).stage(
+    p.goalId,
+    { ...before.proposal!, version: 2 },
+    commit,
+    'pivot',
+    'lead',
+  );
+  oldInspector.mockRestore();
+  if (!staged.ok) throw new Error(staged.problems.join('; '));
+  const expectedGoalEventsDigest = sourceDigest(JSON.stringify(p.journal.events(p.goalId).map(event => event.id)));
+  const historical = newEvent(p.goalId, 'solo-how-activated', {
+    candidateId: staged.candidateId,
+    by: 'lead',
+    expectedGoalEventsDigest,
+  });
+  expect(() => p.journal.append(historical)).toThrow(/infrastructure/i);
+  p.close();
+  new EventLog(p.home).append(historical);
+  const reopened = ProjectJournal.open(p.dir, p.home);
+  try {
+    expect(reopened.journal.getGoal(p.goalId)?.testLock?.commit).toBe(commit);
+    expect(reopened.journal.getGoal(p.goalId)?.proposal?.version).toBe(2);
+  } finally {
+    reopened.close();
+  }
 }, 120_000);

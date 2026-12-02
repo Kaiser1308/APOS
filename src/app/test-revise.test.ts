@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { newEvent } from './events.js';
+import { EventLog } from '../store/event-log.js';
+import { ProjectJournal } from '../store/journal.js';
 import { ExceptionService } from './exceptions.js';
-import { cleanProjects, ids, lockedProject, mapFor } from './test-lock.test-support.js';
+import { cleanProjects, ids, lockedProject, mapFor, setupDocument } from './test-lock.test-support.js';
 import { buildInbox } from './inbox.js';
 
 afterEach(cleanProjects);
@@ -116,3 +119,59 @@ describe('tests revise', () => {
     await expect(p.service.revise(p.goalId, p.lockCommit, ' ', 'tester')).rejects.toThrow(/--reason is required/);
   }, 120_000);
 });
+
+it.each([
+  ['change', { 'tests/infra.cfg': 'plain changed\n' }],
+  ['delete', { 'tests/infra.cfg': null }],
+])(
+  'refuses to rebaseline test infrastructure on revision: %s',
+  async (_label, files) => {
+    const p = await lockedProject();
+    const before = p.state().testLock;
+    const commit = revision(p, files);
+    const result = await p.service.revise(p.goalId, commit, 'candidate', 'tester');
+    expect(result.ok).toBe(false);
+    expect(result.problems.join('\n')).toMatch(/tests\/infra\.cfg.*infrastructure/i);
+    expect(p.state().testLock).toEqual(before);
+    expect(p.state().pendingRevision).toBeUndefined();
+  },
+  120_000,
+);
+
+it('refuses a newly added test infrastructure file on revision', async () => {
+  const setup = {
+    ...setupDocument,
+    parts: { app: { ...setupDocument.parts.app, tests: { ...setupDocument.parts.app.tests, infra: ['tests/*.cfg'] } } },
+  };
+  const p = await lockedProject({ setup });
+  const before = p.state().testLock;
+  const commit = revision(p, { 'tests/new.cfg': 'plain\n' });
+  const result = await p.service.revise(p.goalId, commit, 'new configuration', 'tester');
+  expect(result.ok).toBe(false);
+  expect(result.problems.join('\n')).toMatch(/tests\/new\.cfg.*infrastructure/i);
+  expect(p.state().testLock).toEqual(before);
+}, 120_000);
+
+it('refuses a direct tests-locked append that changes the active infrastructure baseline', async () => {
+  const p = await lockedProject();
+  const before = p.state().testLock!;
+  const events = p.journal.events(p.goalId);
+  const historical = newEvent(p.goalId, 'tests-locked', {
+    ...before,
+    infra: { ...before.infra, 'tests/infra.cfg': 'f'.repeat(64) },
+    revisionOf: before.commit,
+    reason: 'r',
+    by: 'tester',
+  });
+  expect(() => p.journal.append(historical)).toThrow(/infrastructure/i);
+  expect(p.state().testLock).toEqual(before);
+  expect(p.journal.events(p.goalId)).toEqual(events);
+  p.close();
+  new EventLog(p.home).append(historical);
+  const reopened = ProjectJournal.open(p.dir, p.home);
+  try {
+    expect(reopened.journal.getGoal(p.goalId)?.testLock?.infra?.['tests/infra.cfg']).toBe('f'.repeat(64));
+  } finally {
+    reopened.close();
+  }
+}, 120_000);

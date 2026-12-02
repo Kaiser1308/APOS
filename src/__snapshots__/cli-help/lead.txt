@@ -1,10 +1,12 @@
 Usage: apos lead [options] [command]
 
 Options:
-  -h, --help             display help for command
+  -h, --help                  display help for command
 
 Commands:
   propose [options]
-  commit [options] <id>  Lead commits its plan; APOS machine-checks it. Delivery
-                         then goes through `apos package submit`
-  help [command]         display help for command
+  preview-how [options] <id>  inspect a Solo HOW and test candidate without
+                              activating it
+  commit [options] <id>       Lead commits its plan; APOS machine-checks it.
+                              Delivery then goes through `apos package submit`
+  help [command]              display help for command

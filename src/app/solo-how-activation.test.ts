@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { cleanProjects, lockedProject, mapFor } from './test-lock.test-support.js';
+import { cleanProjects, lockedProject, mapFor, setupDocument } from './test-lock.test-support.js';
 import { SoloHowStage } from './solo-how-stage.js';
 import { SoloHowPreview } from './solo-how-preview.js';
 import { SoloHowActivation } from './solo-how-activation.js';
@@ -240,6 +240,28 @@ it('retains review-test obligations and attempts across the HOW change', async (
   expect(p.state().reviewTests).toEqual(before.reviewTests);
   expect(p.state().packages?.['WP-MAIN']?.attempts).toBe(before.packages?.['WP-MAIN']?.attempts);
   await expect(p.submit(delivery)).rejects.toThrow(/does not contain the review commit/i);
+}, 120_000);
+
+it('refuses to stage a HOW candidate that adds test infrastructure', async () => {
+  const setup = {
+    ...setupDocument,
+    parts: { app: { ...setupDocument.parts.app, tests: { ...setupDocument.parts.app.tests, infra: ['tests/*.cfg'] } } },
+  };
+  const p = await lockedProject({ setup });
+  const before = p.state();
+  const commit = p.commit({ 'tests/new.cfg': 'plain\n' }, 'add infrastructure');
+  const deps = { repoPath: p.dir, runner: p.runner, loadSetup: p.loadSetup };
+  const result = new SoloHowStage(p.journal, deps).stage(
+    p.goalId,
+    { ...before.proposal!, version: 2 },
+    commit,
+    'pivot',
+    'lead',
+  );
+  expect(result.ok).toBe(false);
+  expect(result.problems.join('\n')).toMatch(/tests\/new\.cfg.*infrastructure/i);
+  expect(p.state().testLock).toEqual(before.testLock);
+  expect(p.state().soloHowCandidate).toBeUndefined();
 }, 120_000);
 
 it.each([

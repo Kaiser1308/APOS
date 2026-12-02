@@ -109,11 +109,31 @@ test('a clean build produces an installable package without repository state', {
       assert.match(result, /app\.L1 go-unit/);
       assert.match(result, /probe passed/);
     });
+    // Two synthetic versions of this same build exercise npm replacement, not cross-release compatibility.
+    const manifestPath = join(source, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const originalVersion = manifest.version;
+    manifest.version = '999.0.0';
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    const newer = JSON.parse(npm('pack', '--json', '--pack-destination', temp))[0];
+    const installedManifest = join(prefix, 'node_modules', 'apos', 'package.json');
+    const version = () => JSON.parse(readFileSync(installedManifest, 'utf8')).version;
+    const projectFiles = ['.apos/project.yaml', 'AGENTS.md', '.agents/skills/apos-lead/SKILL.md'];
+    const contents = projectFiles.map(file => readFileSync(join(project, file)));
+    const assertProjectUnchanged = () =>
+      projectFiles.forEach((file, index) => assert.deepEqual(readFileSync(join(project, file)), contents[index]));
+    assert.equal(version(), originalVersion);
+    npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, newer.filename));
+    assert.equal(version(), '999.0.0');
+    assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
+    assertProjectUnchanged();
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
-    assert.match(run(process.execPath, [cli, '--help'], project), /Usage: apos/);
+    assert.equal(version(), originalVersion);
+    assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
+    assertProjectUnchanged();
     npm('uninstall', '--no-audit', '--no-fund', '--prefix', prefix, 'apos');
     assert.ok(!existsSync(cli));
-    assert.ok(existsSync(join(project, '.apos', 'project.yaml')));
+    assertProjectUnchanged();
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

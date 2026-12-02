@@ -39,3 +39,31 @@ it('rejects a report for a different base while replaying historical reports and
   expect(result.result).toBe('needs-human');
   expect(p.state().packages?.['WP-MAIN']?.gate?.baseCommit).toBe(p.lockCommit);
 }, 120_000);
+
+it('reruns an approved historical report for another Goal without leaving a partial submission', async () => {
+  const p = await lockedProject();
+  const commit = p.commit({ 'src/impl.txt': 'add\n', 'pyproject.toml': '[project]\n' }, 'deps');
+  const run = p.gate.runPackage.bind(p.gate);
+  vi.spyOn(p.gate, 'runPackage').mockImplementation((...args) => ({ ...run(...args), goalId: 'GOAL-OTHER' }));
+  let historical: GoalEvent | undefined;
+  const append = p.journal.append.bind(p.journal);
+  const spy = vi.spyOn(p.journal, 'append').mockImplementation(event => {
+    if (event.type === 'package-gate-recorded') historical = event;
+    append(event);
+  });
+  await expect(p.submit(commit)).rejects.toThrow(/report.*goal/i);
+  expect(historical).toBeDefined();
+  spy.mockRestore();
+  new EventLog(p.home).append(historical!);
+  expect(p.state().packages?.['WP-MAIN']?.status).toBe('needs-human');
+  new ExceptionService(p.journal).approve(p.goalId, {
+    kind: 'needs-human',
+    ref: 'WP-MAIN',
+    reason: 'reviewed',
+    by: 'agent:lead',
+  });
+  vi.mocked(p.gate.runPackage).mockRestore();
+  const result = await p.submit(commit);
+  expect(result.result).toBe('needs-human');
+  expect(p.state().packages?.['WP-MAIN']?.gate?.goalId).toBe(p.goalId);
+}, 120_000);

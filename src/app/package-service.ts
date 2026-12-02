@@ -83,6 +83,7 @@ export class PackageService {
     const item = state.packages?.[packageId];
     const prior = item?.gate;
     if (!item || item.status !== 'needs-human' || prior?.result !== 'needs-human') return undefined;
+    if (prior.goalId !== state.spec.id) return undefined;
     if (prior.deliveryCommit.toLowerCase() !== commit.toLowerCase()) return undefined;
     if (prior.baseCommit.toLowerCase() !== base.toLowerCase()) return undefined;
     // Every check that waits for a decision needs its own approval (a sensitive file, test infrastructure).

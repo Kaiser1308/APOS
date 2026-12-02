@@ -63,19 +63,43 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - run: go install gotest.tools/gotestsum@v1.13.0
+      - run: npm ci
+      - run: npm run test:package
+        env:
+          APOS_PACKAGE_REQUIRE_GO: '1'
+
   # Preserve the existing check name for consumers that require it.
   check:
     if: always()
-    needs: [quality, test]
+    needs: [quality, test, package]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful jobs
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
         run: |
           test "$QUALITY_RESULT" = success
           test "$TEST_RESULT" = success
+          test "$PACKAGE_RESULT" = success
       - uses: actions/download-artifact@v4
         with:
           pattern: ci-shard-*

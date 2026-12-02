@@ -50,7 +50,7 @@ domain  <-  ports  <-  store, app  <-  cli, ui
 
 ## Các quy tắc ép bằng máy
 
-`npm run check` chạy: format (Prettier), lint (ESLint, không `any`, không `as unknown as`, `import type`), `deps:check` (dependency-cruiser), typecheck và test. File không phải test không quá 400 dòng; `domain/transitions.ts` là ngoại lệ duy nhất, ghi trong `eslint.config.js`.
+`npm run check` chạy: format (Prettier), lint (ESLint, không `any`, không `as unknown as`, `import type`), `deps:check` (dependency-cruiser), typecheck, test và benchmark checks. File không phải test không quá 400 dòng; `domain/transitions.ts` là ngoại lệ duy nhất, ghi trong `eslint.config.js`.
 
 ## Quy ước còn lại (review tay)
 

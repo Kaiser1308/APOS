@@ -101,6 +101,7 @@ test('a clean build produces an installable package without repository state', {
       assert.match(check, /apos-worker\/SKILL.md: missing/);
       assert.deepEqual(readFileSync(agents), beforeCheck);
       assert.equal(readFileSync(custom, 'utf8'), 'Local lead customization.\n');
+      assert.equal(readFileSync(managed, 'utf8'), 'Outdated managed copy.\n');
       assert.ok(!existsSync(worker));
       assert.match(runShim(['init'], repo), /apos-lead\/SKILL.md: differs/);
       assert.deepEqual(readFileSync(worker), sourceSkill);

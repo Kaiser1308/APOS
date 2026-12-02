@@ -136,6 +136,12 @@ export function registerPackage(ctx: CliContext): void {
               confirmation,
             },
           );
+          if (done.scope === 'solo-how') {
+            write(
+              `Approved tests-weakened for HOW candidate ${done.ref} on ${done.commit}; activation is not available yet.`,
+            );
+            return;
+          }
           write(
             `Approved ${done.kind} for ${done.ref} on ${done.commit} by ${flags.human ? 'the Human' : flags.by}. ${done.kind === 'needs-human' || done.kind === 'tests-infra' ? `Submit ${done.ref} again with the same commit.` : done.kind === 'floor-reduced' ? 'It counts for every gate that runs from now on.' : 'Submit the revision again.'}`,
           );

@@ -237,7 +237,11 @@ export class ProjectJournal implements GoalRepository {
       )
         throw new UserError(`Goal history changed while the ${during} for ${event.goalId}; ${retry}`);
     }
-    if (event.type === 'solo-how-candidate' || event.type === 'solo-how-discarded') {
+    if (
+      event.type === 'solo-how-candidate' ||
+      event.type === 'solo-how-discarded' ||
+      event.type === 'solo-how-weakening-approved'
+    ) {
       const data = event.data as { expectedGoalEventsDigest?: unknown } | undefined;
       if (
         typeof data?.expectedGoalEventsDigest !== 'string' ||
@@ -245,6 +249,14 @@ export class ProjectJournal implements GoalRepository {
           sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id)))
       )
         throw new UserError(`Goal history changed while inspecting ${event.goalId}; rerun the candidate`);
+    }
+    if (event.type === 'solo-how-weakening-approved') {
+      const last = this.store.events(event.goalId).at(-1);
+      const ref = (event.data as { ref?: unknown } | undefined)?.ref;
+      if (last?.type !== 'solo-how-candidate' || (last.data as { candidateId?: unknown })?.candidateId !== ref)
+        throw new UserError(
+          `Goal history changed since the HOW candidate was staged for ${event.goalId}; discard and inspect again`,
+        );
     }
     if (event.type === 'package-gate-recorded') {
       const data = event.data as { report?: { goalId?: string; baseCommit?: string }; packageId?: string };

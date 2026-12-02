@@ -17,11 +17,11 @@ import {
   sameHotfix,
   type HotfixRecord,
 } from './hotfix.js';
-import { attemptKey, type GateReport, type ManualConfirmation } from './gate.js';
+import { attemptKey, sourceDigest, type GateReport, type ManualConfirmation } from './gate.js';
 import { parseWorkPackage, validatePackageGraph, type WorkPackageSpec } from './packages.js';
 import { parseReview, type ReviewRecord } from './reviews.js';
 import { applyIntegrationGateRequest } from './integration-gate.js';
-import { applyException, type ExceptionRecord } from './exceptions.js';
+import { applyException, parseException, type ExceptionRecord } from './exceptions.js';
 import { FLAG_PATTERN } from './goal-flags.js';
 import { applyReviewBlocked, type ReviewTestLock } from './review-tests.js';
 import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './test-lock.js';
@@ -40,6 +40,7 @@ export const GOAL_EVENT_TYPES = [
   'proposal-revised',
   'solo-how-candidate',
   'solo-how-discarded',
+  'solo-how-weakening-approved',
   'blocked',
   'unblocked',
   'decision-logged',
@@ -181,6 +182,7 @@ export type GoalState = {
   /** A revision of the locked tests waiting for an approved exception. */
   pendingRevision?: TestRevisionPending;
   soloHowCandidate?: SoloHowCandidate;
+  soloHowApproval?: ExceptionRecord & { candidateId: string };
   exceptions?: ExceptionRecord[];
   /** The tests reviewers added with `apos review block`: locked into the next delivery of their package. */
   reviewTests?: ReviewTestLock[];
@@ -451,7 +453,30 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         'Current HOW candidate identity required',
       );
       requireThat(typeof data?.by === 'string' && data.by.trim(), 'Candidate discard author required');
-      return { ...state, soloHowCandidate: undefined };
+      return { ...state, soloHowCandidate: undefined, soloHowApproval: undefined };
+    }
+    case 'solo-how-weakening-approved': {
+      const approval = parseException(event.data);
+      const candidate = state.soloHowCandidate;
+      requireThat(
+        state.status === 'executing' && !state.pendingRevision && !state.mergeAuthorization && !state.merge,
+        'Executing Goal without pending revision or merge required',
+      );
+      requireThat(
+        candidate &&
+          candidate.weakened.length &&
+          approval.kind === 'tests-weakened' &&
+          approval.ref === candidate.candidateId &&
+          approval.commit.toLowerCase() === candidate.commit.toLowerCase(),
+        'Current weakened HOW candidate required',
+      );
+      requireThat(
+        state.testLock && sourceDigest(JSON.stringify(state.testLock)) === candidate.lockDigest,
+        'The locked tests changed',
+      );
+      requireThat(!state.soloHowApproval, 'HOW candidate weakening already approved');
+      requireThat(approval.by !== 'human' || approval.confirmation, 'A Human exception needs its confirmation');
+      return { ...state, soloHowApproval: { ...approval, candidateId: candidate.candidateId, at: event.at } };
     }
     case 'proposal-approved': {
       requireThat(

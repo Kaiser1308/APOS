@@ -84,3 +84,49 @@ it('recovers a staged weaker candidate after reopening and discards it by the di
   await invoke(show, 'lead', 'show-how', p.goalId, '--json');
   expect(JSON.parse(show.join('\n'))).toBeNull();
 }, 120_000);
+
+it('shows a candidate-specific agent approval without activating it', async () => {
+  const { mapFor } = await import('../app/test-lock.test-support.js');
+  const p = await lockedProject();
+  const before = p.state();
+  const commit = p.commit(
+    {
+      'tests/acceptance/calc.t': 'case plus needs add\n',
+      [`.apos/goals/${p.goalId}/tests.json`]: mapFor(p.goalId, ['tests.acceptance.calc::plus']),
+    },
+    'rename',
+  );
+  const file = join(p.dir, 'candidate.json');
+  writeFileSync(file, JSON.stringify({ ...before.proposal!, version: 2 }));
+  const invoke = (out: string[], ...args: string[]) =>
+    runCli(['--repo', p.dir, ...args], {
+      home: p.home,
+      codec: jsonCodec,
+      gate: { artifactRoot: p.artifacts },
+      write: line => out.push(line),
+    });
+  const staged: string[] = [];
+  await invoke(staged, 'lead', 'stage-how', p.goalId, '--file', file, '--commit', commit, '--reason', 'rename');
+  const id = p.state().soloHowCandidate!.candidateId;
+  const approval: string[] = [];
+  await invoke(
+    approval,
+    'exception',
+    'approve',
+    p.goalId,
+    '--kind',
+    'tests-weakened',
+    '--ref',
+    id,
+    '--reason',
+    'reviewed',
+    '--by',
+    'agent:lead',
+  );
+  expect(approval.join(' ')).toMatch(/activation.*not available/i);
+  const shown: string[] = [];
+  await invoke(shown, 'lead', 'show-how', p.goalId, '--json');
+  expect(JSON.parse(shown.join('\n')).approval).toMatchObject({ candidateId: id, by: 'agent:lead' });
+  expect(p.state().testLock).toEqual(before.testLock);
+  expect(p.state().proposal).toEqual(before.proposal);
+}, 120_000);

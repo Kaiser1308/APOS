@@ -57,21 +57,58 @@ test('a clean build produces an installable package without repository state', {
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
     const cli = join(prefix, 'node_modules', 'apos', 'dist', 'cli.js');
     const shim = join(prefix, 'node_modules', '.bin', process.platform === 'win32' ? 'apos.cmd' : 'apos');
-    const runShim = () =>
+    const runShim = (args = ['--help'], cwd = project) =>
       process.platform === 'win32'
-        ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${shim}" --help"`], {
-            cwd: project,
+        ? execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${shim}" ${args.join(' ')}"`], {
+            cwd,
             env,
             encoding: 'utf8',
             windowsVerbatimArguments: true,
           })
-        : run(shim, ['--help'], project);
+        : run(shim, args, cwd);
     assert.match(runShim(), /Usage: apos/);
     run('git', ['init', '-q'], project);
     assert.match(run(process.execPath, [cli, 'init'], project), /Initialized/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     writeFileSync(join(project, 'package.json'), '{"name":"fixture","version":"1.0.0"}\n');
     assert.match(run(process.execPath, [cli, 'setup', 'draft'], project), /app/);
+    await t.test('packaged init preserves local agent instructions and repairs missing entrypoints', () => {
+      const repo = join(temp, 'agent-project');
+      mkdirSync(repo);
+      run('git', ['init', '-q'], repo);
+      const agents = join(repo, 'AGENTS.md');
+      const claude = join(repo, 'CLAUDE.md');
+      const custom = join(repo, '.agents', 'skills', 'apos-lead', 'SKILL.md');
+      mkdirSync(dirname(custom), { recursive: true });
+      writeFileSync(agents, 'Local agent instructions.\n');
+      writeFileSync(claude, 'Local Claude instructions.\n');
+      writeFileSync(custom, 'Local lead customization.\n');
+      const init = runShim(['init'], repo);
+      assert.match(init, /apos-lead\/SKILL.md: differs/);
+      assert.equal(readFileSync(custom, 'utf8'), 'Local lead customization.\n');
+      assert.match(readFileSync(agents, 'utf8'), /Local agent instructions\.[\s\S]*apos:begin/);
+      assert.match(readFileSync(agents, 'utf8'), /\.apos\/skills\/<role>\.md/);
+      assert.match(readFileSync(claude, 'utf8'), /Local Claude instructions\.[\s\S]*@AGENTS\.md/);
+      const worker = join(repo, '.agents', 'skills', 'apos-worker', 'SKILL.md');
+      const managed = join(repo, '.apos', 'skills', 'worker.md');
+      const sourceSkill = readFileSync(join(prefix, 'node_modules', 'apos', 'skills', 'apos-worker', 'SKILL.md'));
+      assert.deepEqual(readFileSync(managed), sourceSkill);
+      rmSync(worker);
+      writeFileSync(managed, 'Outdated managed copy.\n');
+      const beforeCheck = readFileSync(agents);
+      const check = runShim(['skills-check'], repo);
+      assert.match(check, /apos-lead\/SKILL.md: differs/);
+      assert.match(check, /apos-worker\/SKILL.md: missing/);
+      assert.deepEqual(readFileSync(agents), beforeCheck);
+      assert.equal(readFileSync(custom, 'utf8'), 'Local lead customization.\n');
+      assert.ok(!existsSync(worker));
+      assert.match(runShim(['init'], repo), /apos-lead\/SKILL.md: differs/);
+      assert.deepEqual(readFileSync(worker), sourceSkill);
+      assert.deepEqual(readFileSync(managed), sourceSkill);
+      assert.deepEqual(readFileSync(agents), beforeCheck);
+      assert.equal(readFileSync(custom, 'utf8'), 'Local lead customization.\n');
+      assert.match(readFileSync(claude, 'utf8'), /Local Claude instructions\.[\s\S]*@AGENTS\.md/);
+    });
     await t.test('installed Go parser reads a real Go source', t => {
       if (spawnSync('go', ['version']).error?.code === 'ENOENT') {
         assert.notEqual(process.env.APOS_PACKAGE_REQUIRE_GO, '1', 'Go toolchain is required in CI');

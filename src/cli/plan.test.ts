@@ -215,7 +215,7 @@ describe('PM plan and requirement coverage tracking (#21)', { timeout: 60_000 },
     add('GOAL-002', 'goal-selected');
     add('GOAL-002', 'proposal-drafted', { ...proposal, goalId: 'GOAL-002' });
     add('GOAL-002', 'proposal-approved');
-    for (const item of soloGreen()) add('GOAL-002', item.type, item.data);
+    for (const item of soloGreen(DELIVERY, { ...spec, id: 'GOAL-002' })) add('GOAL-002', item.type, item.data);
     add('GOAL-002', 'verified', { deliveryCommit: DELIVERY });
     opened.close();
 
@@ -389,7 +389,7 @@ describe('PM plan and requirement coverage tracking (#21)', { timeout: 60_000 },
     add('GOAL-002', 'goal-selected');
     add('GOAL-002', 'proposal-drafted', { ...proposal, goalId: 'GOAL-002' });
     add('GOAL-002', 'proposal-approved');
-    for (const item of soloGreen()) add('GOAL-002', item.type, item.data);
+    for (const item of soloGreen(DELIVERY, { ...spec, id: 'GOAL-002' })) add('GOAL-002', item.type, item.data);
     add('GOAL-002', 'verified', { deliveryCommit: DELIVERY });
     opened.close();
     await invoke('outcome', 'close', 'GOAL-002', '--on-behalf', 'test');

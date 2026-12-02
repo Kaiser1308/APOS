@@ -62,7 +62,12 @@ it('rechecks a stale journal after another writer locks and verifies the Goal', 
         by: 'lead',
       }),
     );
-    p.journal.append(newEvent(p.goalId, 'package-gate-recorded', { packageId: 'WP-MAIN', report: gateReport(lock) }));
+    p.journal.append(
+      newEvent(p.goalId, 'package-gate-recorded', {
+        packageId: 'WP-MAIN',
+        report: { ...gateReport(lock), baseCommit: lock },
+      }),
+    );
     expect(p.state().status).toBe('verified');
     const script = `
       const fs = require('node:fs'), path = require('node:path');
@@ -102,7 +107,12 @@ it('allows outcome revision on a verified Goal without a lock', async () => {
       by: 'lead',
     }),
   );
-  p.journal.append(newEvent(p.goalId, 'package-gate-recorded', { packageId: 'WP-MAIN', report: gateReport(p.base) }));
+  p.journal.append(
+    newEvent(p.goalId, 'package-gate-recorded', {
+      packageId: 'WP-MAIN',
+      report: { ...gateReport(p.base), baseCommit: p.base },
+    }),
+  );
   expect(p.state().status).toBe('verified');
   p.close();
   await runCli(['--repo', p.dir, 'outcome', 'revise', p.goalId, '--on-behalf', 'fixture synthetic decision'], {

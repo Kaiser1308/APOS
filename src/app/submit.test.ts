@@ -199,7 +199,7 @@ describe('package submit', () => {
     const done = other.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
     other.add('package-submitted', { packageId: 'WP-MAIN', version: 1, commit: done, base: other.base, by: 'lead' });
     const report = (await import('../domain/fixtures.test-support.js')).gateReport(done);
-    other.add('package-gate-recorded', { packageId: 'WP-MAIN', report });
+    other.add('package-gate-recorded', { packageId: 'WP-MAIN', report: { ...report, baseCommit: other.base } });
     expect(other.journal.getGoal(spec.id)).toMatchObject({ status: 'verified', verifiedCommit: done });
     void add;
     void base;

@@ -1,4 +1,5 @@
 import { newEvent } from '../../app/events.js';
+import { SoloHowStage } from '../../app/solo-how-stage.js';
 import { SoloHowPreview } from '../../app/solo-how-preview.js';
 import { runnerFor } from '../test-lock-wiring.js';
 import { assertProposalRationale, parseExecutionProposal, proposalRationale } from '../../domain/contracts.js';
@@ -126,6 +127,69 @@ export function registerLead(ctx: CliContext): void {
         for (const problem of preview.weakened) write(`  weakening: ${problem}`);
         if (preview.unchecked.length) write(`  entry rules unchecked: ${preview.unchecked.join(', ')}`);
         if (preview.problems.length || preview.weakened.length) process.exitCode = 1;
+      }),
+    );
+
+  lead
+    .command('stage-how')
+    .argument('<id>')
+    .requiredOption('--file <json>', 'candidate Solo proposal')
+    .requiredOption('--commit <sha>', 'candidate tests commit')
+    .requiredOption('--reason <text>', 'why the HOW changes')
+    .option('--by <name>', 'who stages the candidate', 'lead')
+    .description('inspect and stage a Solo HOW candidate without activating it')
+    .action((id: string, flags: { file: string; commit: string; reason: string; by: string }) =>
+      withJournal(journal => {
+        const result = new SoloHowStage(journal, {
+          repoPath: repo(),
+          runner: runnerFor(ctx, journal, id, 'how-stage'),
+          inspector: options.inspector,
+          loadSetup: state => {
+            const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+            if (!setup) throw new UserError(`${id} has no pinned setup`);
+            return setup;
+          },
+          planProblems: candidate => {
+            assertProposalRationale(candidate.proposal!);
+            return [
+              ...maintenancePlanProblems(candidate),
+              ...refactorPlanProblems(ctx, journal, candidate),
+              ...planLayerProblems(candidate, pinnedSetupOf(ctx, journal, candidate.setupVersion)),
+            ];
+          },
+        }).stage(id, readJsonFile(flags.file), flags.commit, flags.reason, flags.by);
+        if (!result.ok) {
+          process.exitCode = 1;
+          write(`HOW candidate refused for ${id}: nothing staged`);
+          for (const problem of result.problems) write(`  ${problem}`);
+          return;
+        }
+        write(`HOW candidate ${result.candidateId} staged for ${id}; not activated`);
+        for (const item of result.weakened ?? []) write(`  weakening: ${item}`);
+        for (const part of result.unchecked) write(`  entry rules unchecked: ${part}`);
+        write(
+          'Candidate approval and activation are not available yet; test commands ran and may have created artifacts and worktrees.',
+        );
+      }),
+    );
+  lead
+    .command('discard-how')
+    .argument('<id>')
+    .requiredOption('--candidate <sha256>', 'the exact candidate identity')
+    .option('--by <name>', 'who discards the candidate', 'lead')
+    .description('discard a staged Solo HOW candidate')
+    .action((id: string, flags: { candidate: string; by: string }) =>
+      withJournal(journal => {
+        new SoloHowStage(journal, {
+          repoPath: repo(),
+          runner: runnerFor(ctx, journal, id, 'how-stage'),
+          loadSetup: state => {
+            const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+            if (!setup) throw new UserError(`${id} has no pinned setup`);
+            return setup;
+          },
+        }).discard(id, flags.candidate, flags.by);
+        write(`HOW candidate ${flags.candidate} discarded for ${id}`);
       }),
     );
 

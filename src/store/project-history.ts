@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import type { GoalEvent } from '../domain/transitions.js';
@@ -18,7 +27,8 @@ export function assertGitRoot(repoPath: string): string {
   } catch {
     throw new Error(`Not a Git repository: ${repo}`);
   }
-  if (root.toLowerCase() !== repo.toLowerCase()) throw new Error(`Path must be a Git project root: ${repo}`);
+  if (realpathSync.native(root) !== realpathSync.native(repo))
+    throw new Error(`Path must be a Git project root: ${repo}`);
   return repo;
 }
 

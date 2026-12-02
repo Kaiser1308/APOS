@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { commitGoalDocuments, withLock } from './project-history.js';
+import { assertGitRoot, commitGoalDocuments, withLock } from './project-history.js';
 import { EventLog, controllerHome } from './event-log.js';
 import { spec } from '../domain/fixtures.test-support.js';
 import { UserError } from '../domain/errors.js';
@@ -45,6 +46,52 @@ const event = (id: string, type: 'goal-drafted' | 'goal-approved' = 'goal-drafte
 });
 
 describe('goal documents in the managed repo', () => {
+  it('accepts an alias of the Git root but rejects an alias of a subdirectory', () => {
+    const dir = repo();
+    const parent = temp('apos-root-alias-');
+    const alias = join(parent, 'alias');
+    symlinkSync(dir, alias, 'junction');
+    mkdirSync(join(dir, 'nested'));
+    expect(assertGitRoot(alias)).toBe(alias);
+    const homeRoot = temp('apos-alias-home-');
+    expect(controllerHome(assertGitRoot(alias), homeRoot)).toBe(controllerHome(assertGitRoot(dir), homeRoot));
+    expect(() => assertGitRoot(join(alias, 'nested'))).toThrow(/Git project root/);
+  });
+  it('recognizes worktree and submodule roots while rejecting their nested directories', () => {
+    const dir = repo();
+    execFileSync('git', ['-C', dir, 'commit', '--allow-empty', '-qm', 'initial']);
+    const worktree = join(temp('apos-worktree-'), 'tree');
+    execFileSync('git', ['-C', dir, 'worktree', 'add', '-q', '-b', 'other', worktree]);
+    const submodule = join(dir, 'module');
+    const source = repo();
+    execFileSync('git', ['-C', source, 'commit', '--allow-empty', '-qm', 'initial']);
+    execFileSync('git', ['-C', dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'module']);
+    for (const root of [worktree, submodule]) {
+      mkdirSync(join(root, 'nested'));
+      expect(assertGitRoot(root)).toBe(root);
+      expect(() => assertGitRoot(join(root, 'nested'))).toThrow(/Git project root/);
+    }
+  });
+  it.skipIf(process.platform !== 'win32')('uses one root and controller home for Windows path spellings', () => {
+    const dir = repo();
+    const short = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:APOS_TEST_ROOT).ShortPath',
+      ],
+      { encoding: 'utf8', env: { ...process.env, APOS_TEST_ROOT: dir } },
+    ).trim();
+    const caseVariant = dir.toUpperCase();
+    const homeRoot = temp('apos-windows-home-');
+    for (const alias of [short, caseVariant]) {
+      expect(realpathSync.native(alias)).toBe(realpathSync.native(dir));
+      expect(assertGitRoot(alias)).toBe(alias);
+      expect(controllerHome(alias, homeRoot)).toBe(controllerHome(dir, homeRoot));
+    }
+  });
   it('commits only its own documents, leaving the user staged and dirty files alone', () => {
     const dir = repo();
     writeFileSync(join(dir, 'user.txt'), 'personal work');

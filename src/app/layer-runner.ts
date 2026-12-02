@@ -105,7 +105,7 @@ export class ToolRunner {
       mkdirSync(dir, { recursive: true });
       const tempReport = join(dir, 'report').replaceAll('\\', '/');
       const apos = fileURLToPath(new URL('../../', import.meta.url)).replaceAll('\\', '/');
-      const safePath = /^[\p{L}\p{N}._/: $`{}-]+$/u;
+      const safePath = /^[\p{L}\p{N}._/: $`{}~\-]+$/u;
       if (
         (command.includes('{report}') && !safePath.test(tempReport)) ||
         (command.includes('{apos}') && !safePath.test(apos))

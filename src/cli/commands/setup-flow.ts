@@ -73,7 +73,7 @@ export function registerSetupFlow(ctx: CliContext): void {
       const draft = draftSetup(repo(), entries, { parts });
       writeFileSync(
         file,
-        `# Project setup: see docs/setup.md for the schema and workflow.\n${codec.stringify(draft.setup)}`,
+        `# Project setup: see https://github.com/Kaiser1308/APOS/blob/main/docs/setup.md for the schema and workflow.\n${codec.stringify(draft.setup)}`,
         'utf8',
       );
       write(`Wrote ${SETUP_FILE}: ${Object.keys(draft.setup.parts).join(', ') || 'no parts'}`);
@@ -129,7 +129,7 @@ export function registerSetupFlow(ctx: CliContext): void {
         if (approved.baselineMissing) {
           write(`BẢO ĐẢM THẤP: repo chưa có test nền (${approved.baselineMissing.join(', ')})`);
           write(
-            'The label judges nothing differently: a layer with no tests is still red at the gate and at close. Keep in the setup only the layers that have tests to run (docs/setup.md).',
+            'The label judges nothing differently: a layer with no tests is still red at the gate and at close. Keep in the setup only the layers that have tests to run (https://github.com/Kaiser1308/APOS/blob/main/docs/setup.md).',
           );
         }
       }),

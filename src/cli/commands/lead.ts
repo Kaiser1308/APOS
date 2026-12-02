@@ -168,7 +168,7 @@ export function registerLead(ctx: CliContext): void {
         for (const item of result.weakened ?? []) write(`  weakening: ${item}`);
         for (const part of result.unchecked) write(`  entry rules unchecked: ${part}`);
         write(
-          'Candidate approval and activation are not available yet; test commands ran and may have created artifacts and worktrees.',
+          'Candidate activation is not available yet; test commands ran and may have created artifacts and worktrees.',
         );
       }),
     );
@@ -183,7 +183,7 @@ export function registerLead(ctx: CliContext): void {
         if (!state) throw new UserError(`Goal not found: ${id}`);
         const candidate = state.soloHowCandidate;
         if (flags.json) {
-          write(JSON.stringify(candidate ?? null));
+          write(JSON.stringify(candidate ? { ...candidate, approval: state.soloHowApproval ?? null } : null));
           return;
         }
         if (!candidate) {
@@ -195,7 +195,9 @@ export function registerLead(ctx: CliContext): void {
         write(`  proposal: ${JSON.stringify(candidate.proposal)}`);
         for (const item of candidate.weakened) write(`  weakening: ${item}`);
         if (candidate.unchecked.length) write(`  entry rules unchecked: ${candidate.unchecked.join(', ')}`);
-        write('Candidate approval and activation are not available yet; staging does not approve or activate it.');
+        if (state.soloHowApproval)
+          write(`  tests-weakened approved by ${state.soloHowApproval.by}: ${state.soloHowApproval.reason}`);
+        write('Staging does not activate the candidate; activation is not available yet.');
       }),
     );
   lead

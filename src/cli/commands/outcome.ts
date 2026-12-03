@@ -22,11 +22,19 @@ import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import type { CliContext } from '../context.js';
 import type { ProjectJournal } from '../../store/journal.js';
 
-function closeResult(journal: ProjectJournal, id: string, verdict: Verdict, report?: GateReport) {
+function closeResult(
+  journal: ProjectJournal,
+  id: string,
+  verdict: Verdict,
+  report?: GateReport,
+  operationSucceeded = false,
+) {
   const current = journal.getGoal(id);
   if (!current) throw new InvariantError(`Goal not found after close: ${id}`);
   return {
     ...jsonResult('outcome close', current, verdict, report),
+    operationSucceeded,
+    assuranceVerdict: verdict,
     status: current.status,
     merge: current.merge ?? null,
   };
@@ -238,8 +246,8 @@ export function registerOutcome(ctx: CliContext): void {
           }
           if (decision === 'close' && flags.json) {
             const verdict = closeReport ? verdictOf(closeReport.result) : 'unverifiable';
-            process.exitCode = exitFor(verdict);
-            write(JSON.stringify(closeResult(journal, id, verdict, closeReport)));
+            process.exitCode = 0;
+            write(JSON.stringify(closeResult(journal, id, verdict, closeReport, true)));
           } else write(`${decision} ${id}`);
         };
         if (decision !== 'close') return perform();

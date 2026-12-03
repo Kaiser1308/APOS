@@ -154,6 +154,12 @@
           }
         }
       ]
+    },
+    "operationSucceeded": {
+      "type": "boolean"
+    },
+    "assuranceVerdict": {
+      "enum": ["green", "red", "unverifiable", "needs-human"]
     }
   },
   "additionalProperties": true,

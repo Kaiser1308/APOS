@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { testingProject, lockedProject, cleanProjects, goodTests } from '../app/test-lock.test-support.js';
-import { approval, proposal, sourceText, spec } from '../domain/fixtures.test-support.js';
+import { approval, proposal, sourceText, spec, soloGreen, DELIVERY } from '../domain/fixtures.test-support.js';
 import { initProject } from '../app/init-project.js';
 import { newEvent } from '../app/events.js';
 import { ProjectJournal } from '../store/journal.js';
@@ -193,13 +193,26 @@ it('validates real CLI snapshots and a resumable event stream against the publis
     merge: { mergeCommit: string; targetBranch: string };
   };
   expect(result(closeResult)).toBe(true);
+  expect(closeResult).toMatchObject({ operationSucceeded: false, assuranceVerdict: 'red', verdict: 'red' });
   expect(closeResult.status).toBe('verified');
   expect(closeResult.merge.targetBranch).toBe('target');
   expect(p.git('rev-parse', `${closeResult.merge.mergeCommit}^1`)).toBe(targetHead);
   expect(p.git('rev-parse', `${closeResult.merge.mergeCommit}^2`)).toBe(delivery);
   const retried = run('outcome', 'close', p.goalId, '--on-behalf', 'contract test', '--json');
   expect(retried.status).toBe(1);
+  expect(JSON.parse(retried.stdout)).toMatchObject({
+    operationSucceeded: false,
+    assuranceVerdict: 'red',
+    status: 'verified',
+  });
   expect(JSON.parse(retried.stdout).merge.mergeCommit).toBe(closeResult.merge.mergeCommit);
+  const snapshot = ProjectJournal.open(p.dir, target);
+  try {
+    expect(snapshot.journal.getGoal(p.goalId)?.status).toBe('verified');
+    expect(snapshot.journal.events(p.goalId).filter(event => event.type === 'outcome-accepted')).toHaveLength(0);
+  } finally {
+    snapshot.close();
+  }
 }, 60_000);
 
 it('validates an integration gate produced by the real CLI', async () => {
@@ -311,12 +324,108 @@ it('reports the merge and closed status after a successful real CLI close', asyn
     ],
     { encoding: 'utf8', env: { ...process.env, APOS_HOME: homeRoot } },
   );
-  expect([0, 3], closed.stderr).toContain(closed.status);
+  expect(closed.status, closed.stderr).toBe(0);
   const value = JSON.parse(closed.stdout) as { status: string; merge: { mergeCommit: string; targetBranch: string } };
   const schema: object = JSON.parse(readFileSync(join(root, 'schemas/result-v1.schema.json'), 'utf8'));
   expect(new Ajv().validate(schema, value)).toBe(true);
+  expect(value).toMatchObject({ operationSucceeded: true, assuranceVerdict: 'green', verdict: 'green' });
   expect(value.status).toBe('closed');
+  const snapshot = ProjectJournal.open(p.dir, target);
+  try {
+    expect(snapshot.journal.getGoal(p.goalId)?.status).toBe('closed');
+  } finally {
+    snapshot.close();
+  }
   expect(value.merge.targetBranch).toBe('target');
   expect(p.git('rev-parse', `${value.merge.mergeCommit}^1`)).toBe(targetHead);
   expect(p.git('rev-parse', `${value.merge.mergeCommit}^2`)).toBe(delivery);
+  const branchBefore = p.git('rev-parse', 'target');
+  const journalBefore = readFileSync(join(target, 'events', `${p.goalId}.jsonl`), 'utf8');
+  const rerun = spawnSync(
+    process.execPath,
+    [
+      join(root, 'dist/cli.js'),
+      '--repo',
+      p.dir,
+      'outcome',
+      'close',
+      p.goalId,
+      '--merge-to',
+      'target',
+      '--on-behalf',
+      'contract test',
+      '--json',
+    ],
+    { encoding: 'utf8', env: { ...process.env, APOS_HOME: homeRoot } },
+  );
+  expect(rerun.status).toBe(1);
+  expect(rerun.stdout).toBe('');
+  expect(rerun.stderr).toContain('Verified Goal required before closing');
+  expect(p.git('rev-parse', 'target')).toBe(branchBefore);
+  expect(readFileSync(join(target, 'events', `${p.goalId}.jsonl`), 'utf8')).toBe(journalBefore);
 }, 60_000);
+
+it('reports successful unpinned close independently of assurance and refuses a rerun without mutation', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-unpinned-close-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    await initProject(dir);
+    const home = controllerHome(dir, homeRoot);
+    const opened = ProjectJournal.open(dir, home, newEvent);
+    opened.journal.appendWithSource(newEvent(spec.id, 'goal-drafted', spec), sourceText);
+    opened.journal.append(newEvent(spec.id, 'goal-approved', approval));
+    opened.journal.append(newEvent(spec.id, 'goal-selected'));
+    opened.journal.append(newEvent(spec.id, 'proposal-drafted', proposal));
+    opened.journal.append(newEvent(spec.id, 'proposal-approved'));
+    for (const item of soloGreen()) opened.journal.append(newEvent(spec.id, item.type, item.data));
+    opened.journal.append(newEvent(spec.id, 'verified', { deliveryCommit: DELIVERY }));
+    opened.close();
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [
+          join(root, 'dist/cli.js'),
+          '--repo',
+          dir,
+          'outcome',
+          'close',
+          spec.id,
+          '--on-behalf',
+          'contract fixture',
+          '--json',
+        ],
+        { encoding: 'utf8', env: { ...process.env, APOS_HOME: homeRoot } },
+      );
+    const read = () => {
+      const snapshot = ProjectJournal.open(dir, home);
+      try {
+        return { state: snapshot.journal.getGoal(spec.id), events: snapshot.journal.events(spec.id) };
+      } finally {
+        snapshot.close();
+      }
+    };
+    const closed = run();
+    expect(read().state?.status).toBe('closed');
+    expect(closed.status, closed.stdout + closed.stderr).toBe(0);
+    const value: unknown = JSON.parse(closed.stdout);
+    expect(value).toMatchObject({
+      schemaVersion: 1,
+      operationSucceeded: true,
+      status: 'closed',
+      verdict: 'unverifiable',
+      assuranceVerdict: 'unverifiable',
+      merge: null,
+      assuranceLimitations: expect.arrayContaining(['No gate report is available for this result.']),
+    });
+    const schema: object = JSON.parse(readFileSync(join(root, 'schemas/result-v1.schema.json'), 'utf8'));
+    expect(new Ajv().validate(schema, value)).toBe(true);
+    const beforeRerun = read();
+    const rerun = run();
+    expect(rerun.status).toBe(1);
+    expect(rerun.stdout).toBe('');
+    expect(rerun.stderr).toContain('Verified Goal required before closing');
+    expect(read()).toEqual(beforeRerun);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

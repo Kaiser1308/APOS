@@ -45,6 +45,11 @@ def export(mobile=False):
             if child.get("data-step") in ("0", "1"):
                 child.set("transform", "translate(135 85) scale(.75)")
             art.append(child)
+        for text in root.iter(S + "text"):
+            if text.get("class") == "t":
+                text.set("style", "font-size:22px")
+            if text.text == "Recorded with this commit":
+                text.text = "Bound to this revision"
     root.set("width", "480" if mobile else "960")
     root.set("height", "760" if mobile else "480")
     name = "mobile" if mobile else "desktop"

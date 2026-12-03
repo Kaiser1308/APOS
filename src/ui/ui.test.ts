@@ -1,3 +1,4 @@
+import { closeBindingFixture } from '../app/close-binding.test-support.js';
 import { newEvent } from '../app/events.js';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -21,6 +22,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { runCli } from '../cli.js';
 import { initProject } from '../app/init-project.js';
+import { VerificationService } from '../app/verification.js';
 import { buildInbox } from '../app/inbox.js';
 import { buildHumanInbox } from '../app/wait.js';
 import { ProjectJournal } from '../store/journal.js';
@@ -384,7 +386,12 @@ it('leaves out notices that are history or repeat the status, in the UI and in a
   done.add('human-notified', { kind: 'idle', goalId: 'GOAL-Z', note: 'ancient' });
   for (const item of soloGreen(DELIVERY, done.spec)) done.add(item.type, item.data);
   done.add('verified', { deliveryCommit: DELIVERY });
-  done.add('outcome-accepted');
+  new VerificationService(p.journal).recordOutcome(
+    'GOAL-Z',
+    'close',
+    undefined,
+    closeBindingFixture(p.journal, 'GOAL-Z'),
+  );
   p.close();
   const repo = new ReadOnlyJournal(p.home);
   expect(repo.getGoal('GOAL-Z')?.status).toBe('closed');

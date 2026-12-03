@@ -22,9 +22,12 @@ export function recordCloseGate(
     shell: string;
     artifactRoot: string;
     now: () => string;
+    expectedGoalEventsDigest?: string;
   },
 ): GateReport | undefined {
   const eventIds = store.events(goalId).map(event => event.id);
+  if (deps.expectedGoalEventsDigest && deps.expectedGoalEventsDigest !== sourceDigest(JSON.stringify(eventIds)))
+    throw new UserError('Goal history changed since close was confirmed; confirm and run close again');
   const state = store.getGoal(goalId);
   if (state?.status !== 'verified' || !state.verifiedCommit)
     throw new UserError('A verified Goal is required for the close stage');

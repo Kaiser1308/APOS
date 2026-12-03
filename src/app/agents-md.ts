@@ -20,7 +20,7 @@ const AGENTS_BODY = [
   '- When production is on fire the Human lets a fix through now with `apos hotfix "<what>" --commit <sha>` (it merges nothing: the Human merges). APOS records it, opens a bugfix Goal that owes the evidence by the deadline (a test red on the commit before the hotfix, green with it) and shows `hotfix chưa có bằng chứng: n` in `apos inbox` until that Goal closes. Plan it with `apos lead propose --bugfix`; the delivery must contain the hotfix commit.',
   '- Work is done only when `apos package submit` (or the integration gate) is green. "Done" in an agent message does not count.',
   '- Do not edit `.apos/`, locked tests or the test infrastructure.',
-  '- Do not run Human commands: `goal approve|appetite|select`, `bug approve`, `maintenance approve`, `hotfix`, `outcome close|revise|stop`, `gate confirm`, `gate run --base`, `blocker resolve`, `setup approve`, `exception approve --human`. Do not pass `--on-behalf` unless the Human has clearly said yes somewhere else.',
+  '- Do not run Human commands: `goal approve|appetite|select`, `bug approve`, `maintenance approve`, `hotfix`, `outcome close|revise|reopen|stop`, `gate confirm`, `gate run --base`, `blocker resolve`, `setup approve`, `exception approve --human`. Do not pass `--on-behalf` unless the Human has clearly said yes somewhere else.',
   '- `apos inbox` shows what is waiting for the Human. The setup is `.apos/project.yaml`.',
 ].join('\n');
 

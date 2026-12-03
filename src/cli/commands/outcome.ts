@@ -14,6 +14,7 @@ import { GateService } from '../../app/gate-service.js';
 import { controllerHome } from '../../store/event-log.js';
 import { closeProblems } from '../../domain/transitions.js';
 import { closeLayerProblems } from '../../domain/close-gate.js';
+import { sourceDigest } from '../../domain/gate.js';
 import { withGateLease } from '../../store/lease.js';
 import { assuranceService } from '../test-lock-wiring.js';
 import { InvariantError, UserError } from '../../domain/errors.js';
@@ -53,6 +54,18 @@ function writeTimeouts(report: GateReport, checks: GoalCheck[], write: (line: st
 export function registerOutcome(ctx: CliContext): void {
   const { program, options, write, repo, withJournal, withJournalAsync, assertHuman } = ctx;
   const outcome = program.command('outcome');
+  outcome
+    .command('reopen')
+    .argument('<id>')
+    .option(ON_BEHALF_FLAGS, ON_BEHALF_HELP)
+    .action((id: string, flags: { onBehalf?: string }) =>
+      withJournalAsync(async journal => {
+        const expectedGoalEventsDigest = sourceDigest(JSON.stringify(journal.events(id).map(event => event.id)));
+        const confirmation = await assertHuman('outcome reopen', id, flags.onBehalf);
+        journal.append(newEvent(id, 'solo-execution-reopened', { confirmation, expectedGoalEventsDigest }));
+        write(`reopen ${id}`);
+      }),
+    );
   // Gate D: the Human reads the Verification Report, decides the outcome and, only here, whether to merge.
   for (const decision of ['close', 'revise', 'stop'] as const) {
     const command = outcome.command(decision).argument('<id>');
@@ -64,10 +77,14 @@ export function registerOutcome(ctx: CliContext): void {
     command.option(ON_BEHALF_FLAGS, ON_BEHALF_HELP);
     command.action((id: string, flags: { mergeTo?: string; by?: string; onBehalf?: string; json?: boolean }) =>
       withJournalAsync(async journal => {
+        const confirmedEvents = decision === 'close' ? journal.events(id).map(event => event.id) : undefined;
+        const confirmedState = decision === 'close' ? journal.getGoal(id) : undefined;
+        const confirmedHistory = confirmedEvents ? sourceDigest(JSON.stringify(confirmedEvents)) : undefined;
         const confirmation = await assertHuman(`outcome ${decision}`, id, flags.onBehalf);
         const perform = async () => {
           const state = journal.getGoal(id);
           let closeReport: GateReport | undefined;
+          let closeGateId: string | undefined;
           if (decision === 'close') {
             if (state?.status !== 'verified') throw new Error('Verified Goal required before closing');
             const auth = state.mergeAuthorization;
@@ -96,7 +113,8 @@ export function registerOutcome(ctx: CliContext): void {
                 assurance: assuranceService(ctx, journal, id),
               });
               try {
-                closeReport = gate.runClose(id, repo());
+                closeReport = gate.runClose(id, repo(), confirmedHistory);
+                closeGateId = closeReport?.gateId;
               } catch (error) {
                 if (!flags.json) throw error;
                 process.exitCode = 3;
@@ -127,7 +145,9 @@ export function registerOutcome(ctx: CliContext): void {
             }
             if (flags.mergeTo) {
               const merges = new MergeService(journal);
-              merges.authorize(id, flags.mergeTo, flags.by ?? 'human');
+              if (state.testLock && !closeReport)
+                throw new UserError('A close-stage gate is required before merge authorization');
+              merges.authorize(id, flags.mergeTo, flags.by ?? 'human', closeReport?.gateId);
               const mergeCommit = merges.merge(id, repo(), state.gate!.deliveryCommit, flags.mergeTo);
               let report: GateReport;
               try {
@@ -197,7 +217,18 @@ export function registerOutcome(ctx: CliContext): void {
             }
           }
           try {
-            new VerificationService(journal).recordOutcome(id, decision, confirmation);
+            const closeBinding =
+              decision === 'close' && state
+                ? {
+                    confirmedEvents,
+                    expectedGoalEventsDigest: sourceDigest(JSON.stringify(journal.events(id).map(event => event.id))),
+                    deliveryGateId: confirmedState?.gate?.gateId,
+                    verifiedCommit: confirmedState?.verifiedCommit,
+                    closeGateId,
+                    postMergeGateId: state.merge || flags.mergeTo ? closeReport?.gateId : undefined,
+                  }
+                : undefined;
+            new VerificationService(journal).recordOutcome(id, decision, confirmation, closeBinding);
           } catch (error) {
             // A close refused when it is recorded (e.g. the close-stage gate turned red meanwhile) keeps the JSON contract.
             if (decision !== 'close' || !flags.json || !(error instanceof UserError)) throw error;

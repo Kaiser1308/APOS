@@ -295,9 +295,10 @@ export class GateService {
   }
 
   /** The close-stage layers on the verified commit, recorded as their own gate (see `recordCloseGate`). */
-  runClose(goalId: string, repoPath: string): GateReport | undefined {
+  runClose(goalId: string, repoPath: string, expectedGoalEventsDigest?: string): GateReport | undefined {
     return recordCloseGate(this.store, goalId, repoPath, {
       assurance: this.assurance,
+      expectedGoalEventsDigest,
       inspector: this.inspector,
       shell: this.executor.shell,
       artifactRoot: this.artifactRoot,
@@ -359,11 +360,7 @@ export class GateService {
         status: 'unverifiable',
         reason: `flaky: new failure(s) did not reproduce on recheck: ${missing.join(', ')}`,
       };
-    return {
-      ...first,
-      delivery,
-      reason: `${first.newFailures.length} new failure(s) vs base, reproduced on recheck`,
-    };
+    return { ...first, delivery, reason: `${first.newFailures.length} new failure(s) vs base, reproduced on recheck` };
   }
 
   private runMany(

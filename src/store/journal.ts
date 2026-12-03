@@ -14,11 +14,12 @@ import { UnreadableGoals } from './unreadable-goals.js';
 import { unknownEventTypes } from '../domain/unknown-events.js';
 import { goalDocuments } from './goal-documents.js';
 import { JournalLock } from './journal-lock.js';
-import { assertSoloHowActivationHistory } from './solo-how-history.js';
+import { assertCurrentActivationHistory, assertMergeAuthorizationHistory } from './solo-how-history.js';
 import { assertTestInfraUnchanged } from './test-infra-guard.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
+import { assertCloseBinding } from './close-binding.js';
 import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
 import { EventLog, controllerHome, homeConflict } from './event-log.js';
 import { ProjectLog } from './project-log.js';
@@ -206,6 +207,7 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    if (event.type === 'merge-authorized') assertMergeAuthorizationHistory(event, this.store.events(event.goalId));
     if (
       event.type === 'package-submitted' ||
       event.type === 'package-gate-recorded' ||
@@ -243,7 +245,8 @@ export class ProjectJournal implements GoalRepository {
       event.type === 'solo-how-candidate' ||
       event.type === 'solo-how-activated' ||
       event.type === 'solo-how-discarded' ||
-      event.type === 'solo-how-weakening-approved'
+      event.type === 'solo-how-weakening-approved' ||
+      event.type === 'solo-execution-reopened'
     ) {
       const data = event.data as { expectedGoalEventsDigest?: unknown } | undefined;
       if (
@@ -264,12 +267,7 @@ export class ProjectJournal implements GoalRepository {
     if (event.type === 'tests-locked' && current?.testLock)
       assertTestInfraUnchanged(current.testLock, (event.data as { infra?: unknown } | undefined)?.infra);
     if (event.type === 'solo-how-activated')
-      assertSoloHowActivationHistory(
-        event.goalId,
-        current?.soloHowCandidate,
-        this.store.events(event.goalId).at(-1),
-        current?.testLock,
-      );
+      assertCurrentActivationHistory(event.goalId, current, this.store.events(event.goalId));
     if (event.type === 'package-gate-recorded') {
       const data = event.data as { report?: { goalId?: string; baseCommit?: string }; packageId?: string };
       if (data.report?.goalId !== event.goalId)
@@ -306,6 +304,7 @@ export class ProjectJournal implements GoalRepository {
       throw new UserError(
         `${closeLayers.join('; ')} before closing ${event.goalId}: the Goal was not closed. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs`,
       );
+    if (event.type === 'outcome-accepted') assertCloseBinding(event, current, this.store.events(event.goalId));
     if (event.type === 'goal-revised' && (current?.testLock || current?.pendingRevision))
       throw new UserError(
         `${event.goalId} has locked tests or a pending test revision: Goal revision is not supported until a safe revision workflow exists; retain the lock and escalate the impediment`,

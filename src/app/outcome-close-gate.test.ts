@@ -1,3 +1,4 @@
+import { closeBindingFixture } from './close-binding.test-support.js';
 import { afterEach, expect, it } from 'vitest';
 import { lockedProject, cleanProjects } from './test-lock.test-support.js';
 import { ProjectJournal } from '../store/journal.js';
@@ -34,13 +35,14 @@ async function closedGreen() {
 
 it('refuses outcome-accepted when another writer records a red close-stage gate after the green one', async () => {
   const p = await closedGreen();
+  const binding = closeBindingFixture(p.journal, p.goalId);
   const other = ProjectJournal.open(p.dir, p.home, newEvent);
   try {
     other.journal.append(p.redClose());
   } finally {
     other.close();
   }
-  expect(() => new VerificationService(p.journal).recordOutcome(p.goalId, 'close')).toThrow(
+  expect(() => new VerificationService(p.journal).recordOutcome(p.goalId, 'close', undefined, binding)).toThrow(
     new RegExp(`close-stage layers are red on ${p.commit}.*before closing ${p.goalId}`),
   );
   expect(p.state().status).toBe('verified');
@@ -61,7 +63,12 @@ it('still closes after another writer changes the appetite, which no close-stage
   } finally {
     other.close();
   }
-  new VerificationService(p.journal).recordOutcome(p.goalId, 'close');
+  new VerificationService(p.journal).recordOutcome(
+    p.goalId,
+    'close',
+    undefined,
+    closeBindingFixture(p.journal, p.goalId),
+  );
   expect(p.state().status).toBe('closed');
 }, 120_000);
 
@@ -79,4 +86,31 @@ it('replays a historical close accepted after a red close-stage gate without the
   } finally {
     reopened.close();
   }
+}, 120_000);
+
+it('refuses a stale Human confirmation without a pre-confirmation binding after reopen and re-gating', async () => {
+  const p = await closedGreen();
+  const confirmation = { by: 'human' };
+  const confirmedBinding = closeBindingFixture(p.journal, p.goalId);
+  const { sourceDigest } = await import('../domain/gate.js');
+  const head = sourceDigest(JSON.stringify(p.journal.events(p.goalId).map(event => event.id)));
+  p.journal.append(
+    newEvent(p.goalId, 'solo-execution-reopened', { confirmation: { by: 'human' }, expectedGoalEventsDigest: head }),
+  );
+  const delivery = p.commit;
+  expect((await p.submit(delivery)).result).toBe('green');
+  recordCloseGate(p.journal, p.goalId, p.dir, {
+    assurance: { layerChecks: () => ({ layers: { runs: [] }, checks: [] }) },
+    inspector: new GitCommitInspector(),
+    shell: 'fixture',
+    artifactRoot: p.artifacts,
+    now: () => new Date().toISOString(),
+  });
+  const before = p.journal.events(p.goalId);
+  expect(() => new VerificationService(p.journal).recordOutcome(p.goalId, 'close', confirmation)).toThrow(/binding/i);
+  expect(() =>
+    new VerificationService(p.journal).recordOutcome(p.goalId, 'close', confirmation, confirmedBinding),
+  ).toThrow(/changed|stale/i);
+  expect(p.state().status).toBe('verified');
+  expect(p.journal.events(p.goalId)).toEqual(before);
 }, 120_000);

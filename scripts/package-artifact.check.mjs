@@ -81,6 +81,16 @@ test('a clean build produces an installable package without repository state', {
       readFileSync(join(prefix, 'node_modules', 'apos', 'README.md'), 'utf8'),
       /\]\(https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/main\/docs\/catalog\.md\)/,
     );
+    const packagedReadme = readFileSync(join(prefix, 'node_modules', 'apos', 'README.md'), 'utf8');
+    for (const [, target] of packagedReadme.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
+      if (!target.startsWith('#'))
+        assert.match(target, /^https:\/\//, `packaged README target is not hosted: ${target}`);
+    }
+    assert.match(packagedReadme, /\]\(https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/[a-f0-9]{40}\/docs\/guide\.md/);
+    assert.match(
+      packagedReadme,
+      /\]\(https:\/\/raw\.githubusercontent\.com\/Kaiser1308\/APOS\/[a-f0-9]{40}\/docs\/assets\/workflow\.gif\)/,
+    );
     await t.test('packaged init preserves local agent instructions and repairs missing entrypoints', () => {
       const repo = join(temp, 'agent-project');
       mkdirSync(repo);

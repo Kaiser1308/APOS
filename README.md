@@ -83,6 +83,14 @@ APOS assumes a **single host and a trusted user**. Human confirmations prevent a
 
 See the [trust model](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#trust-model), [assurance table](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#the-assurance-table), [limits](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#limits) and [what the evidence does not prove](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#what-the-evidence-does-not-prove). Before changing versions, read the [state and compatibility guidance](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#configuration-and-state); reinstalling an older package does not undo newer events or migrations.
 
+### Mixed APOS versions
+
+For diagnostics that direct you here, follow [Mixed APOS versions and controller-home migration](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#mixed-apos-versions).
+
+### Controller state recovery
+
+For legacy controller-state diagnostics, follow [Controller state recovery](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#controller-state-recovery).
+
 ## Documentation
 
 | Start here                    | Reference                                                                                                                                                                                                                                                                                                                         |

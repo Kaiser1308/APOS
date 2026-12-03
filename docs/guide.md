@@ -632,7 +632,7 @@ Three limits that the assurance table of every Goal repeats in its last line (`G
 The v3 design was built in five steps, all in this version:
 
 1. ~~Removing the orchestration layer~~ (`package submit`, the confirmation on Human commands, close on a green gate).
-2. ~~Result formats, a tool catalogue and a project setup with draft, probe and approve~~ (done: see [Project setup](#project-setup)). 
+2. ~~Result formats, a tool catalogue and a project setup with draft, probe and approve~~ (done: see [Project setup](#project-setup)).
 3. ~~Locking the acceptance tests before the code is written, red-for-the-right-reason checks, test inventory and scope guards~~ (done: see [Locked tests](#locked-tests)).
 4. ~~Test layers L0 to L6 per stage, non-functional proofs and a per-Goal table of what the machine proves and what you confirmed by hand~~ (done: see [Layers by stage](#layers-by-stage) and [The assurance table](#the-assurance-table)).
 5. Reviews and AI tools that can block only with a red test (done: see [Reviews](#reviews)) and mutation testing (done: see [Mutation](#mutation)).

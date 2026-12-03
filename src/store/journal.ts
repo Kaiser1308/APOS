@@ -19,6 +19,7 @@ import { assertTestInfraUnchanged } from './test-infra-guard.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
+import { assertCloseBinding } from './close-binding.js';
 import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
 import { EventLog, controllerHome, homeConflict } from './event-log.js';
 import { ProjectLog } from './project-log.js';
@@ -303,6 +304,7 @@ export class ProjectJournal implements GoalRepository {
       throw new UserError(
         `${closeLayers.join('; ')} before closing ${event.goalId}: the Goal was not closed. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs`,
       );
+    if (event.type === 'outcome-accepted') assertCloseBinding(event, current, this.store.events(event.goalId));
     if (event.type === 'goal-revised' && (current?.testLock || current?.pendingRevision))
       throw new UserError(
         `${event.goalId} has locked tests or a pending test revision: Goal revision is not supported until a safe revision workflow exists; retain the lock and escalate the impediment`,

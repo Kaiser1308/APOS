@@ -19,6 +19,7 @@ import { parseProjectSetup } from '../domain/project-setup.js';
 import { yamlCodec } from '../domain/setup-codec.js';
 import { initProject } from '../app/init-project.js';
 import { newEvent } from '../app/events.js';
+import { VerificationService } from '../app/verification.js';
 import { sourceDigest } from '../domain/gate.js';
 import type { GoalEventType } from '../domain/transitions.js';
 
@@ -366,7 +367,8 @@ it('rejects a stale close after another journal authorizes a merge until the pos
     p.add('gate-recorded', { ...gateReport(DELIVERY, 'red'), phase: 'post-merge' });
     expect(() => other!.journal.append(closeEvent)).toThrow(/green post-merge/i);
     p.add('gate-recorded', { ...gateReport(DELIVERY), phase: 'post-merge' });
-    other.journal.append(closeEvent);
+    expect(() => other!.journal.append(closeEvent)).toThrow(/binding is required/i);
+    new VerificationService(other.journal).recordOutcome(spec.id, 'close');
     expect(other.journal.getGoal(spec.id)?.status).toBe('closed');
   } finally {
     other?.close();

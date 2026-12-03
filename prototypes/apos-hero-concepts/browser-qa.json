@@ -1,0 +1,298 @@
+{
+  "screenshots": [
+    {
+      "name": "comparison-desktop.png",
+      "metrics": {
+        "width": 1440,
+        "overflow": false,
+        "allVisible": true,
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-A-desktop.png",
+      "metrics": {
+        "width": 1440,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 232.5,
+          "y": 140.796875,
+          "width": 960,
+          "height": 480,
+          "top": 140.796875,
+          "right": 1192.5,
+          "bottom": 620.796875,
+          "left": 232.5
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-B-desktop.png",
+      "metrics": {
+        "width": 1440,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 232.5,
+          "y": 140.796875,
+          "width": 960,
+          "height": 480,
+          "top": 140.796875,
+          "right": 1192.5,
+          "bottom": 620.796875,
+          "left": 232.5
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-C-desktop.png",
+      "metrics": {
+        "width": 1440,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 232.5,
+          "y": 140.796875,
+          "width": 960,
+          "height": 480,
+          "top": 140.796875,
+          "right": 1192.5,
+          "bottom": 620.796875,
+          "left": 232.5
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "comparison-tablet.png",
+      "metrics": {
+        "width": 768,
+        "overflow": false,
+        "allVisible": true,
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-A-tablet.png",
+      "metrics": {
+        "width": 768,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 60,
+          "y": 164.796875,
+          "width": 648,
+          "height": 324,
+          "top": 164.796875,
+          "right": 708,
+          "bottom": 488.796875,
+          "left": 60
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-B-tablet.png",
+      "metrics": {
+        "width": 768,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 60,
+          "y": 164.796875,
+          "width": 648,
+          "height": 324,
+          "top": 164.796875,
+          "right": 708,
+          "bottom": 488.796875,
+          "left": 60
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-C-tablet.png",
+      "metrics": {
+        "width": 768,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 60,
+          "y": 164.796875,
+          "width": 648,
+          "height": 324,
+          "top": 164.796875,
+          "right": 708,
+          "bottom": 488.796875,
+          "left": 60
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "comparison-mobile.png",
+      "metrics": {
+        "width": 390,
+        "overflow": false,
+        "allVisible": true,
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-A-mobile.png",
+      "metrics": {
+        "width": 390,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 16,
+          "y": 137.5,
+          "width": 358,
+          "height": 179,
+          "top": 137.5,
+          "right": 374,
+          "bottom": 316.5,
+          "left": 16
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-B-mobile.png",
+      "metrics": {
+        "width": 390,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 16,
+          "y": 137.5,
+          "width": 358,
+          "height": 179,
+          "top": 137.5,
+          "right": 374,
+          "bottom": 316.5,
+          "left": 16
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "focus-C-mobile.png",
+      "metrics": {
+        "width": 390,
+        "overflow": false,
+        "allVisible": false,
+        "hero": {
+          "x": 16,
+          "y": 137.5,
+          "width": 358,
+          "height": 179,
+          "top": 137.5,
+          "right": 374,
+          "bottom": 316.5,
+          "left": 16
+        },
+        "controls": true
+      }
+    },
+    {
+      "name": "reduced-motion-desktop.png",
+      "metrics": {
+        "reduced": true,
+        "playing": false,
+        "story": false,
+        "hiddenSteps": 0
+      }
+    }
+  ],
+  "interactions": [
+    {
+      "check": "replay advances",
+      "state": {
+        "current": "C",
+        "playing": true,
+        "elapsed": 3347,
+        "step": 1,
+        "reduced": false,
+        "url": "?variant=C",
+        "status": "Lỗi được phát hiện · chặn commit"
+      }
+    },
+    {
+      "check": "pause freezes clock",
+      "pass": true,
+      "state": {
+        "current": "C",
+        "playing": false,
+        "elapsed": 3910,
+        "step": 1,
+        "reduced": false,
+        "url": "?variant=C",
+        "status": "Lỗi được phát hiện · chặn commit"
+      }
+    },
+    {
+      "check": "resume",
+      "state": {
+        "current": "C",
+        "playing": true,
+        "elapsed": 5821,
+        "step": 2,
+        "reduced": false,
+        "url": "?variant=C",
+        "status": "Commit đã sửa qua các kiểm tra cấu hình"
+      }
+    },
+    {
+      "check": "static",
+      "state": {
+        "current": "C",
+        "playing": false,
+        "elapsed": 12000,
+        "step": 4,
+        "reduced": false,
+        "url": "?variant=C",
+        "status": "Ảnh tĩnh · Kiểm tra đã qua. Human vẫn quyết định."
+      }
+    },
+    {
+      "check": "keyboard C wraps to A",
+      "state": {
+        "current": "A",
+        "playing": true,
+        "elapsed": 0,
+        "step": 0,
+        "reduced": false,
+        "url": "?variant=A",
+        "status": "Commit đi vào kiểm định"
+      }
+    },
+    {
+      "check": "keyboard A wraps to C",
+      "state": {
+        "current": "C",
+        "playing": true,
+        "elapsed": 726,
+        "step": 0,
+        "reduced": false,
+        "url": "?variant=C",
+        "status": "Commit đi vào kiểm định"
+      }
+    },
+    {
+      "check": "reduced motion replay stays static",
+      "state": {
+        "current": "B",
+        "playing": false,
+        "elapsed": 12000,
+        "step": 4,
+        "reduced": true,
+        "url": "?variant=B",
+        "status": "Ảnh tĩnh · Kiểm tra đã qua. Human vẫn quyết định."
+      }
+    }
+  ]
+}

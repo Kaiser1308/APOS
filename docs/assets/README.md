@@ -13,3 +13,7 @@ Install Pillow in a separate authoring environment if needed (`python3 -m pip in
 The sequence summarizes the green path in [`docs/guide.md`](../guide.md#how-it-works): Human approval and selection, Lead planning, tests and implementation, the APOS commit gate, and Human closure. Red verdicts return work for revision. Test locking is conditional on the pinned setup; the diagram does not claim every Goal has locked tests.
 
 The first and last frames contain the entire explanation. The README also supplies descriptive alt text and the same sequence in prose. GitHub supports animated GIFs and lets viewers control autoplay through its [accessibility settings](https://docs.github.com/en/account-and-profile/how-tos/account-settings/managing-accessibility-settings); motion is never needed to understand this figure.
+
+## Proof in Motion
+
+The current README uses a real red/green fixture capture and an unaltered read-only UI screenshot. See [the complete evidence and reproduction instructions](proof/README.md) for the capture transcript, Git bundle, log digests, authoring tools and timing disclosure. The older workflow asset above remains hosted for pinned README versions and the green-path reference.

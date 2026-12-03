@@ -50,6 +50,8 @@ def export(mobile=False):
                 text.set("style", "font-size:22px")
             if text.text == "Recorded with this commit":
                 text.text = "Bound to this revision"
+            if text.text == "Human decision:":
+                text.text = "Human:"
     root.set("width", "480" if mobile else "960")
     root.set("height", "760" if mobile else "480")
     name = "mobile" if mobile else "desktop"

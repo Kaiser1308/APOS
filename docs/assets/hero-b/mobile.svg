@@ -13,5 +13,5 @@
 <g data-step="3"><text x="36" y="168" fill="#123d2b" font-size="22">Checks + logs</text><text x="36" y="199" fill="#123d2b" class="t" style="font-size:22px">Bound to this revision</text><circle cx="252" cy="168" r="17" fill="#247351" /><path d="m244 168 6 6 11-14" fill="none" stroke="#fff" stroke-width="4" /></g>
 <path d="M-1-12v275" stroke="#123d2b" stroke-width="13" stroke-dasharray="7 20" /></g></g>
 <g data-step="3"><g transform="rotate(-5 476 444)"><path d="M386 420h180v43H386Z" fill="#123d2b" /><text x="397" y="448" fill="#e5ed28" font-size="22" font-weight="700">CHECKS PASS</text></g></g>
-<g data-step="4"><path d="M579 420h345v43H579Z" fill="#f2f3ed" /><text x="595" y="448" fill="#123d2b" class="t" style="font-size:22px">Human decision:</text><path d="M755 433h19v18h-19Z" fill="none" stroke="#123d2b" stroke-width="3" /><text x="785" y="448" fill="#123d2b" class="t" style="font-size:22px">Pending</text></g>
+<g data-step="4"><path d="M579 420h345v43H579Z" fill="#f2f3ed" /><text x="595" y="448" fill="#123d2b" class="t" style="font-size:22px">Human:</text><path d="M755 433h19v18h-19Z" fill="none" stroke="#123d2b" stroke-width="3" /><text x="785" y="448" fill="#123d2b" class="t" style="font-size:22px">Pending</text></g>
 </g></svg>

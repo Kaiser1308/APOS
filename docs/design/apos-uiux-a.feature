@@ -25,3 +25,22 @@ Feature: Read-only APOS attention and evidence
     Then the current Goal evidence remains selected
     And a failed refresh labels last-good data as stale
     And incomplete journal data never produces a complete plan
+
+  Scenario: Read continuous history after a latest-page refresh
+    Given a Goal has more recorded events than one history page
+    When new events arrive while I inspect its Overview
+    And I open Timeline and load older events to the beginning
+    Then every event is reachable without reopening the Goal
+    And a page requested before the refresh cannot replace the current history window
+
+  Scenario: Keep a source reader's original Goal return point
+    Given I open a source document from a scrolled Goal
+    When I read multiple source versions and return to the Goal
+    Then the original Goal scroll and initiating source control are restored
+    And a late response for a previous version cannot replace the selected version
+
+  Scenario: Find an unreadable Goal requiring inspection
+    Given the partial snapshot includes an unreadable Goal without a recorded holder
+    When I find Goals in the Human attention group
+    Then the unreadable Goal remains visible with its integrity failure
+    And no holder or approval authority is invented for it

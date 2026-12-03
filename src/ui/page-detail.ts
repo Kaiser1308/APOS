@@ -39,7 +39,7 @@ export const DETAIL = String.raw`
       ['Requirements', list(s.goal.requirements.map(function (r) { return r.id + ': ' + r.text + (r.disposition === 'excluded' ? ' (excluded: ' + (r.exclusionReason || '') + ')' : ''); }))],
       ['Acceptance', list(s.goal.acceptance.map(function (a) { return a.id + ': ' + a.text + ' [' + a.requirementIds.join(', ') + ']'; }))],
       ['Trong phạm vi', s.goal.scope.join('; ')], ['Ngoài phạm vi', s.goal.exclusions.join('; ')]
-    ]), button('Source document', function () { openSource(1); })]));
+    ]), button('Source document', function () { openSource(1); }, { 'data-focus': 'brief-source-document' })]));
     var l = s.lead;
     box.appendChild(panel('2. Lead hiểu và quyết định', l ? [h('p', null, [h('strong', { text: l.modeLabel + ' ' }), chip(l.approved ? 'controller đã duyệt' : 'chờ controller duyệt')]), kv([
       ['Cách làm', l.approach], [l.mode === 'multi-wp' ? 'Vì sao chia' : 'Vì sao không chia', l.whySplit], ['Rủi ro', list(l.risks)], ['Đường dùng chung', l.sharedPaths.join(', ') || '—'], ['Cách kiểm', l.verificationStrategy], ['Ánh xạ', list(l.acceptanceMapping.map(function (m) { return m.acceptanceId + ': ' + m.verification; }))], ['Ước tính', l.estimatedCost ? l.estimatedCost.wallMinutes + ' phút' + (l.estimatedCost.spendUsd == null ? '' : ' · $' + l.estimatedCost.spendUsd) : '—']
@@ -84,6 +84,9 @@ export const DETAIL = String.raw`
     var box = h('div');
     box.appendChild(h('h2', { text: 'Timeline' }));
     box.appendChild(small(state.timeline.length + ' events loaded · newest first'));
+    box.appendChild(small('This reading window stays fixed. Latest events starts a new window.'));
+    box.appendChild(button('Latest events', function () { loadDetail(true); }, { 'data-focus': 'history-latest' }));
+    if (state.historyNotice) box.appendChild(small(state.historyNotice));
     if (state.historyError) box.appendChild(notice('Older history unavailable: ' + state.historyError, true));
     state.timeline.forEach(function (e) {
       var item = disclosure('event-' + e.id, e.type + ' · ' + timestamp(e.at), [h('pre', { text: e.data || 'No event payload.' }), small(e.id)]);
@@ -118,7 +121,7 @@ export const DETAIL = String.raw`
     if (g.status === 'verified') view.appendChild(notice('Human outcome decision pending. Verified is not closed.'));
     if (state.detailError) { view.appendChild(notice('Goal refresh failed. Last read ' + timestamp(state.detailReadAt) + '. ' + state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); }
     view.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Goal sections' }, [['overview','Overview'],['story','Story'],['gates','Gates & logs'],['timeline','Timeline']].map(function (tab) { return button(tab[1], function () { state.scope = null; changeTab(tab[0]); }, { 'aria-current': state.tab === tab[0] ? 'page' : 'false', 'data-focus': 'tab-' + tab[0] }); })));
-    if (!state.resource) view.appendChild(button('Source document', function () { openSource(1); }));
+    if (!state.resource) view.appendChild(button('Source document', function () { openSource(1); }, { 'data-focus': 'goal-source-document' }));
     view.appendChild(state.resource ? resourceView() : state.tab === 'overview' ? overview(g) : state.tab === 'story' ? storyView() : state.tab === 'gates' ? gatesView(g) : timelineView());
   }
 `;

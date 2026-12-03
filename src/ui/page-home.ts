@@ -1,6 +1,7 @@
 /** Home views use the same snapshot and holder mapping as the controller. */
 export const HOME = String.raw`
   var HOLDERS = [['human','Human'],['lead','Lead'],['done','Done']];
+  function holderOf(g) { return g.holder || 'human'; }
   var LEGACY_NOTE = 'chỉ đọc – APOS cũ';
   function goalRows(goals) {
     if (!goals.length) return empty('No Goals match this view.');
@@ -33,11 +34,11 @@ export const HOME = String.raw`
   function goalGroups(box) {
     clear(box);
     var query = state.query.toLowerCase();
-    var goals = state.snap.goals.filter(function (g) { return (state.holder === 'all' || g.holder === state.holder) && (g.id + ' ' + (g.outcome || '')).toLowerCase().includes(query); });
+    var goals = state.snap.goals.filter(function (g) { return (state.holder === 'all' || holderOf(g) === state.holder) && (g.id + ' ' + (g.outcome || '')).toLowerCase().includes(query); });
     box.appendChild(small(goals.length + ' matching Goals'));
     HOLDERS.forEach(function (holder) {
       if (state.holder !== 'all' && state.holder !== holder[0]) return;
-      var rows = goals.filter(function (g) { return g.holder === holder[0] || (!g.holder && holder[0] === 'human'); });
+      var rows = goals.filter(function (g) { return holderOf(g) === holder[0]; });
       var sec = panel(holder[1] + ' (' + rows.length + ')', []);
       if (holder[0] === 'done' && !state.doneOpen && rows.length) sec.appendChild(button('Show archived Goals', function () { state.doneOpen = true; render(); }));
       else sec.appendChild(goalRows(rows));

@@ -1,3 +1,4 @@
+import { closeBindingFixture } from '../app/close-binding.test-support.js';
 import { afterEach, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -368,7 +369,12 @@ it('rejects a stale close after another journal authorizes a merge until the pos
     expect(() => other!.journal.append(closeEvent)).toThrow(/green post-merge/i);
     p.add('gate-recorded', { ...gateReport(DELIVERY), phase: 'post-merge' });
     expect(() => other!.journal.append(closeEvent)).toThrow(/binding is required/i);
-    new VerificationService(other.journal).recordOutcome(spec.id, 'close');
+    new VerificationService(other.journal).recordOutcome(
+      spec.id,
+      'close',
+      undefined,
+      closeBindingFixture(other.journal, spec.id),
+    );
     expect(other.journal.getGoal(spec.id)?.status).toBe('closed');
   } finally {
     other?.close();

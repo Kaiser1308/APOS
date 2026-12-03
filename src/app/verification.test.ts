@@ -1,3 +1,4 @@
+import { closeBindingFixture } from './close-binding.test-support.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -91,7 +92,7 @@ describe('verification gate', () => {
     expect(store.getGoal(spec.id)?.status).toBe('verified');
     expect(service.verify(spec.id, DELIVERY).passed).toBe(true);
     expect(store.getGoal(spec.id)?.status).toBe('verified');
-    service.recordOutcome(spec.id, 'close');
+    service.recordOutcome(spec.id, 'close', undefined, closeBindingFixture(store, spec.id));
     expect(store.getGoal(spec.id)?.status).toBe('closed');
   });
   it('does not infer merge permission from a green gate or verification', () => {

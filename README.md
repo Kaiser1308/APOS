@@ -1,6 +1,6 @@
 # APOS
 
-![APOS. Agents build. Evidence decides. An assurance layer for AI-built software; real fixture commits connect to recorded red and green verdicts.](https://raw.githubusercontent.com/Kaiser1308/APOS/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/hero.svg)
+![APOS. Agents build. Evidence decides. An assurance layer for AI-built software; real fixture commits connect to recorded red and green verdicts.](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/hero.svg)
 
 APOS runs configured checks on the exact commits your agents deliver, records the evidence, and leaves scope and closure decisions with the Human. Use your own agents and orchestrator; APOS does not start, wake or watch agents.
 
@@ -10,17 +10,17 @@ APOS runs configured checks on the exact commits your agents deliver, records th
 
 An order placed **exactly 30 days ago** should still be cancellable. An agent delivers `>=` where the rule needs `>`. The configured checks catch it.
 
-![A 16.5-second real CLI capture, with edited timing: an illustrative agent says done; APOS checks fixture commit 60713440b8 and returns red because locked test AC-2 rejects the exactly-30-days boundary; the comparison changes from greater-than-or-equal to greater-than; new commit e5bdbca45b passes the configured checks. The final frame retains both full hashes for Human inspection; the Goal is verified, not closed.](https://raw.githubusercontent.com/Kaiser1308/APOS/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof.gif)
+![A 16.5-second real CLI capture, with edited timing: an illustrative agent says done; APOS checks fixture commit 60713440b8 and returns red because locked test AC-2 rejects the exactly-30-days boundary; the comparison changes from greater-than-or-equal to greater-than; new commit e5bdbca45b passes the configured checks. The final frame retains both full hashes for Human inspection; the Goal is verified, not closed.](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof.gif)
 
 **Red → fix → green:** `60713440b8` fails the locked boundary test (1 failed, 7 passed); `e5bdbca45b` passes all 8 tests in that check. Both verdicts retain exact commits and logs. This is an isolated, reproducible `ts-orders` fixture, not owner project state. The agent claim is illustrative; commands and results are real excerpts with edited timing.
 
-[Static final frame](https://raw.githubusercontent.com/Kaiser1308/APOS/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof-static.png) · [Full commands, hashes and reproduction](https://github.com/Kaiser1308/APOS/blob/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof/README.md) · [Red log](https://github.com/Kaiser1308/APOS/blob/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof/red.txt) · [Green log](https://github.com/Kaiser1308/APOS/blob/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof/green.txt)
+[Static final frame](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof-static.png) · [Full commands, hashes and reproduction](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/README.md) · [Red log](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/red.txt) · [Green log](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/green.txt)
 
 ## Inspect the evidence
 
-![Actual APOS read-only UI for the demo fixture: GOAL-001 is verified and awaiting a Human outcome decision on commit e5bdbca45b. The gates tab shows passing configured checks, delivery-log links, and a warning that the shipped-order rule has no test.](https://raw.githubusercontent.com/Kaiser1308/APOS/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof-ui.png)
+![Actual APOS read-only UI for the demo fixture: GOAL-001 is verified and awaiting a Human outcome decision on commit e5bdbca45b. The gates tab shows passing configured checks, delivery-log links, and a warning that the shipped-order rule has no test.](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof-ui.png)
 
-The existing read-only UI shows the Goal, commit, gate checks and log links. It also preserves the warning: **the old shipped-order rule has no test**. Green means the configured checks passed; it does not prove complete coverage. Close-stage checks have not run, and the Human has not closed this Goal. See the [recorded gate reports](https://github.com/Kaiser1308/APOS/blob/b6e871060d124f5ffa6dd88a2909936e74b7f0f1/docs/assets/proof/gates.json).
+The existing read-only UI shows the Goal, commit, gate checks and log links. It also preserves the warning: **the old shipped-order rule has no test**. Green means the configured checks passed; it does not prove complete coverage. Close-stage checks have not run, and the Human has not closed this Goal. See the [recorded gate reports](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/gates.json).
 
 ## Get started
 

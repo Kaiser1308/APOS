@@ -1,6 +1,6 @@
 # Solo HOW revision: candidate design
 
-Status: proposal for issue #98, not implemented. Today a Solo Goal has one implicit `WP-MAIN`; after tests lock, proposal, Goal and outcome revisions are refused, and `package revise` requires Multi-WP. An in-scope implementation change needs no plan revision. A legitimate change that needs new paths or entries may be blocked, including when the Human needs more work after verification: retain the lock and escalate until a safe workflow exists.
+Status: the executing Solo candidate and activation workflow is implemented, as is Human-confirmed reopening of a verified Solo Goal before merge authorization. The remaining design below records its original motivations and tradeoffs; it is not a statement that every proposed guarantee is implemented. Goal and outcome contract revisions remain refused while tests are locked, and a historical lock without an infrastructure baseline cannot yet be revised.
 
 New package submissions bind each gate report to its submission identity, preventing a report for one submission from being attached to a later submission of the same commit and attempt. Historical submissions without an identity replay as before. This is one containment measure only: it does not bind the input state of a long-running gate, authorize reopen, or establish continuity across an execution revision.
 

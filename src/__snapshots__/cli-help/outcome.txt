@@ -4,6 +4,7 @@ Options:
   -h, --help             display help for command
 
 Commands:
+  reopen [options] <id>
   close [options] <id>
   revise [options] <id>
   stop [options] <id>

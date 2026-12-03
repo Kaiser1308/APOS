@@ -43,6 +43,7 @@ export const GOAL_EVENT_TYPES = [
   'solo-how-activated',
   'solo-how-discarded',
   'solo-how-weakening-approved',
+  'solo-execution-reopened',
   'blocked',
   'unblocked',
   'decision-logged',
@@ -899,6 +900,37 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
     case 'human-notified':
       requireThat(event.data && typeof event.data === 'object', 'Notification details required');
       return state;
+    case 'solo-execution-reopened': {
+      const data = event.data as { confirmation?: { by?: string; onBehalf?: string } } | undefined;
+      requireThat(
+        data?.confirmation?.by === 'human' ||
+          (data?.confirmation?.by === 'on-behalf' && Boolean(data.confirmation.onBehalf?.trim())),
+        'Human confirmation required',
+      );
+      requireThat(
+        state.status === 'verified' && state.proposal && state.proposal.mode !== 'multi-wp' && state.testLock,
+        'Verified Solo Goal with locked tests required',
+      );
+      requireThat(!state.pendingRevision && !state.soloHowCandidate, 'Pending revision or candidate must be resolved');
+      requireThat(!state.mergeAuthorization && !state.merge, 'Merge authorization or merge prevents reopen');
+      const item = state.packages?.['WP-MAIN'];
+      requireThat(item && item.status === 'green', 'Green Solo package required');
+      return {
+        ...state,
+        status: 'executing',
+        packages: { ...state.packages, 'WP-MAIN': { spec: item.spec, status: 'pending', attempts: item.attempts } },
+        evidence: [],
+        gate: undefined,
+        verifiedCommit: undefined,
+        integration: undefined,
+        closeGate: undefined,
+        postMergeGate: undefined,
+        manualConfirmations: [],
+        exceptions: state.exceptions?.filter(
+          entry => !['needs-human', 'tests-infra', 'tests-weakened'].includes(entry.kind),
+        ),
+      };
+    }
     case 'outcome-accepted': {
       const problems = closeProblems(state);
       requireThat(!problems.length, problems.join('; '));

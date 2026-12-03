@@ -1,4 +1,5 @@
 import { parseWorkPackage, type WorkPackageSpec } from '../domain/packages.js';
+import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { newEvent } from './events.js';
 import { applyEvent, minutesOverBudget, type GoalEventType, type GoalState } from '../domain/transitions.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
@@ -47,6 +48,7 @@ export class PackageService {
   revise(goalId: string, value: unknown, reason: string, by = 'lead'): WorkPackageSpec {
     const spec = parseWorkPackage(value);
     this.requirePaths(goalId, spec);
+    assertPackageCheckCoverage(this.store.getGoal(goalId), spec);
     this.record(goalId, 'package-revised', { spec, reason, by });
     return spec;
   }

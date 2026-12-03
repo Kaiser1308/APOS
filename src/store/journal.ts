@@ -2,13 +2,8 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, wr
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import {
-  applyEvent,
-  isWritableEventType,
-  type GoalEvent,
-  type GoalEventType,
-  type GoalState,
-} from '../domain/transitions.js';
+import { applyEvent, isWritableEventType } from '../domain/transitions.js';
+import type { GoalEvent, GoalEventType, GoalState } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
 import { UnreadableGoals } from './unreadable-goals.js';
 import { unknownEventTypes } from '../domain/unknown-events.js';
@@ -16,6 +11,7 @@ import { goalDocuments } from './goal-documents.js';
 import { JournalLock } from './journal-lock.js';
 import { assertCurrentActivationHistory, assertMergeAuthorizationHistory } from './solo-how-history.js';
 import { assertTestInfraUnchanged } from './test-infra-guard.js';
+import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
@@ -207,6 +203,8 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    if (event.type === 'package-revised')
+      assertPackageCheckCoverage(current, (event.data as { spec?: unknown } | undefined)?.spec);
     if (event.type === 'merge-authorized') assertMergeAuthorizationHistory(event, this.store.events(event.goalId));
     if (
       event.type === 'package-submitted' ||

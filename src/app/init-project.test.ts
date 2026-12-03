@@ -165,6 +165,11 @@ it('installs the Solo HOW workflow and Human reopen boundary for every role entr
     for (const command of ['lead preview-how', 'lead stage-how', 'lead show-how', 'lead activate-how'])
       expect(lead).toContain(command);
     expect(lead).toMatch(/missing an infrastructure baseline.*refused/i);
+    const pm = read('pm');
+    expect(pm).toMatch(/Gate D:[^\n]*verified Solo[^\n]*locked tests[^\n]*outcome reopen/i);
+    expect(pm).toMatch(/Gate D:[^\n]*pending[^\n]*merge authorization[^\n]*merge/i);
+    expect(pm).toMatch(/Gate D:[^\n]*Human[^\n]*outcome reopen/i);
+    expect(pm).toMatch(/Gate D:[^\n]*new gate/i);
     for (const role of ['lead', 'worker', 'pm', 'tester']) {
       const instruction = read(role);
       expect(instruction).toContain('outcome close|revise|reopen|stop');

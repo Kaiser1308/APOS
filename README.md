@@ -1,17 +1,17 @@
 # APOS
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/mobile.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/desktop.png">
-  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/mobile.gif">
-  <img src="https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/desktop.gif" alt="APOS — Proof. Before trust. An illustrated evidence press: fixture commit 60713440b8 is blocked for a boundary defect; corrected commit e5bdbca45b is bound to checks and logs. Configured checks pass. The separate Human decision remains pending.">
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/mobile.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/desktop.png">
+  <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/mobile.gif">
+  <img src="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/desktop.gif" alt="APOS — Proof. Before trust. An illustrated evidence press: fixture commit 60713440b8 is blocked for a boundary defect; corrected commit e5bdbca45b is bound to checks and logs. Configured checks pass. The separate Human decision remains pending.">
 </picture>
 
 APOS runs configured checks on the exact commits your agents deliver, records the evidence, and leaves scope and closure decisions with the Human. Use your own agents and orchestrator; APOS does not start, wake or watch agents.
 
 The press is a physical metaphor: APOS binds recorded evidence to the exact revision, ready for Human judgment. Green means the configured checks passed, not complete coverage or automatic closure.
 
-[Static hero](https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/desktop.png) · [Mobile static hero](https://raw.githubusercontent.com/Kaiser1308/APOS/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/mobile.png) · [Artwork source and export](https://github.com/Kaiser1308/APOS/blob/8eb5c8dfd30931e05505b6d19931042bb66d8a6d/docs/assets/hero-b/README.md)
+[Static hero](https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/desktop.png) · [Mobile static hero](https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/mobile.png) · [Artwork source and export](https://github.com/Kaiser1308/APOS/blob/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/README.md)
 
 [Get started](#get-started) · [See the evidence](#inspect-the-evidence) · [How it works](#how-it-works) · [Operating guide](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md) · [CLI reference](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#cli-reference)
 

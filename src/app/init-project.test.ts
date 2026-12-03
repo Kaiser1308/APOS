@@ -153,3 +153,22 @@ it('reports missing and different entrypoints without treating line endings as d
   await initProject(dir);
   expect(readFileSync(custom, 'utf8')).toBe('my custom instructions');
 });
+
+it('installs the Solo HOW workflow and Human reopen boundary for every role entrypoint', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-init-solo-guidance-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-q', dir]);
+  await initProject(dir);
+  for (const channel of ['.agents', '.claude']) {
+    const read = (role: string) => fs.readFileSync(join(dir, channel, 'skills', `apos-${role}`, 'SKILL.md'), 'utf8');
+    const lead = read('lead');
+    for (const command of ['lead preview-how', 'lead stage-how', 'lead show-how', 'lead activate-how'])
+      expect(lead).toContain(command);
+    expect(lead).toMatch(/missing an infrastructure baseline.*refused/i);
+    for (const role of ['lead', 'worker', 'pm', 'tester']) {
+      const instruction = read(role);
+      expect(instruction).toContain('outcome close|revise|reopen|stop');
+      expect(instruction).toMatch(/Human command/i);
+    }
+  }
+});

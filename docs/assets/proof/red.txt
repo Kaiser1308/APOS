@@ -1,0 +1,32 @@
+$ npx vitest run
+# commit 60713440b878c642887af414bbf4b5d1392127c4 (delivery run 1), shell /bin/sh
+# dependencies: copied node_modules from the main checkout (package-lock.json identical)
+
+ RUN  v4.1.12 /tmp/apos-gate-kdgZb9
+
+ ❯ src/cancel.acceptance.test.ts (3 tests | 1 failed) 11ms
+   × AC-2: an order placed exactly 30 days ago can still be cancelled 4ms
+
+ Test Files  1 failed | 3 passed (4)
+      Tests  1 failed | 7 passed (8)
+   Start at  21:00:08
+   Duration  313ms (transform 123ms, setup 0ms, import 246ms, tests 28ms, environment 1ms)
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/cancel.acceptance.test.ts > AC-2: an order placed exactly 30 days ago can still be cancelled
+Error: order O-1 was placed more than 30 days ago: it cannot be cancelled
+ ❯ cancelOrder src/cancel.ts:8:32
+      6| export function cancelOrder(order: Order, now: Date): Order {
+      7|   const age = now.getTime() - Date.parse(order.placedAt);
+      8|   if (age >= MAX_AGE_MS) throw new Error(`order ${order.id} was placed…
+       |                                ^
+      9|   return { ...order, status: 'cancelled' };
+     10| }
+ ❯ src/cancel.acceptance.test.ts:19:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+# exit 1

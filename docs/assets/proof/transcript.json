@@ -1,0 +1,112 @@
+[
+  {
+    "note": "init the project",
+    "argv": ["init"],
+    "code": 0,
+    "stdout": "Initialized <repo>",
+    "stderr": ""
+  },
+  {
+    "note": "draft the setup from the catalog",
+    "argv": ["setup", "draft"],
+    "code": 0,
+    "stdout": "Wrote .apos/project.yaml: app\nNot committed. Edit it, commit it, then: apos setup probe --commit <sha>",
+    "stderr": ""
+  },
+  {
+    "note": "probe every tool of the setup in a clean worktree",
+    "argv": ["setup", "probe", "--commit", "61a1d2cadebecda4cade56c436c0b887e8471746"],
+    "code": 0,
+    "stdout": "ok   app.L1 vitest: 3 tests, stable over 2 runs\nok   app.L2 vitest-acceptance: 1 tests, runOne ok, stable over 2 runs\nok   app.L3 vitest-integration: 1 tests, runOne ok\nok   app.L5 bench: metric\nok   app.tests patterns: 13 patterns compile; tests under **/*.test.ts, **/*.spec.ts, tests/**\nok   app.comparison overlap: Overlap unverified: 5 layer executions, 5 observed identities; unique and duplicate counts unverified; identity incomplete (file, scope, classname or report-order suffix); independence and unique count unverified\nsetup 73d128f77625 at 61a1d2cadebe: probe passed",
+    "stderr": ""
+  },
+  {
+    "note": "the Human approves the probed setup",
+    "argv": ["setup", "approve", "--commit", "61a1d2cadebecda4cade56c436c0b887e8471746", "--on-behalf", "demo"],
+    "code": 0,
+    "stdout": "Approved setup v1 (73d128f77625) at 61a1d2cadebe",
+    "stderr": ""
+  },
+  {
+    "note": "the PM drafts the Goal from the brief",
+    "argv": [
+      "goal",
+      "create",
+      "--file",
+      "/home/kaiser/orca/workspaces/APOS/apos-readme-proof/examples/ts-orders/goal.json",
+      "--source",
+      "/home/kaiser/orca/workspaces/APOS/apos-readme-proof/examples/ts-orders/brief.md"
+    ],
+    "code": 0,
+    "stdout": "Drafted GOAL-001",
+    "stderr": ""
+  },
+  {
+    "note": "the Human approves the Goal and its appetite",
+    "argv": [
+      "goal",
+      "approve",
+      "GOAL-001",
+      "--size",
+      "M",
+      "--max-minutes",
+      "240",
+      "--max-attempts",
+      "5",
+      "--on-behalf",
+      "demo"
+    ],
+    "code": 0,
+    "stdout": "Approved GOAL-001 on setup v1",
+    "stderr": ""
+  },
+  {
+    "note": "the Human selects it",
+    "argv": ["goal", "select", "GOAL-001", "--on-behalf", "demo"],
+    "code": 0,
+    "stdout": "Selected GOAL-001",
+    "stderr": ""
+  },
+  {
+    "note": "the Lead proposes a Solo plan",
+    "argv": ["lead", "propose", "--file", "/tmp/apos-demo-ts-orders-41AvMi/work/plan.json"],
+    "code": 0,
+    "stdout": "Proposed EXEC-001",
+    "stderr": ""
+  },
+  {
+    "note": "the Lead commits the plan: the Goal waits for locked tests",
+    "argv": ["lead", "commit", "GOAL-001"],
+    "code": 0,
+    "stdout": "Accepted GOAL-001. Next the tester writes the acceptance tests and stubs: `apos tests submit GOAL-001 --commit <sha>`. Packages open once they are locked.",
+    "stderr": ""
+  },
+  {
+    "note": "the Tester hands over acceptance tests and a stub: red for the right reason, so they are locked",
+    "argv": ["tests", "submit", "GOAL-001", "--commit", "7bcf540d947382ae6b051c2067e0528d796e5552"],
+    "code": 0,
+    "stdout": "Locked 3 tests in 1 files on 7bcf540d947382ae6b051c2067e0528d796e5552. Packages are gated on top of this commit.",
+    "stderr": ""
+  },
+  {
+    "note": "a Worker delivers code with a bug: the locked test is red",
+    "argv": ["package", "submit", "GOAL-001", "WP-MAIN", "--commit", "60713440b878c642887af414bbf4b5d1392127c4"],
+    "code": 1,
+    "stdout": "WP-MAIN red on 60713440b878c642887af414bbf4b5d1392127c4\n  CHK-1 fail: exit 1 on delivery\n  APOS-LOCKED fail: AC-2 app.L2 src/cancel.acceptance.test.ts::AC-2: an order placed exactly 30 days ago can still be cancelled: is fail, not pass\n  app.L2.vitest-acceptance fail: app.L2 vitest-acceptance: locked test src/cancel.acceptance.test.ts::AC-2: an order placed exactly 30 days ago can still be cancelled is fail, not pass\n  needs attention: declared risks: The old shipped-order rule lives in the same function and has no test",
+    "stderr": ""
+  },
+  {
+    "note": "a Worker delivers code that meets every acceptance test: green, the Goal is verified",
+    "argv": ["package", "submit", "GOAL-001", "WP-MAIN", "--commit", "e5bdbca45b75a4364d32dbaf87924b68044b5d9b"],
+    "code": 0,
+    "stdout": "WP-MAIN green on e5bdbca45b75a4364d32dbaf87924b68044b5d9b; GOAL-001 verified\n  needs attention: declared risks: The old shipped-order rule lives in the same function and has no test",
+    "stderr": ""
+  },
+  {
+    "note": "the assurance table: what the machine proved, and what it did not",
+    "argv": ["goal", "show", "GOAL-001"],
+    "code": 0,
+    "stdout": "GOAL-001\tverified\tAn order placed more than 30 days ago cannot be cancelled\nsetup v1\nkhoá test: commit 7bcf540d947382ae6b051c2067e0528d796e5552, 3 test, 1 file, 4 assert (đếm dòng, chỉ gần đúng)\n\nGOAL-001  setup v1  (app: typescript)\n  Tiêu chí           3   máy chứng minh 3 · anh xác nhận tay 0\n  Test đã khoá       L2 3\n  Kiểm kê / phạm vi  bật\n  Lớp khâu submit    WP-MAIN: L1 vitest ✓ · L2 vitest-acceptance ✓\n  Lớp khâu đóng      L1 vitest chưa chạy · L2 vitest-acceptance chưa chạy · L3 vitest-integration chưa chạy · L5 bench chưa chạy\n  Agent duyệt thay   0 chỗ\n  Tắt / chưa kiểm    L0 không chạy ở khâu submit: setup không có công cụ cho lớp này\n  Giới hạn           xác nhận Human chỉ chống duyệt nhầm, chưa phải ranh giới bảo mật; --by agent:<x> là tự khai; APOS chứng minh code đạt tiêu chí đã duyệt, không chứng minh tiêu chí hay bộ test là đủ (README.md, mục \"What the evidence does not prove\")",
+    "stderr": ""
+  }
+]

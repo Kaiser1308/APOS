@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hero" viewBox="0 0 480 760" role="img" aria-labelledby="bTitle bDesc" width="480" height="760">
+<style>text{font-family:Arial,sans-serif}.serif{font-family:Georgia,serif}.t{font-size:18px}.small{font-size:16px}.brand{font-size:24px;font-weight:700;letter-spacing:-1px}</style><title id="bTitle">APOS: Proof before trust</title><desc id="bDesc">A graphic evidence press stamps the defective commit as blocked, assembles the corrected commit and check record into a proof dossier, and leaves a separate Human decision blank.</desc>
+<rect width="480" height="760" fill="#f2f3ed" /><rect y="285" width="480" height="475" fill="#e5ed28" /><g transform="translate(0 -5)"><text x="32" y="45" class="brand" fill="#123d2b">APOS</text><text x="29" y="143" class="serif" font-size="101" letter-spacing="-6" fill="#123d2b">Proof.</text>
+<text x="34" y="206" class="serif" font-size="43" letter-spacing="-1.5" fill="#123d2b">Before trust.</text>
+<text x="34" y="251" class="t" fill="#123d2b">The commit is the claim.</text><text x="34" y="278" class="t" fill="#123d2b">The record is the proof.</text>
+
+</g><g transform="translate(-302 287) scale(.83)"><path d="M581 0h220v50H581Z" fill="#123d2b" /><path d="M670 31h44v58h-44Z" fill="#123d2b" />
+<path d="M546 63h293l40 45H506Z" fill="#123d2b" /><path d="M506 108h373v19H506Z" fill="#5e785d" />
+<g data-step="0" transform="translate(135 85) scale(.75)"><g transform="translate(364 295) rotate(-13)"><path d="M0 0h146l30 29v102H0Z" fill="#e9c1b1" /><path d="M146 0v29h30" fill="#c79587" /><text x="14" y="41" font-size="18" fill="#722d23">60713440b8</text><path d="m68 58-12 17 15-2-12 19" fill="none" stroke="#9c3a2b" stroke-width="7" /><text x="14" y="112" class="small" fill="#722d23">Boundary defect</text></g></g>
+<g data-step="1" transform="translate(135 85) scale(.75)"><g transform="rotate(-13 432 359)"><rect x="335" y="340" width="196" height="43" fill="#9d382d" /><text x="352" y="370" fill="#fff" font-size="27" font-weight="700">BLOCKED</text></g></g>
+
+<g data-step="2" data-move="true"><g transform="translate(567 143) rotate(7 150 140)"><path d="M-12 15h274v254H-12Z" fill="#698969" /><path d="M1 3h274v254H1Z" fill="#b2c5a0" /><path d="M15-9h274v254H15Z" fill="#fffef5" /><path d="M15-9h274v48H15Z" fill="#123d2b" /><text x="34" y="22" fill="#fffef5" font-size="24" font-weight="700">Commit / e5bdbca45b</text><text x="36" y="80" fill="#123d2b" font-size="22">Exact revision</text><text x="36" y="113" fill="#123d2b" class="t">Boundary corrected</text><path d="m243 68 8 9 15-21" fill="none" stroke="#247351" stroke-width="6" /><path d="M35 133h234v3H35Z" fill="#dce3cf" />
+<g data-step="3"><text x="36" y="168" fill="#123d2b" font-size="22">Checks + logs</text><text x="36" y="199" fill="#123d2b" class="t">Recorded with this commit</text><circle cx="252" cy="168" r="17" fill="#247351" /><path d="m244 168 6 6 11-14" fill="none" stroke="#fff" stroke-width="4" /></g>
+<path d="M-1-12v275" stroke="#123d2b" stroke-width="13" stroke-dasharray="7 20" /></g></g>
+<g data-step="3"><g transform="rotate(-5 476 444)"><path d="M386 420h180v43H386Z" fill="#123d2b" /><text x="397" y="448" fill="#e5ed28" font-size="22" font-weight="700">CHECKS PASS</text></g></g>
+<g data-step="4"><path d="M579 420h345v43H579Z" fill="#f2f3ed" /><text x="595" y="448" fill="#123d2b" class="t">Human decision:</text><path d="M755 433h19v18h-19Z" fill="none" stroke="#123d2b" stroke-width="3" /><text x="785" y="448" fill="#123d2b" class="t">Pending</text></g>
+</g></svg>

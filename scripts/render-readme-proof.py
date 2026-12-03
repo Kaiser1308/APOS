@@ -25,21 +25,22 @@ def font(size, mono=False, bold=False):
 
 
 def frame(number, title, lines, footer, accent=INK):
-    image = Image.new("RGB", (720, 560), BG)
+    image = Image.new("RGB", (640, 560), BG)
     draw = ImageDraw.Draw(image)
     draw.text((28, 22), "APOS  /  PROOF IN MOTION", fill=MUTED, font=font(16, bold=True))
     draw.text((28, 60), title, fill=accent, font=font(30, bold=True))
     draw.text((28, 116), "ts-orders  /  GOAL-001  /  WP-MAIN", fill=MUTED, font=font(17, mono=True))
-    draw.line((28, 150, 692, 150), fill="#565e53", width=1)
+    draw.line((28, 150, 612, 150), fill="#565e53", width=1)
     y = 174
     for text, color in lines:
-        for line in textwrap.wrap(text, 43, replace_whitespace=False) or [""]:
-            draw.text((28, y), line, fill=color, font=font(24, mono=True))
-            y += 33
+        for line in textwrap.wrap(text, 36, replace_whitespace=False, break_long_words=False) or [""]:
+            size = min(26, int(584 / max(1, len(line)) / 0.603))
+            draw.text((28, y), line, fill=color, font=font(size, mono=True))
+            y += 35
         y += 5
     assert y <= 503, (title, y)
     draw.text((28, 520), footer, fill=MUTED, font=font(16))
-    draw.text((660, 22), f"{number}/6", fill=MUTED, font=font(16))
+    draw.text((580, 22), f"{number}/6", fill=MUTED, font=font(16))
     return image
 
 
@@ -105,4 +106,4 @@ hero = f'''<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" view
 <text x="720" y="409" fill="{MUTED}">LOGS RETAINED</text>
 </g></svg>'''
 (ASSETS / "hero.svg").write_text(hero)
-print(f"proof.gif: 720x560, 6 frames, 16.5s, one play, {(ASSETS / 'proof.gif').stat().st_size} bytes")
+print(f"proof.gif: 640x560, 6 frames, 16.5s, one play, {(ASSETS / 'proof.gif').stat().st_size} bytes")

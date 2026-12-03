@@ -90,7 +90,7 @@ drawn from the real run, wrapped for readability. The one-word agent claim is
 explicitly illustrative. The code change is excerpted from the real diff, with
 its trailing `throw` omitted. Captions are editorial, not CLI output. Durations
 are edited: 2 / 2.5 / 4 / 2 / 3 / 3 seconds, **16.5 seconds total**, six frames,
-720×560, one play, no loop extension, flashing or moving text. It rests on an
+640×560, one play, no loop extension, flashing or moving text. It rests on an
 evidence summary; `../proof-static.png` provides that frame separately. The
 README supplies equivalent prose and complete alt text. GitHub accessibility
 settings can disable animated-image autoplay; the content does not rely on it.

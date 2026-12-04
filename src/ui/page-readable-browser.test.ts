@@ -82,7 +82,7 @@ it.skipIf(!browserPath)(
         /R-1|AC-1|CHK-1|brief\.md|red-green/,
       );
       expect(await b.evaluate('document.querySelector(".requirement-list").innerText')).toContain(
-        'Xem điều kiện cần đáp ứng',
+        'Điều kiện, nguồn và chi tiết',
       );
       await b.click('Xem điều kiện cần đáp ứng');
       expect(await b.evaluate('document.querySelector(".requirement-list").innerText')).toContain(
@@ -218,7 +218,7 @@ it.skipIf(!browserPath)(
       ])
         expect(visible).toContain(text);
       expect(visible).not.toMatch(/R-\d|AC-\d|CHK-\d|private|brief.md|red-green|[a-f0-9]{40}/);
-      expect(visible).toContain('Điều kiện được liên kết: Điều kiện dễ hiểu');
+      expect(visible).not.toContain('Điều kiện dễ hiểu');
       expect(await b.evaluate('document.querySelector(".requirement-list details").open')).toBe(false);
       await b.evaluate('document.querySelector(".requirement-list details summary").focus()');
       await b.command('Input.dispatchKeyEvent', {
@@ -229,6 +229,7 @@ it.skipIf(!browserPath)(
       });
       await b.command('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
       expect(await b.evaluate('document.querySelector(".requirement-list details").open')).toBe(true);
+      await b.click('Xem điều kiện cần đáp ứng');
       expect(await b.evaluate('document.querySelector(".requirement-list").innerText')).toContain(
         'Điều kiện dễ hiểu 0',
       );

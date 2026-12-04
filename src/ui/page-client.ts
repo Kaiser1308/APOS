@@ -24,7 +24,7 @@ export const CLIENT = String.raw`
     if (!fromHash) history.pushState(null, '', '#' + id);
     closeMenu(); render(); focusHeading(); loadDetail();
   }
-  function backToList() { var scroll = state.listScroll; navigate(state.returnPage); window.scrollTo(0, scroll); }
+  function backToList() { var scroll = state.listScroll; navigate(state.returnPage); window.scrollTo(0, scroll);animateReading(); }
   function focusHeading() { var title = view.querySelector('h1'); if (title) title.focus({ preventScroll: true }); }
   function closeMenu() { document.getElementById('nav').classList.remove('open'); document.getElementById('menu').setAttribute('aria-expanded', 'false'); }
   function route() {
@@ -79,7 +79,15 @@ export const CLIENT = String.raw`
     }).catch(function (error) { if (id === state.goal && generation === historyGeneration) state.historyError = error.message; }).finally(function () { if (id === state.goal && generation === historyGeneration) { state.historyLoading = false; render(); } });
   }
   function openSource(version) { if (!state.resource) state.resourceReturnScroll = window.scrollY; openResource({ kind: 'source', version: version }); }
-  function openResource(resource) { resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); if(state.resource && state.resource.parentResource && !resource.parentResource){resource.parentResource=state.resource.parentResource;resource.parentFocus=state.resource.parentFocus;resource.parentScroll=state.resource.parentScroll;} resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource(); }
+  var readingAnimation, readingMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  readingMotion.addEventListener('change',function(event){if(event.matches && readingAnimation)readingAnimation.cancel();});
+  function animateReading() {
+    if(readingAnimation)readingAnimation.cancel();
+    if(readingMotion.matches)return;
+    var target=view.querySelector('.evidence-detail')||document.getElementById('resource-title')||view.querySelector('.requirement-list');
+    if(target)readingAnimation=target.animate([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:160,easing:'ease-out'});
+  }
+  function openResource(resource) { resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); if(state.resource && state.resource.parentResource && !resource.parentResource){resource.parentResource=state.resource.parentResource;resource.parentFocus=state.resource.parentFocus;resource.parentScroll=state.resource.parentScroll;} resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource();animateReading(); }
   function loadResource() {
     var id = state.goal, resource = state.resource, generation = ++resourceGeneration;
     if (!id || !resource) return;
@@ -94,7 +102,7 @@ export const CLIENT = String.raw`
       resource.error = error.message; render();
     });
   }
-  function closeResource() { var old=state.resource, focus=old && (old.parentResource ? old.parentFocus : old.returnFocus), scroll=old && old.parentResource ? old.parentScroll : state.resourceReturnScroll; dismissResource(); if(old && old.parentResource)state.resource=old.parentResource; render(); var target = Array.from(view.querySelectorAll('[data-focus]')).find(function (el) { return el.dataset.focus === focus; }); if (target) target.focus({ preventScroll: true }); window.scrollTo(0, scroll); }
+  function closeResource() { var old=state.resource, focus=old && (old.parentResource ? old.parentFocus : old.returnFocus), scroll=old && old.parentResource ? old.parentScroll : state.resourceReturnScroll; dismissResource(); if(old && old.parentResource)state.resource=old.parentResource; render(); var target = Array.from(view.querySelectorAll('[data-focus]')).find(function (el) { return el.dataset.focus === focus; }); if (target) target.focus({ preventScroll: true }); window.scrollTo(0, scroll);if(target && old && old.kind==='evidence' && (old.returnWidth!==innerWidth || old.returnHeight!==innerHeight)){var rect=target.getBoundingClientRect();if(rect.top<0 || rect.bottom>innerHeight)target.scrollIntoView({block:'nearest'});}animateReading(); }
   function renderHeader() {
     var s = state.snap;
     document.getElementById('read').textContent = s ? 'Read ' + timestamp(s.readAt) : 'Reading controller…';

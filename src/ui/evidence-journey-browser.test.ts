@@ -94,6 +94,7 @@ it.skipIf(!browserPath)(
       await b.click('Xem chi tiết');
       await b.until('document.querySelector(".requirement-list") !== null');
       expect(await b.evaluate('document.querySelector("main").innerText')).toContain('Cần xem kết quả đã ghi.');
+      await b.click('Giới hạn và phần cần người quyết định');
       expect(await b.evaluate('document.querySelector("main").innerText')).toContain(
         'Vai trò theo hồ sơ: Nhóm thực hiện',
       );

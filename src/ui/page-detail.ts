@@ -2,19 +2,11 @@
 export const DETAIL = String.raw`
   function overview(g) {
     var box = h('div');
-    box.appendChild(requestContext(g));
-    box.appendChild(deliveryContext(g));
-    if (g.status === 'blocked') box.appendChild(readableRecord(g.blocker, 'needs-decision', 'blocker'));
+    box.appendChild(goalAttention(g));
     if (g.status === 'stopped') box.appendChild(notice('Stopped by the Human.'));
     if (g.legacy) box.appendChild(notice(LEGACY_NOTE + ': this archived Goal cannot run again.' + (g.legacyOutcome ? ' Recorded outcome: ' + g.legacyOutcome : '')));
     var warnings = Array.from(new Set(g.gates.flatMap(function (gate) { return gate.warnings || []; })));
     warnings.forEach(function (text) { box.appendChild(notice(humanText(text))); });
-    box.appendChild(disclosure('execution-facts', 'Chi tiết vận hành', [h('div', { class: 'facts' }, [
-      h('div', null, [small('Holder'), h('strong', { text: g.holder || 'Unknown' })]),
-      h('div', null, [small('Packages green'), h('strong', { text: g.packages.green + ' / ' + g.packages.total })]),
-      h('div', null, [small('Red submits · busiest package'), h('strong', { text: g.attempts + (g.appetite ? ' / ' + g.appetite.maxAttempts : '') })]),
-      h('div', null, [small('Wall time since selection'), h('strong', { text: g.elapsedMinutes + (g.appetite ? ' / ' + g.appetite.maxWallMinutes : '') + ' min' })])
-    ])]));
     var packages = panel('Work packages · dependencies', [g.packageList.length ? h('ul', { class: 'dependency-list', 'aria-label': 'Work package dependency graph' }, g.packageList.map(function (p) {
       return h('li', { id: 'package-' + p.id }, [h('strong', { class: 'mono', text: p.id + ' ' }), chip(p.status), h('p', { text: p.outcome }), small(p.owner + ' · red submits ' + p.attempts), small('Depends on: ' + (p.dependencies.join(', ') || 'none')), p.blocker ? notice(readable(p.blocker), true) : null, list(p.findings || []), button('Inspect gates for ' + p.id, function () { state.scope = p.id; changeTab('gates'); })]);
     })) : empty('No work packages recorded.') ]);
@@ -28,11 +20,21 @@ export const DETAIL = String.raw`
       if (report.exceptions.length) { assurance.appendChild(h('h3', { text: 'Recorded exceptions' })); assurance.appendChild(list(report.exceptions.map(function (item) { return item.kind + ' · ' + item.ref + ' · ' + item.by + ': ' + item.reason; }))); }
     }
     assurance.appendChild(disclosure('assurance-complete', 'Complete assurance record', [h('pre', { class: 'assurance', tabindex: '0', 'aria-label': 'Complete assurance record', text: g.assuranceText })]));
-    box.appendChild(requirementView(g));
-    box.appendChild(decisionContext(g));
-    box.appendChild(disclosure('assurance-packages', 'Xem mức bảo đảm và các phần việc', [h('div', { class: 'overview-grid' }, [assurance, packages])]));
-    box.appendChild(disclosure('recorded-findings', 'Ghi nhận trong quá trình làm việc', [panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')])]));
-    box.appendChild(disclosure('recorded-reviews', 'Nhận xét đã ghi', [panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')])]));
+    var secondary=h('aside',{class:'overview-secondary','aria-label':'Ngữ cảnh và hồ sơ đã ghi'});
+    var workspace=h('div',{class:'requirement-overview'},[requirementView(g),secondary]);box.appendChild(workspace);
+    secondary.appendChild(disclosure('execution-facts', 'Chi tiết vận hành', [h('div', { class: 'facts' }, [
+      h('div', null, [small('Holder'), h('strong', { text: g.holder || 'Unknown' })]),
+      h('div', null, [small('Packages green'), h('strong', { text: g.packages.green + ' / ' + g.packages.total })]),
+      h('div', null, [small('Red submits · busiest package'), h('strong', { text: g.attempts + (g.appetite ? ' / ' + g.appetite.maxAttempts : '') })]),
+      h('div', null, [small('Wall time since selection'), h('strong', { text: g.elapsedMinutes + (g.appetite ? ' / ' + g.appetite.maxWallMinutes : '') + ' min' })])
+    ])]));
+
+    secondary.appendChild(disclosure('request-context','Phạm vi và yêu cầu gốc',[requestContext(g)]));
+    secondary.appendChild(disclosure('delivery-context','Bản nộp và kết quả đã ghi nhận',[deliveryContext(g)]));
+    secondary.appendChild(disclosure('decision-context','Giới hạn và phần cần người quyết định',[decisionContext(g)]));
+    secondary.appendChild(disclosure('assurance-packages', 'Xem mức bảo đảm và các phần việc', [h('div', { class: 'overview-grid' }, [assurance, packages])]));
+    secondary.appendChild(disclosure('recorded-findings', 'Ghi nhận trong quá trình làm việc', [panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')])]));
+    secondary.appendChild(disclosure('recorded-reviews', 'Nhận xét đã ghi', [panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')])]));
     return box;
   }
   function storyView() {
@@ -123,12 +125,11 @@ export const DETAIL = String.raw`
     var g = state.detail;
     if (!g) { view.appendChild(heading(state.goal)); view.appendChild(empty(state.detailError ? 'Goal unavailable.' : 'Loading Goal…')); if (state.detailError) { view.appendChild(notice(state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); } return; }
     view.appendChild(heading(humanText(g.outcome) || 'Công việc đã ghi nhận'));
-    view.appendChild(disclosure('goal-identity', 'Chi tiết kỹ thuật của công việc', [h('span', { class: 'mono', text: g.id + ' ' }), chip(g.status), small((g.mode || 'No proposal') + ' · ' + (g.setupVersion ? 'setup v' + g.setupVersion : 'no setup'))]));
-    view.appendChild(small('Last event ' + timestamp(g.lastEventAt)));
+    view.appendChild(h('div',{class:'detail-tools'},[disclosure('goal-identity', 'Chi tiết kỹ thuật của công việc', [h('span', { class: 'mono', text: g.id + ' ' }), chip(g.status), small((g.mode || 'No proposal') + ' · ' + (g.setupVersion ? 'setup v' + g.setupVersion : 'no setup')),small('Last event '+timestamp(g.lastEventAt))]),!state.resource ? button('Source document',function(){openSource(1);},{'data-focus':'goal-source-document'}) : null]));
+
     if (g.status === 'verified') view.appendChild(notice('Human outcome decision pending. Verified is not closed.'));
     if (state.detailError) { view.appendChild(notice('Goal refresh failed. Last read ' + timestamp(state.detailReadAt) + '. ' + state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); }
     view.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Goal sections' }, [['overview','Overview'],['story','Story'],['gates','Gates & logs'],['timeline','Timeline']].map(function (tab) { return button(tab[1], function () { state.scope = null; changeTab(tab[0]); }, { 'aria-current': state.tab === tab[0] ? 'page' : 'false', 'data-focus': 'tab-' + tab[0] }); })));
-    if (!state.resource) view.appendChild(button('Source document', function () { openSource(1); }, { 'data-focus': 'goal-source-document' }));
     view.appendChild(state.resource ? resourceView() : state.tab === 'overview' ? overview(g) : state.tab === 'story' ? storyView() : state.tab === 'gates' ? gatesView(g) : timelineView());
   }
 `;

@@ -71,12 +71,14 @@ export const EVIDENCE = String.raw`
         if(check.recordedStatus){var recorded=check.recordedStatus==='manual-pending'||check.recordedStatus==='needs-human'?'manual':check.recordedStatus;item.appendChild(small('Kết quả gốc đã ghi: '+(EVIDENCE_LABELS[recorded]||check.recordedStatus)));}
         if(check.limitation)item.appendChild(notice(check.limitation));
         if(check.freshness==='stale')item.appendChild(notice('Bằng chứng không còn khớp bản hiện tại; kết quả trước đây vẫn được giữ trong hồ sơ.'));
-        var gate=(resource.gates||[]).find(function(g){return g.scope===check.scope && g.commit===check.commit && (!check.gateId || g.gateId===check.gateId) && g.checks.some(function(k){return k.checkId===check.id;});});
+        var candidates=typeof check.gateId==='string' && check.gateId.trim() ? (resource.gates||[]).filter(function(g){return g.scope===check.scope && g.commit===check.commit && g.gateId===check.gateId && g.checks.some(function(k){return k.checkId===check.id;});}) : [];
+        var gate=candidates.length===1 ? candidates[0] : null;
         // evidence() sets recordedStatus only for an actual bound CheckResult, never a missing proof placeholder.
-        var original=check.recordedStatus && gate && gate.checks.find(function(k){return k.checkId===check.id;});
+        var matches=check.recordedStatus && gate ? gate.checks.filter(function(k){return k.checkId===check.id;}) : [];
+        var original=matches.length===1 ? matches[0] : null;
         item.appendChild(small(check.recordedStatus && check.commit ? 'Bằng chứng gắn với một bản được kiểm tra đã ghi nhận; mã bản được giữ trong chi tiết kỹ thuật.' : check.commit ? 'Có định danh bản kiểm tra chung, nhưng chưa có kết quả được liên kết cho điều kiện này.' : 'Chưa có bản được kiểm tra để gắn bằng chứng này.'));
         if(original && original.logs.length)original.logs.forEach(function(log,li){item.appendChild(button('Đọc log kiểm tra'+(original.logs.length>1?(log.role==='base'?' bản nền':' bản nộp'):''),function(){openEvidenceChild({kind:'log',sha:log.logSha256,role:log.role,exitCode:log.exitCode,timedOut:log.timedOut,commit:gate.commit,scope:gate.scope,checkId:check.id});},{'data-focus':'evidence-log-'+ci+'-'+index+'-'+li}));});
-        else item.appendChild(small('Không có log liên kết chính xác trong bản ghi này. Xem lý do và giới hạn; không thay bằng log của kiểm tra khác.'));
+        else item.appendChild(small('Không có log liên kết chính xác và duy nhất trong bản ghi này. Có thể thiếu hoặc không khớp định danh; xem lý do và giới hạn, không thay bằng log của kiểm tra khác.'));
         item.appendChild(disclosure('evidence-check-'+ci+'-'+index,'Chi tiết kỹ thuật của kiểm tra',[h('pre',{text:JSON.stringify(check,null,2),tabindex:'0'})]));section.appendChild(item);
       });
       if((c.relatedToolChecks||[]).length)section.appendChild(disclosure('evidence-other-'+ci,'Kết quả khác của cùng công cụ',[list(c.relatedToolChecks.map(function(k){return k.reason;}))]));

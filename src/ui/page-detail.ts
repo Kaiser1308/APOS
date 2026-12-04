@@ -55,11 +55,12 @@ export const DETAIL = String.raw`
     });
     return box;
   }
-  function gatesView(g) {
+  function gatesView(g, nested) {
     var box = h('div');
     box.appendChild(h('p', { class: 'muted', text: 'Separate Goal, package and post-merge results. Each applies only to its recorded commit.' }));
-    if (state.scope) box.appendChild(button('Show all gate scopes', function () { state.scope = null; render(); }));
-    var gates = g.gates.filter(function (gate) { return !state.scope || state.scope === gate.scope; });
+    if (!nested && state.scope) box.appendChild(button('Show all gate scopes', function () { state.scope = null; render(); }));
+    var scope=nested ? nested.scope : state.scope;
+    var gates = g.gates.filter(function (gate) { return !scope || scope === gate.scope; });
     if (!gates.length) box.appendChild(empty('No gate has run for this scope.'));
     gates.forEach(function (gate) {
       var title = gate.scope === 'goal' ? 'Goal gate' : gate.scope === 'close' ? 'Close-stage gate' : gate.scope === 'post-merge' ? 'Post-merge gate' : 'Package gate · ' + gate.scope;
@@ -73,8 +74,8 @@ export const DETAIL = String.raw`
         if (c.newFailures.length) kids.push(h('pre', { text: 'New failures:\n' + c.newFailures.join('\n') }));
         kids.push(h('div', { class: 'inline' }, c.logs.map(function (log) {
           return button(log.role + ' log · exit ' + (log.exitCode == null ? '—' : log.exitCode) + (log.timedOut ? ' · timed out' : ''), function () {
-            state.expanded.add(key); state.resourceReturnScroll = window.scrollY;
-            openResource({ kind: 'log', sha: log.logSha256, role: log.role, exitCode: log.exitCode, timedOut: log.timedOut, commit: gate.commit, scope: gate.scope, checkId: c.checkId });
+            state.expanded.add(key); if(!nested)state.resourceReturnScroll = window.scrollY;
+            (nested ? openEvidenceChild : openResource)({ kind: 'log', sha: log.logSha256, role: log.role, exitCode: log.exitCode, timedOut: log.timedOut, commit: gate.commit, scope: gate.scope, checkId: c.checkId });
           }, { 'data-focus': 'log-' + key + '-' + log.role + '-' + log.logSha256 });
         })));
         var item = disclosure(key, c.checkId + ' · ' + c.status, kids); item.className = 'check';
@@ -107,13 +108,14 @@ export const DETAIL = String.raw`
   function resourceView() {
     var r = state.resource, box = h('section');
     if(r.kind==='evidence')return requirementEvidenceResource(r);
+    if(r.kind==='package-gates'){box.appendChild(h('h2',{id:'resource-title',tabindex:'-1','data-focus':'resource-title',text:'Kết quả phần việc liên kết'}));box.appendChild(gatesView({gates:r.gates},r));box.appendChild(button('Quay lại bằng chứng của yêu cầu',closeResource,{'data-focus':'package-evidence-back'}));return box;}
     box.appendChild(h('h2', { id: 'resource-title', tabindex: '-1', 'data-focus': 'resource-title', text: r.kind === 'log' ? r.role + ' log' : 'Source document · version ' + r.version }));
     if (r.kind === 'log') box.appendChild(kv([['Scope / check', r.scope + ' / ' + r.checkId], ['Delivery commit', h('code', { text: r.commit })], ['Recorded SHA-256', h('code', { text: r.sha })], ['Run', 'Exit ' + (r.exitCode == null ? 'unknown' : r.exitCode) + ' · timed out: ' + r.timedOut]]));
     else box.appendChild(sourceControls(r));
     if (r.error) { box.appendChild(notice((r.kind === 'log' ? 'Log unavailable. Unverified content withheld. ' : 'Source unavailable. ') + r.error, true)); box.appendChild(retry('Retry document', function () { loadResource(); })); }
     else if (r.text == null) box.appendChild(empty('Loading document…'));
     else box.appendChild(h('pre', { text: r.text, tabindex: '0', 'aria-label': r.kind === 'log' ? 'Verified log content' : 'Source content' }));
-    box.appendChild(button(r.parentResource ? 'Quay lại bằng chứng của yêu cầu' : r.kind === 'log' ? 'Back to gate checks' : 'Back to Goal', closeResource, { class: 'back' }));
+    box.appendChild(button(r.parentResource ? (r.parentResource.kind==='package-gates' ? 'Quay lại kết quả phần việc' : 'Quay lại bằng chứng của yêu cầu') : r.kind === 'log' ? 'Back to gate checks' : 'Back to Goal', closeResource, { class: 'back' }));
     return box;
   }
   function renderDetail(view) {

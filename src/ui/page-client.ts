@@ -83,7 +83,7 @@ export const CLIENT = String.raw`
   function loadResource() {
     var id = state.goal, resource = state.resource, generation = ++resourceGeneration;
     if (!id || !resource) return;
-    if(resource.kind==='evidence')return;
+    if(resource.kind==='evidence'||resource.kind==='package-gates')return;
     resource.error = null; resource.text = null; render();
     var path = goalPath(id) + (resource.kind === 'log' ? '/gate-log/' + resource.sha : '/source/' + resource.version);
     get(path).then(function (text) {

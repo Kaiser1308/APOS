@@ -34,9 +34,9 @@ const requirements = Array.from({ length: 8 }, (_, index) => ({
         })),
 }));
 
-it.skipIf(!browserPath)(
-  'keeps a compact original-order list, selected desktop evidence and newest keyboard navigation without motion on refresh',
-  async () => {
+it.skipIf(!browserPath).each([0, 250])(
+  'keeps selected evidence, cancellation and refresh semantics with %ims delayed animation observation',
+  async observationDelay => {
     let refreshed = false;
     const b = await browserFixture((url, res) => {
       if (url.pathname === '/api/goals/GOAL-A')
@@ -61,6 +61,9 @@ it.skipIf(!browserPath)(
         deviceScaleFactor: 1,
         mobile: false,
       });
+      await b.command('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+      });
       await b.click('Xem chi tiết');
       await b.until('document.querySelector(".requirement-list") !== null');
       expect(
@@ -79,12 +82,45 @@ it.skipIf(!browserPath)(
       expect(
         await b.evaluate('document.querySelector("[aria-current=true][data-focus=requirement-R-0-evidence]") !== null'),
       ).toBe(true);
-      const motion = await b.evaluate<{ duration: number; previous: string; newest: string }>(`(()=>{
-      var first=document.querySelector('[data-focus=requirement-R-1-evidence]');first.focus();first.click();
-      var previous=document.getAnimations()[0];
-      var last=document.querySelector('[data-focus=requirement-R-7-evidence]');last.focus();last.click();
-      return {duration:document.getAnimations()[0]?.effect.getTiming().duration,previous:previous.playState,newest:document.querySelector('.evidence-detail>h3').textContent};
-    })()`);
+      // Capture the real native Animation before render/CI load can outlive its 160ms duration.
+      // Pause only test-observed animations; product cancellation must still make the previous one idle.
+      expect(
+        await b.evaluate(`(()=>{
+        window.layoutAnimations=[];window.nativeLayoutAnimate=Element.prototype.animate;
+        Element.prototype.animate=function(...args){
+          var animation=window.nativeLayoutAnimate.apply(this,args);
+          window.layoutAnimations.push({animation:animation,initialState:animation.playState,duration:animation.effect.getTiming().duration});
+          animation.pause();return animation;
+        };
+        var first=document.querySelector('[data-focus=requirement-R-1-evidence]');first.focus();first.click();
+        return window.layoutAnimations.length;
+      })()`),
+      ).toBe(1);
+      if (observationDelay) await b.evaluate('new Promise(resolve=>setTimeout(resolve,' + observationDelay + '))');
+      expect(await b.evaluate('window.layoutAnimations[0].initialState')).toBe('running');
+      expect(await b.evaluate('window.layoutAnimations[0].duration')).toBe(160);
+      expect(await b.evaluate('window.layoutAnimations[0].animation.playState')).toBe('paused');
+      const motion = await b.evaluate<{
+        duration: number;
+        previous: string;
+        newest: string;
+        initialState: string;
+        count: number;
+        focus: string;
+      }>(`(()=>{
+        var last=document.querySelector('[data-focus=requirement-R-7-evidence]');last.focus();last.click();
+        var previous=window.layoutAnimations[0], current=window.layoutAnimations[1];
+        return {count:window.layoutAnimations.length,duration:current.duration,initialState:current.initialState,previous:previous.animation.playState,newest:document.querySelector('.evidence-detail>h3').textContent,focus:document.activeElement.id};
+      })()`);
+      expect(motion.count).toBe(2);
+      expect(motion.initialState).toBe('running');
+      expect(motion.focus).toBe('resource-title');
+      expect(
+        await b.evaluate(`(()=>{
+        Element.prototype.animate=window.nativeLayoutAnimate;
+        var current=window.layoutAnimations[1].animation;current.play();return current.finished.then(()=>current.playState==='finished');
+      })()`),
+      ).toBe(true);
       expect(motion.duration).toBe(160);
       expect(motion.previous).toBe('idle');
       expect(motion.newest).toBe(long);

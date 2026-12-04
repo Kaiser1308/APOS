@@ -141,9 +141,7 @@
         "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "result": "green",
         "at": "2026-12-04T08:00:00.000Z",
-        "warnings": [
-          "Synthetic data, not a recorded production outcome. Shipped-order coverage is missing."
-        ],
+        "warnings": ["Synthetic data, not a recorded production outcome. Shipped-order coverage is missing."],
         "checks": [
           {
             "checkId": "CHK-BOUNDARY",

@@ -17,6 +17,7 @@ type CheckEvidence = {
   recordedStatus?: CheckResult['status'];
   staleReason?: string;
   limitation?: string;
+  gateId?: string;
 };
 const aggregate = (statuses: Status[]): Status => {
   for (const status of ['stale', 'fail', 'missing', 'unverifiable', 'manual'] as const)
@@ -62,6 +63,7 @@ export function requirementEvidence(state: GoalState) {
       status: outdated ? 'stale' : check ? statusOf(check) : 'missing',
       scope,
       commit: gate?.deliveryCommit,
+      gateId: gate?.gateId,
       freshness: outdated ? 'stale' : 'current',
       recordedStatus: check?.status,
       reason: check?.reason ?? 'Chưa có kết quả kiểm tra được liên kết trong bản ghi.',

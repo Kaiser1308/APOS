@@ -7,6 +7,7 @@ import { draftGateDetail } from '../domain/bugfix.js';
 import { buildInbox, type InboxItem } from '../app/inbox.js';
 import type { ReadOnlyJournal } from '../store/readonly-journal.js';
 import { requirementEvidence } from './requirement-evidence.js';
+import { evidenceContext } from './evidence-context.js';
 
 export type Holder = 'human' | 'lead' | 'done';
 /** Who has the ball. Typed over every status, so a new status cannot ship without a holder. */
@@ -202,6 +203,7 @@ export function findGateLog(state: GoalState, logSha256: string): string | undef
 }
 
 export type GoalDetail = GoalRow & {
+  evidenceContext: ReturnType<typeof evidenceContext>;
   requirements: ReturnType<typeof requirementEvidence>;
   requirementCount: number;
   packageList: {
@@ -246,6 +248,7 @@ export function buildGoalDetail(
     ...row(repo, state, options.now ?? new Date()),
     requirementCount: state.spec.requirements.length,
     requirements: requirementEvidence(state),
+    evidenceContext: evidenceContext(state),
     packageList: Object.values(state.packages ?? {}).map(item => ({
       id: item.spec.id,
       status: item.status,

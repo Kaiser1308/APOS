@@ -218,7 +218,8 @@ it.skipIf(!browserPath)(
       ])
         expect(visible).toContain(text);
       expect(visible).not.toMatch(/R-\d|AC-\d|CHK-\d|private|brief.md|red-green|[a-f0-9]{40}/);
-      expect(visible).not.toContain('Điều kiện dễ hiểu');
+      expect(visible).toContain('Điều kiện được liên kết: Điều kiện dễ hiểu');
+      expect(await b.evaluate('document.querySelector(".requirement-list details").open')).toBe(false);
       await b.evaluate('document.querySelector(".requirement-list details summary").focus()');
       await b.command('Input.dispatchKeyEvent', {
         type: 'keyDown',

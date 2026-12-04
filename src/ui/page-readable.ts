@@ -80,11 +80,13 @@ export const READABLE = String.raw`
     return [chip(label), h('p', { text: reason })];
   }
   function requirementView(g) {
-    var box = panel('Yêu cầu và bằng chứng', [small('Kết quả kiểm tra chưa thay thế xác nhận cuối cùng của anh.')]); box.classList.add('requirement-list');
+    var box = panel('3. Yêu cầu và bằng chứng APOS', [small('Kết quả kiểm tra chưa thay thế xác nhận cuối cùng của anh.')]); box.classList.add('requirement-list');
     (g.requirements || []).forEach(function (r) {
       var key = 'requirement-' + r.id;
       var kids = [h('h3', { text: humanText(r.text) || 'Yêu cầu đã ghi nhận' })].concat(evidenceSummary(r, g));
       if (r.exclusionReason) kids.push(h('p', { text: humanText(r.exclusionReason) }));
+      if(!r.criteria.length && r.disposition!=='excluded')kids.push(small('Chưa có điều kiện nghiệm thu liên kết với yêu cầu này; chưa thể tìm kiểm tra chứng minh nó.'));
+      if(r.criteria.length)kids.push(list(r.criteria.map(function(c){return 'Điều kiện được liên kết: '+c.text+' · '+(EVIDENCE_LABELS[c.status]||EVIDENCE_LABELS.missing);})),button('Xem bằng chứng của yêu cầu',function(){openRequirementEvidence(r);},{'data-focus':key+'-evidence'}));
       var criteria = [];
       r.criteria.forEach(function (c) {
         var content = [h('h4', { text: humanText(c.text) || 'Điều kiện đã ghi nhận' })].concat(evidenceSummary(c, g));

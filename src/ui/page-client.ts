@@ -79,10 +79,11 @@ export const CLIENT = String.raw`
     }).catch(function (error) { if (id === state.goal && generation === historyGeneration) state.historyError = error.message; }).finally(function () { if (id === state.goal && generation === historyGeneration) { state.historyLoading = false; render(); } });
   }
   function openSource(version) { if (!state.resource) state.resourceReturnScroll = window.scrollY; openResource({ kind: 'source', version: version }); }
-  function openResource(resource) { resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource(); }
+  function openResource(resource) { resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); if(state.resource && state.resource.parentResource && !resource.parentResource){resource.parentResource=state.resource.parentResource;resource.parentFocus=state.resource.parentFocus;resource.parentScroll=state.resource.parentScroll;} resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource(); }
   function loadResource() {
     var id = state.goal, resource = state.resource, generation = ++resourceGeneration;
     if (!id || !resource) return;
+    if(resource.kind==='evidence')return;
     resource.error = null; resource.text = null; render();
     var path = goalPath(id) + (resource.kind === 'log' ? '/gate-log/' + resource.sha : '/source/' + resource.version);
     get(path).then(function (text) {
@@ -93,7 +94,7 @@ export const CLIENT = String.raw`
       resource.error = error.message; render();
     });
   }
-  function closeResource() { var focus = state.resource && state.resource.returnFocus; dismissResource(); render(); var target = Array.from(view.querySelectorAll('[data-focus]')).find(function (el) { return el.dataset.focus === focus; }); if (target) target.focus({ preventScroll: true }); window.scrollTo(0, state.resourceReturnScroll); }
+  function closeResource() { var old=state.resource, focus=old && (old.parentResource ? old.parentFocus : old.returnFocus), scroll=old && old.parentResource ? old.parentScroll : state.resourceReturnScroll; dismissResource(); if(old && old.parentResource)state.resource=old.parentResource; render(); var target = Array.from(view.querySelectorAll('[data-focus]')).find(function (el) { return el.dataset.focus === focus; }); if (target) target.focus({ preventScroll: true }); window.scrollTo(0, scroll); }
   function renderHeader() {
     var s = state.snap;
     document.getElementById('read').textContent = s ? 'Read ' + timestamp(s.readAt) : 'Reading controller…';

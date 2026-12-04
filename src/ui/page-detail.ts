@@ -2,6 +2,8 @@
 export const DETAIL = String.raw`
   function overview(g) {
     var box = h('div');
+    box.appendChild(requestContext(g));
+    box.appendChild(deliveryContext(g));
     if (g.status === 'blocked') box.appendChild(readableRecord(g.blocker, 'needs-decision', 'blocker'));
     if (g.status === 'stopped') box.appendChild(notice('Stopped by the Human.'));
     if (g.legacy) box.appendChild(notice(LEGACY_NOTE + ': this archived Goal cannot run again.' + (g.legacyOutcome ? ' Recorded outcome: ' + g.legacyOutcome : '')));
@@ -27,6 +29,7 @@ export const DETAIL = String.raw`
     }
     assurance.appendChild(disclosure('assurance-complete', 'Complete assurance record', [h('pre', { class: 'assurance', tabindex: '0', 'aria-label': 'Complete assurance record', text: g.assuranceText })]));
     box.appendChild(requirementView(g));
+    box.appendChild(decisionContext(g));
     box.appendChild(disclosure('assurance-packages', 'Xem mức bảo đảm và các phần việc', [h('div', { class: 'overview-grid' }, [assurance, packages])]));
     box.appendChild(disclosure('recorded-findings', 'Ghi nhận trong quá trình làm việc', [panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')])]));
     box.appendChild(disclosure('recorded-reviews', 'Nhận xét đã ghi', [panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')])]));
@@ -103,13 +106,14 @@ export const DETAIL = String.raw`
   }
   function resourceView() {
     var r = state.resource, box = h('section');
+    if(r.kind==='evidence')return requirementEvidenceResource(r);
     box.appendChild(h('h2', { id: 'resource-title', tabindex: '-1', 'data-focus': 'resource-title', text: r.kind === 'log' ? r.role + ' log' : 'Source document · version ' + r.version }));
     if (r.kind === 'log') box.appendChild(kv([['Scope / check', r.scope + ' / ' + r.checkId], ['Delivery commit', h('code', { text: r.commit })], ['Recorded SHA-256', h('code', { text: r.sha })], ['Run', 'Exit ' + (r.exitCode == null ? 'unknown' : r.exitCode) + ' · timed out: ' + r.timedOut]]));
     else box.appendChild(sourceControls(r));
     if (r.error) { box.appendChild(notice((r.kind === 'log' ? 'Log unavailable. Unverified content withheld. ' : 'Source unavailable. ') + r.error, true)); box.appendChild(retry('Retry document', function () { loadResource(); })); }
     else if (r.text == null) box.appendChild(empty('Loading document…'));
     else box.appendChild(h('pre', { text: r.text, tabindex: '0', 'aria-label': r.kind === 'log' ? 'Verified log content' : 'Source content' }));
-    box.appendChild(button(r.kind === 'log' ? 'Back to gate checks' : 'Back to Goal', closeResource, { class: 'back' }));
+    box.appendChild(button(r.parentResource ? 'Quay lại bằng chứng của yêu cầu' : r.kind === 'log' ? 'Back to gate checks' : 'Back to Goal', closeResource, { class: 'back' }));
     return box;
   }
   function renderDetail(view) {

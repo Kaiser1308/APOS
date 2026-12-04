@@ -6,13 +6,13 @@ export const DETAIL = String.raw`
     if (g.status === 'stopped') box.appendChild(notice('Stopped by the Human.'));
     if (g.legacy) box.appendChild(notice(LEGACY_NOTE + ': this archived Goal cannot run again.' + (g.legacyOutcome ? ' Recorded outcome: ' + g.legacyOutcome : '')));
     var warnings = Array.from(new Set(g.gates.flatMap(function (gate) { return gate.warnings || []; })));
-    warnings.forEach(function (text) { box.appendChild(notice(text)); });
-    box.appendChild(h('div', { class: 'facts' }, [
+    warnings.forEach(function (text) { box.appendChild(notice(humanText(text))); });
+    box.appendChild(disclosure('execution-facts', 'Chi tiết vận hành', [h('div', { class: 'facts' }, [
       h('div', null, [small('Holder'), h('strong', { text: g.holder || 'Unknown' })]),
       h('div', null, [small('Packages green'), h('strong', { text: g.packages.green + ' / ' + g.packages.total })]),
       h('div', null, [small('Red submits · busiest package'), h('strong', { text: g.attempts + (g.appetite ? ' / ' + g.appetite.maxAttempts : '') })]),
       h('div', null, [small('Wall time since selection'), h('strong', { text: g.elapsedMinutes + (g.appetite ? ' / ' + g.appetite.maxWallMinutes : '') + ' min' })])
-    ]));
+    ])]));
     var packages = panel('Work packages · dependencies', [g.packageList.length ? h('ul', { class: 'dependency-list', 'aria-label': 'Work package dependency graph' }, g.packageList.map(function (p) {
       return h('li', { id: 'package-' + p.id }, [h('strong', { class: 'mono', text: p.id + ' ' }), chip(p.status), h('p', { text: p.outcome }), small(p.owner + ' · red submits ' + p.attempts), small('Depends on: ' + (p.dependencies.join(', ') || 'none')), p.blocker ? notice(readable(p.blocker), true) : null, list(p.findings || []), button('Inspect gates for ' + p.id, function () { state.scope = p.id; changeTab('gates'); })]);
     })) : empty('No work packages recorded.') ]);
@@ -27,9 +27,9 @@ export const DETAIL = String.raw`
     }
     assurance.appendChild(disclosure('assurance-complete', 'Complete assurance record', [h('pre', { class: 'assurance', tabindex: '0', 'aria-label': 'Complete assurance record', text: g.assuranceText })]));
     box.appendChild(requirementView(g));
-    box.appendChild(h('div', { class: 'overview-grid' }, [assurance, packages]));
-    box.appendChild(panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')]));
-    box.appendChild(panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')]));
+    box.appendChild(disclosure('assurance-packages', 'Xem mức bảo đảm và các phần việc', [h('div', { class: 'overview-grid' }, [assurance, packages])]));
+    box.appendChild(disclosure('recorded-findings', 'Ghi nhận trong quá trình làm việc', [panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')])]));
+    box.appendChild(disclosure('recorded-reviews', 'Nhận xét đã ghi', [panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')])]));
     return box;
   }
   function storyView() {
@@ -116,8 +116,8 @@ export const DETAIL = String.raw`
     view.appendChild(button('Back to ' + (state.returnPage === 'goals' ? 'Goals' : state.returnPage === 'plan' ? 'Kế hoạch' : 'Needs you'), backToList, { class: 'back', 'data-focus': 'back-list' }));
     var g = state.detail;
     if (!g) { view.appendChild(heading(state.goal)); view.appendChild(empty(state.detailError ? 'Goal unavailable.' : 'Loading Goal…')); if (state.detailError) { view.appendChild(notice(state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); } return; }
-    view.appendChild(heading(g.outcome || g.id));
-    view.appendChild(h('div', null, [h('span', { class: 'mono', text: g.id + ' ' }), chip(g.status), small((g.mode || 'No proposal') + ' · ' + (g.setupVersion ? 'setup v' + g.setupVersion : 'no setup'))]));
+    view.appendChild(heading(humanText(g.outcome) || 'Công việc đã ghi nhận'));
+    view.appendChild(disclosure('goal-identity', 'Chi tiết kỹ thuật của công việc', [h('span', { class: 'mono', text: g.id + ' ' }), chip(g.status), small((g.mode || 'No proposal') + ' · ' + (g.setupVersion ? 'setup v' + g.setupVersion : 'no setup'))]));
     view.appendChild(small('Last event ' + timestamp(g.lastEventAt)));
     if (g.status === 'verified') view.appendChild(notice('Human outcome decision pending. Verified is not closed.'));
     if (state.detailError) { view.appendChild(notice('Goal refresh failed. Last read ' + timestamp(state.detailReadAt) + '. ' + state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); }

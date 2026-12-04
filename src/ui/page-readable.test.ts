@@ -18,6 +18,10 @@ it('explains known decisions, package reasons and pending Human gates', () => {
     expect(summarize('recorded detail', kind).title).toContain('anh');
 });
 it('retains unknown, incomplete, nested and hostile values as text', () => {
+  expect(summarize({ required: [], nested: { empty: {} } }).rows).toEqual([
+    ['required', ['[]']],
+    ['nested', ['empty: {}']],
+  ]);
   const hostile = '<img src=x onerror=alert(1)>';
   expect(summarize({ kind: 'future', extra: { unsafe: hostile }, count: 0 }).rows).toContainEqual([
     'extra',

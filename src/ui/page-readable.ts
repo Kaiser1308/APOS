@@ -13,7 +13,7 @@ export const READABLE = String.raw`
     'lead-question': 'Lead có câu hỏi cần anh xem', 'package-needs-human': 'Gói công việc cần anh xem bằng chứng',
     'manual-check': 'Cần anh xác nhận kiểm tra thủ công', attention: 'Điểm cần anh lưu ý',
     'low-assurance': 'Bằng chứng kiểm tra còn hạn chế', 'tests-revision-pending': 'Thay đổi test đang chờ xem xét',
-    'awaiting-approval': 'Chờ anh duyệt Goal và ngân sách', 'awaiting-selection': 'Chờ anh chọn Goal để thực hiện',
+    'awaiting-approval': 'Chờ anh duyệt yêu cầu và ngân sách', 'awaiting-selection': 'Chờ anh chọn công việc để thực hiện',
     'awaiting-outcome': 'Chờ anh xác nhận kết quả cuối cùng', 'orphan-requirement': 'Yêu cầu chưa có Goal tiếp nhận',
     'hotfix-overdue': 'Hotfix quá hạn bằng chứng', 'hotfix-waiting': 'Hotfix đang chờ bằng chứng',
     'hotfix-unproven': 'Hotfix chưa đủ bằng chứng'
@@ -25,7 +25,8 @@ export const READABLE = String.raw`
   function recordLines(value, depth) {
     var parsed = depth < 5 ? parsedRecord(value) : value;
     if (depth >= 5 || parsed === null || typeof parsed !== 'object') return [typeof parsed === 'string' ? parsed : typeof parsed === 'object' ? JSON.stringify(parsed) : String(parsed)];
-    if (Array.isArray(parsed)) return parsed.flatMap(function (v) { return recordLines(v, depth + 1); });
+    if (Array.isArray(parsed)) return parsed.length ? parsed.flatMap(function (v) { return recordLines(v, depth + 1); }) : ['[]'];
+    if (!Object.keys(parsed).length) return ['{}'];
     return Object.keys(parsed).flatMap(function (key) { return recordLines(parsed[key], depth + 1).map(function (line) { return (Object.prototype.hasOwnProperty.call(RECORD_LABELS, key) ? RECORD_LABELS[key] : key) + ': ' + line; }); });
   }
   function summarizeRecord(value, kind) {
@@ -34,36 +35,78 @@ export const READABLE = String.raw`
       tag = typeof data.why === 'string' ? data.why : typeof data.kind === 'string' ? data.kind : kind;
       Object.keys(data).forEach(function (key) { rows.push([Object.prototype.hasOwnProperty.call(RECORD_LABELS, key) ? RECORD_LABELS[key] : key, recordLines(data[key], 0)]); });
     } else rows.push(['Nội dung ghi nhận', recordLines(data, 0)]);
-    return { title: Object.prototype.hasOwnProperty.call(RECORD_TITLES, tag) ? RECORD_TITLES[tag] : 'Bản ghi cần xem trong ngữ cảnh Goal', rows: rows };
+    return { title: Object.prototype.hasOwnProperty.call(RECORD_TITLES, tag) ? RECORD_TITLES[tag] : 'Bản ghi cần xem trong ngữ cảnh công việc', rows: rows };
   }
-  function readableRecord(value, kind, key) {
-    var record = summarizeRecord(value, kind);
-    return h('div', { class: 'readable-record' }, [h('h3', { text: record.title }), kv(record.rows.map(function (row) { return [row[0], row[1].length === 1 ? h('p', { text: row[1][0] }) : list(row[1])]; })),
-      disclosure('technical-' + key, 'Chi tiết kỹ thuật', [h('pre', { text: typeof value === 'string' ? value : JSON.stringify(value, null, 2), tabindex: '0' })])]);
+  function readableRecord(value, kind, key, context) {
+    var record = summarizeRecord(value, kind), data = parsedRecord(value);
+    var tag = data && typeof data === 'object' ? data.why || data.kind || kind : kind;
+    var explanations = {
+      'awaiting-approval': 'Yêu cầu và ngân sách đang chờ anh xem xét; chưa bắt đầu thực hiện.',
+      'awaiting-selection': 'Yêu cầu đã được duyệt, đang chờ anh chọn để bắt đầu thực hiện.',
+      'awaiting-outcome': 'Đã ghi nhận kết quả kiểm tra. Kết quả cuối cùng vẫn cần anh xem và xác nhận.',
+      'package-needs-human': 'Có phần việc cần anh xem xét vì kiểm tra đang chờ xác nhận hoặc chưa xác minh được.',
+      'manual-check': 'Kiểm tra thủ công đang cần anh xem và xác nhận.',
+      'tests-revision-pending': 'Thay đổi bộ kiểm tra đang chờ xem xét trước khi tiếp tục.'
+    };
+    var message = Object.prototype.hasOwnProperty.call(explanations, tag) ? explanations[tag] : '';
+    if (!message && Object.prototype.hasOwnProperty.call(RECORD_TITLES, tag) && data && typeof data === 'object') {
+      message = ['note','message','question','reason'].map(function (field) { return typeof data[field] === 'string' ? humanText(data[field]) : ''; }).filter(Boolean).join(' ');
+      if (!message && Array.isArray(data.warnings)) message = data.warnings.map(humanText).join(' ');
+    }
+    if (!message) message = typeof data === 'string' && (!kind || ['report','decision','finding','review'].includes(kind)) ? humanText(data) : 'Có thông tin mới cần xem trong ngữ cảnh công việc. Mở chi tiết để đọc đầy đủ bản ghi.';
+    return h('div', { class: 'readable-record' }, [h('h3', { text: record.title }), h('p', { text: message }),
+      disclosure('technical-' + key, 'Chi tiết kỹ thuật', [kv(record.rows.map(function (row) { return [row[0], list(row[1])]; })), h('pre', { text: context ? JSON.stringify(context, null, 2) : typeof value === 'string' ? value : JSON.stringify(value, null, 2), tabindex: '0' })])]);
+  }
+  function humanText(value) {
+    if (typeof value !== 'string') return '';
+    var parsed = parsedRecord(value);
+    if (parsed && typeof parsed === 'object') return ['note','message','question','reason'].map(function (key) { return typeof parsed[key] === 'string' ? humanText(parsed[key]) : ''; }).filter(Boolean).join(' ');
+    return value.replace(/\b(?:R|AC|CHK|WP|GOAL)-[A-Z0-9-]+\b/g, 'mục liên quan').replace(/\b[a-f0-9]{40,64}\b/gi, '').replace(/\b(?:red-green|stays-green|manual-pending|unverifiable)\b/g, 'kiểm tra').replace(/(?:\/?[\w.-]+\/)+[\w./-]+/g, 'tài liệu liên quan').replace(/\b[\w.-]+\.(?:md|json|yaml|ts|js|log)\b/g, 'tài liệu liên quan').replace(/\bapos\s+[^\n]+/g, '').trim();
   }
   var EVIDENCE_LABELS = { pass: 'Đã qua kiểm tra', fail: 'Chưa đạt kiểm tra', missing: 'Chưa đủ bằng chứng', stale: 'Bằng chứng cũ / không còn khớp', manual: 'Cần anh xác nhận', unverifiable: 'Không xác minh được', 'out-of-scope': 'Ngoài phạm vi', excluded: 'Đã loại / hoãn khỏi Goal này' };
+  var EVIDENCE_REASONS = {
+    pass: 'Các kiểm tra liên kết đều đã có kết quả đạt.',
+    fail: 'Có kiểm tra liên kết chưa đạt. Mở kết quả để xem vấn đề được ghi nhận.',
+    missing: 'Chưa có đủ kết quả kiểm tra cho yêu cầu này; chưa thể kết luận đạt hay không đạt.',
+    stale: 'Bằng chứng đã ghi không còn khớp với phiên bản hoặc lần nộp hiện tại. Cần kiểm tra lại.',
+    manual: 'Có kiểm tra cần anh xem xét hoặc xác nhận trước khi tiếp tục.',
+    unverifiable: 'Kết quả hiện có chưa cho phép xác minh yêu cầu này.',
+    'out-of-scope': 'Yêu cầu này được ghi nhận là ngoài phạm vi thực hiện.',
+    excluded: 'Yêu cầu này đã được loại hoặc hoãn khỏi công việc hiện tại.'
+  };
+  function evidenceSummary(item, goal) {
+    var status = item.status, label = EVIDENCE_LABELS[status] || EVIDENCE_LABELS.missing;
+    var reason = EVIDENCE_REASONS[status] || EVIDENCE_REASONS.missing;
+    if (status === 'missing' && goal.status === 'draft') { label = 'Chờ anh duyệt yêu cầu'; reason = 'Yêu cầu đang chờ duyệt; chưa có kết quả kiểm tra.'; }
+    if (status === 'missing' && goal.status === 'approved') { label = 'Chờ anh chọn để thực hiện'; reason = 'Yêu cầu đã được duyệt nhưng đang chờ được chọn để bắt đầu; chưa có kết quả kiểm tra.'; }
+    return [chip(label), h('p', { text: reason })];
+  }
   function requirementView(g) {
-    var box = panel('Yêu cầu và bằng chứng', [h('p', { text: 'Trạng thái dựa trên toàn bộ tiêu chí và kiểm tra liên kết ở cấp Goal. Package xanh và ánh xạ kế hoạch chưa chứng minh yêu cầu đạt. Xác nhận kết quả cuối cùng của Human là bước riêng.' })]);
+    var box = panel('Yêu cầu và bằng chứng', [small('Kết quả kiểm tra chưa thay thế xác nhận cuối cùng của anh.')]); box.classList.add('requirement-list');
     (g.requirements || []).forEach(function (r) {
-      var kids = [h('h3', { text: r.id + ' · ' + r.text }), chip(EVIDENCE_LABELS[r.status] || EVIDENCE_LABELS.missing), small('Goal v' + r.goalVersion + ' · ' + r.sourceSpan), small(r.source.path), h('code', { text: r.source.sha256 })];
-      if (r.exclusionReason) kids.push(h('p', { text: r.exclusionReason }));
-      if (r.exclusion && r.exclusion.to) kids.push(small('Hoãn tới ' + r.exclusion.to));
+      var key = 'requirement-' + r.id;
+      var kids = [h('h3', { text: humanText(r.text) || 'Yêu cầu đã ghi nhận' })].concat(evidenceSummary(r, g));
+      if (r.exclusionReason) kids.push(h('p', { text: humanText(r.exclusionReason) }));
+      var criteria = [];
       r.criteria.forEach(function (c) {
-        kids.push(h('h4', { text: c.id + ' · ' + c.text }), chip(EVIDENCE_LABELS[c.status] || EVIDENCE_LABELS.missing), small('Cách chứng minh: ' + c.proof));
-        if (!c.checks.length) kids.push(small('Chưa có kiểm tra liên kết để xác minh.'));
-        (c.packages || []).forEach(function (p) {
-          kids.push(small('Gói liên kết: ' + p.id + ' · trạng thái gói ' + p.status + ' (chưa thay thế kết quả Goal)'), list(p.acceptance.map(function (a) { return a.id + ': ' + a.text + ' · checks: ' + ((a.checkIds || []).join(', ') || 'chưa ghi'); })));
-          if (p.commit) kids.push(h('code', { text: p.commit }));
-          kids.push(button('Xem bằng chứng gói ' + c.id + ' / ' + p.id, function () { state.scope = p.id; changeTab('gates'); }));
-        });
+        var content = [h('h4', { text: humanText(c.text) || 'Điều kiện đã ghi nhận' })].concat(evidenceSummary(c, g));
+        var results = [];
         c.checks.forEach(function (check) {
-          kids.push(h('p', { text: check.id + ' · ' + EVIDENCE_LABELS[check.status] }), h('p', { text: check.reason }));
-          if (check.commit) kids.push(small('Commit · ' + check.scope), h('code', { text: check.commit }));
-          if (check.commit) kids.push(button('Xem kiểm tra ' + c.id + ' / ' + check.id, function () { state.scope = check.scope; changeTab('gates'); }));
+          var recorded = check.recordedStatus === 'manual-pending' || check.recordedStatus === 'needs-human' ? 'manual' : check.recordedStatus;
+          results.push(h('article', null, evidenceSummary(check, g).concat([check.freshness === 'stale' && recorded ? small('Kết quả đã ghi nhận trước đây: ' + EVIDENCE_LABELS[recorded]) : null, check.limitation ? h('p', { text: check.limitation }) : null, h('p', { text: humanText(check.reason) }), check.commit ? button('Mở bản ghi kiểm tra', function () { state.scope = check.scope; changeTab('gates'); }, { 'data-focus': key + '-' + c.id + '-' + check.id }) : null])));
         });
+        if (!results.length) results.push(small('Chưa có kết quả kiểm tra được liên kết.'));
+        content.push(disclosure(key + '-' + c.id + '-results', 'Xem kết quả kiểm tra', results));
+        criteria.push(h('article', null, content));
       });
-      if (!r.criteria.length && r.disposition !== 'excluded') kids.push(small('Chưa có tiêu chí nghiệm thu liên kết.'));
-      kids.push(button('Đọc nguồn · ' + r.id, function () { openSource(r.goalVersion); }));
+      if (!criteria.length) criteria.push(small('Chưa có điều kiện nghiệm thu liên kết trong bản ghi.'));
+      kids.push(disclosure(key + '-criteria', 'Xem điều kiện cần đáp ứng', criteria));
+      kids.push(button('Xem yêu cầu gốc', function () { openSource(r.goalVersion); }, { 'data-focus': key + '-source' }));
+      var technical = [h('pre', { text: JSON.stringify(r, null, 2), tabindex: '0' })];
+      r.criteria.forEach(function (c) { (c.packages || []).forEach(function (p) {
+        technical.push(h('p', { text: p.id }), button('Xem kết quả gói công việc', function () { state.scope = p.id; changeTab('gates'); }, { 'data-focus': key + '-' + c.id + '-' + p.id }));
+      }); });
+      kids.push(disclosure(key + '-technical', 'Chi tiết kỹ thuật', technical));
       box.appendChild(h('article', { class: 'event' }, kids));
     });
     if (!(g.requirements || []).length) box.appendChild(empty('Chưa có yêu cầu được ghi nhận.'));

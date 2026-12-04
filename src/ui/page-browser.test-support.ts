@@ -109,7 +109,7 @@ export async function browserFixture(reply: (url: URL, res: ServerResponse) => v
     };
     const click = async (label: string) => {
       const found = await evaluate<boolean>(
-        `(()=>{const e=Array.from(document.querySelectorAll('button,a,summary')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)return false;e.click();return true})()`,
+        `(()=>{const e=Array.from(document.querySelectorAll('button,a,summary')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)return false;const parents=[];for(let p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'&&!p.open&&p.querySelector('summary')!==e)parents.unshift(p);parents.forEach(p=>p.querySelector('summary').click());e.focus();e.click();return true})()`,
       );
       if (!found) throw new Error(`No control: ${label}`);
     };

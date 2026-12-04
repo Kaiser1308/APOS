@@ -22,14 +22,15 @@ export const HOME = String.raw`
       var box = panel(title, []); box.id = id;
       if (!rows.length) box.appendChild(empty(state.snap.incomplete ? 'No items readable here. The inbox is partial.' : 'Nothing is waiting for you.'));
       rows.forEach(function (it) {
-        box.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { class: 'mono', text: it.goalId }), small(it.kind), readableRecord(it.detail, it.kind, it.goalId + '-' + it.kind + '-' + it.at), h('p', { class: 'muted', text: 'Mở Goal để xem yêu cầu, bằng chứng và ngữ cảnh. Lựa chọn Human thực hiện qua CLI; trang này chỉ đọc.' }), it.kind === 'awaiting-outcome' ? h('p', { class: 'pending', text: 'Human outcome decision pending. Gate green is not Human acceptance.' }) : null, small(timestamp(it.at))]), inspect(it.goalId)]));
+        var goal = state.snap.goals.find(function (g) { return g.id === it.goalId; });
+        box.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { text: goal ? humanText(goal.outcome) || 'Công việc đang chờ xem' : 'Thông tin của dự án' }), readableRecord(it.detail, it.kind, it.goalId + '-' + it.kind + '-' + it.at, it), small(timestamp(it.at))]), button('Xem chi tiết', function () { select(it.goalId); }, {class: 'inspect', 'data-focus': 'inspect-' + it.goalId})]));
       });
       view.appendChild(box);
     }
     group('Decisions and approvals', decisions, 'decisions');
     group('Status and risk notices', notices, 'notices');
     var running = state.snap.goals.filter(function (g) { return g.holder !== 'done'; });
-    view.appendChild(panel('Current Goals', [goalRows(running.slice(0, 5)), running.length > 5 ? button('View all Goals', function () { navigate('goals'); }) : null]));
+    view.appendChild(disclosure('current-goals', 'Các công việc đang theo dõi', [goalRows(running.slice(0, 5)), running.length > 5 ? button('View all Goals', function () { navigate('goals'); }) : null]));
   }
   function goalGroups(box) {
     clear(box);

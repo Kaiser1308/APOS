@@ -27,15 +27,32 @@ An order placed **exactly 30 days ago** should still be cancellable. An agent de
 
 ## Inspect the evidence
 
-![Actual APOS read-only UI for the demo fixture: GOAL-001 is verified and awaiting a Human outcome decision on commit e5bdbca45b. The gates tab shows passing configured checks, delivery-log links, and a warning that the shipped-order rule has no test.](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof-ui.png)
+![Current APOS read-only UI with synthetic records: a compact requirement list remains on the left while selected criterion and check evidence appears on the right, with log/source links and a return action. A passing boundary check, missing shipped-order evidence and pending Human acceptance are shown separately.](https://raw.githubusercontent.com/Kaiser1308/APOS/b5ae69a6b700970e818946618272ca705da2707d/docs/assets/beta2-ui/evidence.png)
 
-The existing read-only UI shows the Goal, commit, gate checks and log links. It also preserves the warning: **the old shipped-order rule has no test**. Green means the configured checks passed; it does not prove complete coverage. Close-stage checks have not run, and the Human has not closed this Goal. See the [recorded gate reports](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/gates.json).
+Start with the compact requirement list, select a requirement, read its acceptance criterion and scoped check evidence, then follow the exact recorded log or source and return to the same requirement. Technical details stay available when needed. Missing, stale and unknown evidence remains visible rather than becoming a pass.
+
+This is an **actual capture of the merged UI with synthetic API records**, not the execution record of the proof demo above. [Requirement overview and capture recipe](https://github.com/Kaiser1308/APOS/blob/b5ae69a6b700970e818946618272ca705da2707d/docs/assets/beta2-ui/README.md) · [Full overview image](https://raw.githubusercontent.com/Kaiser1308/APOS/b5ae69a6b700970e818946618272ca705da2707d/docs/assets/beta2-ui/requirements.png). The original demo's [recorded gate reports](https://github.com/Kaiser1308/APOS/blob/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof/gates.json) and [historical UI capture](https://raw.githubusercontent.com/Kaiser1308/APOS/6ac584284f70aa54ddcbd5ffe3a05ca8bfe34858/docs/assets/proof-ui.png) remain available.
+
+A mapped requirement is not proof of coverage; a passing check is not complete coverage; a verified Goal is not Human acceptance or closure. The UI reads recorded evidence and makes no decisions or controller changes.
 
 ## Get started
 
 Documentation links require network access and follow GitHub `main` unless pinned to a commit; they may differ from an installed build. The operating guide and visual assets are pinned so they remain available with this README, including in a locally packed installation.
 
-Requires **Node.js 24+ and Git**. APOS is an early beta; the npm package is private. Start from source, or use a locally built tarball as described in the [installation guide](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#install). The [release guide](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md) describes a proposed public prerelease, not a published download.
+Requires **Linux, Node.js 24+, Git and npm** for the prerelease. The npm package is private; runtime dependencies need npm cache or registry access. **This source prepares 0.1.0-beta.2; beta.2 is not yet published.** Find available tarballs and `SHA256SUMS` on [GitHub Releases](https://github.com/Kaiser1308/APOS/releases). Windows product support is deferred.
+
+For a published package, download both assets into one directory, replace `VERSION` with that release's version, and run:
+
+```bash
+sha256sum -c SHA256SUMS
+npm install --prefix /path/to/apos-install ./apos-VERSION.tgz
+/path/to/apos-install/node_modules/.bin/apos --version
+/path/to/apos-install/node_modules/.bin/apos --help
+```
+
+Compare the digest with a separately trusted value when authenticity matters; checksums are not signatures. To update, stop APOS processes, back up project/controller state, and install the new tarball at the same prefix. Reinstalling older binaries does not reverse migrations or journal events. See the [installation guide](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#install) and [release verification procedure](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md). Final beta.2 download links and asset checks must be verified after publication.
+
+To build from source:
 
 ```bash
 git clone https://github.com/Kaiser1308/APOS.git
@@ -59,6 +76,14 @@ For a shared `apos` command, run `npm link` from this built checkout. Then draft
 ```bash
 apos --repo /path/to/project setup draft
 ```
+
+To inspect an initialized project, serve its read-only UI on an available loopback port and open the URL printed by the CLI:
+
+```bash
+apos --repo /path/to/project ui --port 0
+```
+
+Use the installed package's full CLI path instead of `apos` if it is not on PATH. Press Ctrl+C to stop the server.
 
 The draft is a starting point, not an approved gate. Follow the [setup guide](https://github.com/Kaiser1308/APOS/blob/main/docs/setup.md) to edit and commit it, probe the tools, and have the Human approve that exact setup. For the first delivery, use the [Solo walkthrough](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#quick-start), including its Goal and plan examples. Human approval, selection and closure are explicit decisions.
 
@@ -88,7 +113,7 @@ The gate reports **green**, **red**, **needs-human** or **unverifiable**. An age
 - **Acceptance protection:** configured test locks, scope guards and test infrastructure checks; exceptions remain visible in the record.
 - **Review feedback:** remarks are advice; a review can block a delivery with a test that fails for a reason in the code.
 - **Project workflows:** Solo and Multi-WP deliveries, bug fixes, hotfixes, removals, dependency maintenance and characterization of existing behavior.
-- **Local visibility:** `apos ui` opens a read-only project view; `apos inbox` lists Human decisions and notices. An append-only, hash-chained event log supports replay and integrity checks.
+- **Local visibility:** `apos ui` serves a read-only project view; `apos inbox` lists Human decisions and notices. An append-only, hash-chained event log supports replay and integrity checks.
 
 Explore [delivery flows](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#delivery-flows), [reviews](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#reviews), [mutation testing](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#mutation), [the web UI](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#web-ui) and [worked demos](https://github.com/Kaiser1308/APOS/blob/main/docs/demo.md).
 

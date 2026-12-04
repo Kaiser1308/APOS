@@ -57,11 +57,19 @@ export async function browserFixture(reply: (url: URL, res: ServerResponse) => v
       child.once('error', reject);
     });
     const port = new URL(endpoint).port;
-    const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())) as {
-      webSocketDebuggerUrl: string;
-      type: string;
-    }[];
-    socket = new WebSocket(targets.find(t => t.type === 'page')!.webSocketDebuggerUrl);
+    // DevTools can announce its socket before about:blank has a page target.
+    let pageEndpoint: string | undefined;
+    const targetDeadline = Date.now() + 7000;
+    while (!pageEndpoint && Date.now() < targetDeadline) {
+      const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())) as {
+        webSocketDebuggerUrl: string;
+        type: string;
+      }[];
+      pageEndpoint = targets.find(t => t.type === 'page')?.webSocketDebuggerUrl;
+      if (!pageEndpoint) await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    if (!pageEndpoint) throw new Error('Chromium page target launch timeout');
+    socket = new WebSocket(pageEndpoint);
     await new Promise<void>((resolve, reject) => {
       socket!.onopen = () => resolve();
       socket!.onerror = reject;
@@ -101,7 +109,7 @@ export async function browserFixture(reply: (url: URL, res: ServerResponse) => v
     };
     const click = async (label: string) => {
       const found = await evaluate<boolean>(
-        `(()=>{const e=Array.from(document.querySelectorAll('button,a,summary')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)return false;e.click();return true})()`,
+        `(()=>{const e=Array.from(document.querySelectorAll('button,a,summary')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)return false;const parents=[];for(let p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'&&!p.open&&p.querySelector('summary')!==e)parents.unshift(p);parents.forEach(p=>p.querySelector('summary').click());e.focus();e.click();return true})()`,
       );
       if (!found) throw new Error(`No control: ${label}`);
     };

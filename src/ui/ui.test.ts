@@ -179,6 +179,8 @@ it('never changes the controller home, even for a torn final line, and ignores t
   // The assurance table is part of the read model: a Goal with no setup says so.
   expect(detail.assuranceText).toContain('GOAL-A  không có setup');
   expect(detail.assurance.guards).toBe(false);
+  expect(detail.evidenceContext.request).toMatchObject({ version: 1 });
+  expect(detail.evidenceContext.deliveries).toEqual([]);
   expect(JSON.stringify(detail.timeline.events)).not.toContain('EV-torn');
 });
 

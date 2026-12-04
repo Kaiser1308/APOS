@@ -23,7 +23,7 @@ it.skipIf(!browserPath)(
       expect(await b.evaluate('document.querySelector("main").textContent')).toContain('409');
       expect(await b.evaluate('document.querySelector("main").textContent')).toContain(digest);
       await b.click('Back to gate checks');
-      expect(await b.evaluate('document.querySelector("details[data-key]").open')).toBe(true);
+      expect(await b.evaluate('document.querySelector("details.check").open')).toBe(true);
       expect(await b.evaluate('location.hash')).toContain('GOAL-A');
       expect(await b.evaluate('window.injected')).toBeUndefined();
     } finally {
@@ -208,7 +208,7 @@ it.skipIf(!browserPath)(
       const text = await b.evaluate<string>('document.querySelector("#view").textContent');
       for (const g of lifecycle) expect(text).toContain(g.id);
       await b.click('Needs you');
-      await b.click('Inspect GOAL-A');
+      await b.click('Xem chi tiết');
       await b.until('document.querySelector("h1")?.textContent.includes("Cancel")');
       expect(await b.evaluate('document.querySelector("#view").textContent')).toContain('Depends on: WP-1');
       for (const width of [1280, 768, 390]) {

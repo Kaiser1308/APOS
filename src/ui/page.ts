@@ -3,6 +3,8 @@ import { ELEMENTS } from './page-elements.js';
 import { HOME } from './page-home.js';
 import { DETAIL } from './page-detail.js';
 import { CLIENT } from './page-client.js';
+import { READABLE } from './page-readable.js';
+import { EVIDENCE } from './page-evidence.js';
 
 /** Built entirely into tsc output; all controller/agent text is placed using textContent. */
 export const PAGE = `<!doctype html>
@@ -30,6 +32,6 @@ export const PAGE = `<!doctype html>
 </nav>
 <main id="main"><div id="feedback"></div><div id="view" tabindex="-1"></div></main>
 </div>
-<script>(function () {${ELEMENTS}${HOME}${DETAIL}${CLIENT}})();</script>
+<script>(function () {${ELEMENTS}${READABLE}${EVIDENCE}${HOME}${DETAIL}${CLIENT}})();</script>
 </body>
 </html>`;

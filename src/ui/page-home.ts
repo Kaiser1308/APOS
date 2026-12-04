@@ -22,14 +22,15 @@ export const HOME = String.raw`
       var box = panel(title, []); box.id = id;
       if (!rows.length) box.appendChild(empty(state.snap.incomplete ? 'No items readable here. The inbox is partial.' : 'Nothing is waiting for you.'));
       rows.forEach(function (it) {
-        box.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { class: 'mono', text: it.goalId }), small(it.kind), h('pre', { class: 'notice-text', text: readable(it.detail) }), it.kind === 'awaiting-outcome' ? h('p', { class: 'pending', text: 'Human outcome decision pending. Gate green is not Human acceptance.' }) : null, small(timestamp(it.at))]), inspect(it.goalId)]));
+        var goal = state.snap.goals.find(function (g) { return g.id === it.goalId; });
+        box.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { text: goal ? humanText(goal.outcome) || 'Công việc đang chờ xem' : 'Thông tin của dự án' }), readableRecord(it.detail, it.kind, it.goalId + '-' + it.kind + '-' + it.at, it), small(timestamp(it.at))]), button('Xem chi tiết', function () { select(it.goalId); }, {class: 'inspect', 'data-focus': 'inspect-' + it.goalId})]));
       });
       view.appendChild(box);
     }
     group('Decisions and approvals', decisions, 'decisions');
     group('Status and risk notices', notices, 'notices');
     var running = state.snap.goals.filter(function (g) { return g.holder !== 'done'; });
-    view.appendChild(panel('Current Goals', [goalRows(running.slice(0, 5)), running.length > 5 ? button('View all Goals', function () { navigate('goals'); }) : null]));
+    view.appendChild(disclosure('current-goals', 'Các công việc đang theo dõi', [goalRows(running.slice(0, 5)), running.length > 5 ? button('View all Goals', function () { navigate('goals'); }) : null]));
   }
   function goalGroups(box) {
     clear(box);
@@ -56,13 +57,14 @@ export const HOME = String.raw`
   }
   function planView(view) {
     view.appendChild(heading('Kế hoạch'));
+    view.appendChild(notice('Đây là độ bao phủ kế hoạch / nguồn, chưa xác minh yêu cầu đạt. Covered: có Goal đã đóng tiếp nhận yêu cầu; Planned: có Goal đang tiếp nhận. Mở Goal để đọc tiêu chí và bằng chứng kiểm tra.'));
     if (state.snap.incomplete) { view.appendChild(empty('Plan unavailable: some Goals could not be read.')); return; }
     var plan = state.snap.plan;
     if (!plan || !plan.requirements.length) { view.appendChild(empty('No requirements in the recorded plan.')); return; }
     var deferred = (plan.goals || []).filter(function (g) { return g.status === 'deferred' || g.sketch; });
     if (deferred.length) view.appendChild(notice('Goal phác thảo / dự kiến: ' + deferred.map(function (g) { return g.id + ' (' + g.status + (g.sketch ? ', sketch' : '') + ')'; }).join(', ')));
     plan.requirements.forEach(function (r) {
-      view.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { class: 'mono', text: r.id }), chip(r.status), h('p', { text: r.text }), r.reason ? small(r.reason) : null, disclosure('source-' + r.id, 'Source reference', [small(r.sourcePath || 'Source path not recorded'), h('code', { text: r.sourceSha256 || 'Digest not recorded' })])]), r.goalId ? inspect(r.goalId) : small('No Goal assigned')]));
+      view.appendChild(h('article', { class: 'row' }, [h('div', null, [h('strong', { class: 'mono', text: r.id }), h('span', { class: 'chip', text: 'Bao phủ: ' + r.status }), h('p', { text: r.text }), r.reason ? small(r.reason) : null, disclosure('source-' + r.id, 'Source reference', [small(r.sourcePath || 'Source path not recorded'), h('code', { text: r.sourceSha256 || 'Digest not recorded' })])]), r.goalId ? inspect(r.goalId) : small('No Goal assigned')]));
     });
   }
 `;

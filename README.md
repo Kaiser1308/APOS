@@ -35,7 +35,7 @@ The existing read-only UI shows the Goal, commit, gate checks and log links. It 
 
 Documentation links require network access and follow GitHub `main` unless pinned to a commit; they may differ from an installed build. The operating guide and visual assets are pinned so they remain available with this README, including in a locally packed installation.
 
-Requires **Node.js 24+ and Git**. APOS is an early beta; the npm package is private. Start from source, or use a locally built tarball as described in the [installation guide](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#install). The [release guide](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md) describes a proposed public prerelease, not a published download.
+Requires **Node.js 24+ and Git**. APOS is an early beta; the npm package is private. Download a Linux prerelease tarball and checksum from [GitHub Releases](https://github.com/Kaiser1308/APOS/releases), or build from source as described in the [installation guide](https://github.com/Kaiser1308/APOS/blob/a58f16ac77ab89f9ec664570e5da03595d827d8e/docs/guide.md#install). The [release guide](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md) explains candidate verification; Windows product support is deferred.
 
 ```bash
 git clone https://github.com/Kaiser1308/APOS.git

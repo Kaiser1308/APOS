@@ -4,21 +4,41 @@ The published Linux prerelease is [0.1.0-beta.1](https://github.com/Kaiser1308/A
 
 ## Freeze and build
 
-The final source must contain reviewed version changes and merged compact UI/motion PR #160. Wait for the Lead to supply an immutable main SHA with all required CI checks green. Verify fix commits `dc3665842869e14ffe0f6bbf2d5469b82f8fdbcd` (#124) and `e81c68be5137b27e52a78a666312e5747c38f09c` (#127), the UI merge, and version merge are ancestors. Inspect the diff from beta.1 source `62e58a99ae7dc4eced1cfd32b1cb7cc2da6cd42e` before freezing notes. A preparation build is not the final artifact.
+Compact requirement/evidence reading and motion from PR #160 are included through merge commit `132c08a0c1d89d11dff923b44583e9c4bf002af5`. The final source must also contain reviewed version changes. Wait for the Lead to supply an immutable main SHA with all required CI checks green. Verify fix commits `dc3665842869e14ffe0f6bbf2d5469b82f8fdbcd` (#124) and `e81c68be5137b27e52a78a666312e5747c38f09c` (#127), the UI merge, and version merge are ancestors. Inspect the diff from beta.1 source `62e58a99ae7dc4eced1cfd32b1cb7cc2da6cd42e` before freezing notes. A preparation build is not the final artifact.
 
-Use Linux, Node.js 24+, npm and Git, with access to dependencies through registry or cache. Record the full SHA, OS, Node/npm/Git versions, lockfile digest, commands and logs. Export the exact commit to an empty directory; never pack a dirty checkout or edit an unpacked artifact to change its version. Set `release_sha` to the reviewed full SHA and `release_root` to a new empty absolute directory, then:
+Use Linux, Node.js 24+, npm and Git, with access to dependencies through registry or cache. Record the full SHA, OS, Node/npm/Git versions, lockfile digest, commands and logs. Export the exact commit to an empty directory; never pack a dirty checkout or edit an unpacked artifact to change its version. In Bash, set `release_sha` to the reviewed full immutable main SHA, `release_version_merge` to the reviewed version PR merge SHA, and `release_root` to a new nonexistent absolute directory. Required CI must be green at that exact source SHA before these commands:
 
-```sh
+```bash
+set -euo pipefail
+: "${release_sha:?Set the reviewed full immutable main SHA}"
+: "${release_version_merge:?Set the reviewed version PR merge SHA}"
+: "${release_root:?Set a new nonexistent absolute directory}"
+release_ui_merge=132c08a0c1d89d11dff923b44583e9c4bf002af5
+for release_ref in "$release_sha" "$release_version_merge" "$release_ui_merge"; do
+  [[ "$release_ref" =~ ^[0-9a-f]{40}$ ]]
+  git cat-file -e "$release_ref^{commit}"
+done
+[[ "$release_root" = /* && "$release_root" != / ]]
+test ! -e "$release_root"
+test ! -L "$release_root"
+git merge-base --is-ancestor "$release_sha" origin/main
+git merge-base --is-ancestor "$release_ui_merge" "$release_sha"
+git merge-base --is-ancestor "$release_version_merge" "$release_sha"
 git merge-base --is-ancestor dc3665842869e14ffe0f6bbf2d5469b82f8fdbcd "$release_sha"
 git merge-base --is-ancestor e81c68be5137b27e52a78a666312e5747c38f09c "$release_sha"
-mkdir -p "$release_root/source" "$release_root/artifacts"
+mkdir "$release_root"
+mkdir "$release_root/source" "$release_root/artifacts"
 git archive "$release_sha" | tar -x -C "$release_root/source"
+printf '%s\n' "$release_sha" > "$release_root/source-sha.txt"
 cd "$release_root/source"
 node --version
+node -e 'if (Number(process.versions.node.split(".")[0]) < 24) process.exit(1)'
 npm --version
 git --version
 sha256sum package-lock.json
 npm ci --no-audit --no-fund
+export GIT_AUTHOR_NAME="Release fixture" GIT_AUTHOR_EMAIL="fixture@example.invalid"
+export GIT_COMMITTER_NAME="Release fixture" GIT_COMMITTER_EMAIL="fixture@example.invalid"
 git init -q
 git add .
 npm run typecheck

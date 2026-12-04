@@ -1,12 +1,12 @@
 # APOS 0.1.0-beta.2 — Linux prerelease
 
-Preparation template: freeze changes against final SHA, replace placeholders and remove this paragraph before publication. PR #160 must be merged and included before publishing the compact UI/motion bullet.
+Preparation template: UI #160 is included in this branch. Freeze changes against the final green main SHA, build and test a new final artifact, replace placeholders and remove this paragraph before publication; preparation archives must never be uploaded.
 
 APOS checks agent-delivered changes against configured gates; it does not start or manage agents. This early beta is intended for Linux evaluation.
 
 - Fix [#124](https://github.com/Kaiser1308/APOS/issues/124): successful unpinned Goal close with `--json` reports operation success rather than exiting 3 because setup-dependent evidence is off. Individual evidence still describes what ran and what remains unverified.
 - Fix [#127](https://github.com/Kaiser1308/APOS/issues/127): active package revisions preserve acceptance-to-checkId coverage instead of silently dropping required mapped checks.
-- Human-readable compact UI and motion, with focused Goal evidence and attention items (pending final inclusion of [#160](https://github.com/Kaiser1308/APOS/pull/160)). The local UI is read-only; per-check evidence and Human acceptance remain distinct.
+- Compact human-readable requirement/evidence views, focused Goal evidence and Human notices from [#160](https://github.com/Kaiser1308/APOS/pull/160), with 160ms motion that respects reduced-motion preferences. The local UI is read-only; per-check evidence and Human acceptance remain distinct.
 - Clearer README onboarding and illustrated workflow/proof demonstrations. Demonstrations use synthetic fixtures and do not establish production outcomes.
 
 Source commit: `<final full SHA>`  

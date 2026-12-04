@@ -57,11 +57,19 @@ export async function browserFixture(reply: (url: URL, res: ServerResponse) => v
       child.once('error', reject);
     });
     const port = new URL(endpoint).port;
-    const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())) as {
-      webSocketDebuggerUrl: string;
-      type: string;
-    }[];
-    socket = new WebSocket(targets.find(t => t.type === 'page')!.webSocketDebuggerUrl);
+    // DevTools can announce its socket before about:blank has a page target.
+    let pageEndpoint: string | undefined;
+    const targetDeadline = Date.now() + 7000;
+    while (!pageEndpoint && Date.now() < targetDeadline) {
+      const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())) as {
+        webSocketDebuggerUrl: string;
+        type: string;
+      }[];
+      pageEndpoint = targets.find(t => t.type === 'page')?.webSocketDebuggerUrl;
+      if (!pageEndpoint) await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    if (!pageEndpoint) throw new Error('Chromium page target launch timeout');
+    socket = new WebSocket(pageEndpoint);
     await new Promise<void>((resolve, reject) => {
       socket!.onopen = () => resolve();
       socket!.onerror = reject;

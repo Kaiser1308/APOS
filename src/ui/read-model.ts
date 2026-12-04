@@ -6,6 +6,7 @@ import type { GoalEvent, GoalState, GoalStatus } from '../domain/transitions.js'
 import { draftGateDetail } from '../domain/bugfix.js';
 import { buildInbox, type InboxItem } from '../app/inbox.js';
 import type { ReadOnlyJournal } from '../store/readonly-journal.js';
+import { requirementEvidence } from './requirement-evidence.js';
 
 export type Holder = 'human' | 'lead' | 'done';
 /** Who has the ball. Typed over every status, so a new status cannot ship without a holder. */
@@ -186,6 +187,7 @@ function gateReports(state: GoalState): { scope: string; report: GateReport }[] 
   const reports: { scope: string; report: GateReport }[] = [];
   if (state.gate) reports.push({ scope: 'goal', report: state.gate });
   if (state.postMergeGate) reports.push({ scope: 'post-merge', report: state.postMergeGate });
+  if (state.closeGate) reports.push({ scope: 'close', report: state.closeGate });
   for (const [id, item] of Object.entries(state.packages ?? {}))
     if (item.gate) reports.push({ scope: id, report: item.gate });
   return reports;
@@ -200,6 +202,7 @@ export function findGateLog(state: GoalState, logSha256: string): string | undef
 }
 
 export type GoalDetail = GoalRow & {
+  requirements: ReturnType<typeof requirementEvidence>;
   requirementCount: number;
   packageList: {
     id: string;
@@ -242,6 +245,7 @@ export function buildGoalDetail(
   return {
     ...row(repo, state, options.now ?? new Date()),
     requirementCount: state.spec.requirements.length,
+    requirements: requirementEvidence(state),
     packageList: Object.values(state.packages ?? {}).map(item => ({
       id: item.spec.id,
       status: item.status,

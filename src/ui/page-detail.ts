@@ -2,7 +2,7 @@
 export const DETAIL = String.raw`
   function overview(g) {
     var box = h('div');
-    if (g.status === 'blocked') box.appendChild(notice('Blocked: ' + readable(g.blocker), true));
+    if (g.status === 'blocked') box.appendChild(readableRecord(g.blocker, 'needs-decision', 'blocker'));
     if (g.status === 'stopped') box.appendChild(notice('Stopped by the Human.'));
     if (g.legacy) box.appendChild(notice(LEGACY_NOTE + ': this archived Goal cannot run again.' + (g.legacyOutcome ? ' Recorded outcome: ' + g.legacyOutcome : '')));
     var warnings = Array.from(new Set(g.gates.flatMap(function (gate) { return gate.warnings || []; })));
@@ -26,6 +26,7 @@ export const DETAIL = String.raw`
       if (report.exceptions.length) { assurance.appendChild(h('h3', { text: 'Recorded exceptions' })); assurance.appendChild(list(report.exceptions.map(function (item) { return item.kind + ' · ' + item.ref + ' · ' + item.by + ': ' + item.reason; }))); }
     }
     assurance.appendChild(disclosure('assurance-complete', 'Complete assurance record', [h('pre', { class: 'assurance', tabindex: '0', 'aria-label': 'Complete assurance record', text: g.assuranceText })]));
+    box.appendChild(requirementView(g));
     box.appendChild(h('div', { class: 'overview-grid' }, [assurance, packages]));
     box.appendChild(panel('Findings', g.findings.length ? g.findings.map(function (f) { return h('article', null, [chip(f.kind), h('p', { text: f.note }), small(f.by), f.commit ? h('code', { text: f.commit }) : null]); }) : [empty('No findings recorded.')]));
     box.appendChild(panel('Reviews', g.reviews.length ? g.reviews.map(function (r) { return h('article', null, [chip(r.result), h('p', { text: r.subject + (r.packageId ? ' · ' + r.packageId : '') + ' · ' + r.reviewer }), h('code', { text: r.commitRef }), h('p', { text: r.note })]); }) : [empty('No reviews recorded.')]));
@@ -47,7 +48,7 @@ export const DETAIL = String.raw`
     box.appendChild(h('h2', { text: '3. Owner làm gì' }));
     box.appendChild(small('Recorded APOS entries · newest first'));
     s.owners.forEach(function (o) {
-      box.appendChild(panel(o.label, [o.status ? chip(o.status) : null, small('Red submits: ' + o.attempts + ' · depends on ' + (o.dependencies.join(', ') || 'none')), o.outcome ? h('p', { text: o.outcome }) : null].concat(o.entries.length ? o.entries.slice().reverse().map(function (e) { return h('article', { class: 'event' }, [h('strong', { text: e.kind }), h('time', { text: timestamp(e.at) + (e.by ? ' · ' + e.by : '') }), h('p', { text: e.text })]); }) : [empty('Chưa ghi gì vào APOS.')])));
+      box.appendChild(panel(o.label, [o.status ? chip(o.status) : null, small('Red submits: ' + o.attempts + ' · depends on ' + (o.dependencies.join(', ') || 'none')), o.outcome ? h('p', { text: o.outcome }) : null].concat(o.entries.length ? o.entries.slice().reverse().map(function (e) { return h('article', { class: 'event' }, [h('strong', { text: e.kind }), h('time', { text: timestamp(e.at) + (e.by ? ' · ' + e.by : '') }), readableRecord(e.record == null ? e.text : e.record, e.kind, o.id + '-' + e.at + '-' + e.type)]); }) : [empty('Chưa ghi gì vào APOS.')])));
     });
     return box;
   }
@@ -58,7 +59,7 @@ export const DETAIL = String.raw`
     var gates = g.gates.filter(function (gate) { return !state.scope || state.scope === gate.scope; });
     if (!gates.length) box.appendChild(empty('No gate has run for this scope.'));
     gates.forEach(function (gate) {
-      var title = gate.scope === 'goal' ? 'Goal gate' : gate.scope === 'post-merge' ? 'Post-merge gate' : 'Package gate · ' + gate.scope;
+      var title = gate.scope === 'goal' ? 'Goal gate' : gate.scope === 'close' ? 'Close-stage gate' : gate.scope === 'post-merge' ? 'Post-merge gate' : 'Package gate · ' + gate.scope;
       var sec = panel(title, []);
       sec.appendChild(h('div', { class: 'gate-head' }, [chip(gate.result), small(timestamp(gate.at))]));
       sec.appendChild(kv([['Gate ID', gate.gateId], ['Delivery commit', h('code', { text: gate.commit })]]));

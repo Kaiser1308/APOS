@@ -119,6 +119,59 @@ it.skipIf(!browserPath)(
 );
 
 it.skipIf(!browserPath)(
+  'preserves requirement prose including ratios, filenames and negative command conditions',
+  async () => {
+    const text =
+      'Support 24/7 access; Offer read/write access; Choose A/B testing; Keep package.json valid; Never run apos reset without approval';
+    const b = await browserFixture((url, res) => {
+      if (url.pathname === '/api/goals/GOAL-A')
+        return json(res, {
+          ...detail('GOAL-A'),
+          requirements: [
+            {
+              id: 'R-PROSE',
+              text,
+              status: 'missing',
+              sourceSpan: 'line 8',
+              goalVersion: 1,
+              source: { path: '/private/brief.md', sha256: digest },
+              disposition: 'acceptance',
+              criteria: [
+                {
+                  id: 'AC-PROSE',
+                  text,
+                  proof: 'red-green',
+                  status: 'missing',
+                  checks: [{ id: 'CHK-PROSE', status: 'missing', reason: text }],
+                  packages: [],
+                },
+              ],
+            },
+          ],
+        });
+      routes(url, res);
+    });
+    try {
+      await b.until('document.querySelector("#decisions") !== null');
+      await b.click('Xem chi tiết');
+      await b.until('document.querySelector(".requirement-list") !== null');
+      expect(await b.evaluate('document.querySelector(".requirement-list h3").innerText')).toBe(text);
+      expect(await b.evaluate('document.querySelector(".requirement-list").innerText')).not.toMatch(
+        /R-PROSE|AC-PROSE|CHK-PROSE|private|red-green/,
+      );
+      await b.click('Xem điều kiện cần đáp ứng');
+      expect(await b.evaluate('document.querySelector(".requirement-list h4").innerText')).toBe(text);
+      await b.click('Xem kết quả kiểm tra');
+      expect(await b.evaluate('document.querySelector(".requirement-list").innerText')).toContain(text);
+      expect(await b.evaluate('window.injected')).toBeUndefined();
+    } finally {
+      await b.close();
+    }
+  },
+  25000,
+);
+
+it.skipIf(!browserPath)(
   'keeps technical identifiers hidden while preserving complete evidence and keyboard disclosures',
   async () => {
     const requirements = ['missing', 'manual', 'pass', 'fail', 'stale', 'unverifiable'].map((status, index) => ({

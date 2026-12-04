@@ -73,6 +73,7 @@ export function requirementEvidence(state: GoalState) {
   const demands = proofDemands(state.spec);
   const criteria = state.spec.acceptance.map(criterion => {
     const proof = acceptanceProof(criterion);
+    const relatedToolChecks: CheckEvidence[] = [];
     const checks = criterion.checkIds.map(id =>
       evidence(
         id,
@@ -87,14 +88,28 @@ export function requirementEvidence(state: GoalState) {
       const metricIndex =
         demands.find(d => d.tool === tool)?.metrics.findIndex(m => m.name === benchmark?.metric) ?? -1;
       const id = benchmark && metricIndex > 0 ? tool + ':' + benchmark.metric : tool;
-      const check = state.closeGate?.checks.find(c =>
-        benchmark
-          ? (c.metric?.name === benchmark.metric &&
-              (c.checkId === tool || c.checkId === tool + ':' + benchmark.metric)) ||
-            (!c.metric && c.status !== 'pass' && (c.checkId === id || c.checkId === tool + ':' + benchmark.metric))
-          : c.checkId === tool,
+      const toolChecks = (state.closeGate?.checks ?? []).filter(
+        c => c.checkId === tool || c.checkId.startsWith(tool + ':'),
       );
-      checks.push(evidence(id, state.closeGate, 'close', check));
+      // Setup-owned metrics can precede Goal demands. Resolve identified evidence before any execution-only fallback.
+      const named =
+        benchmark &&
+        toolChecks.find(
+          c =>
+            c.metric?.name === benchmark.metric && (c.checkId === tool || c.checkId === tool + ':' + benchmark.metric),
+        );
+      const suffixedFailure =
+        benchmark &&
+        toolChecks.find(c => c.checkId === tool + ':' + benchmark.metric && !c.metric && c.status !== 'pass');
+      const check = benchmark
+        ? named || suffixedFailure || toolChecks.find(c => c.checkId === id && !c.metric && c.status !== 'pass')
+        : toolChecks.find(c => c.checkId === tool);
+      const row = evidence(id, state.closeGate, 'close', check || undefined);
+      if (benchmark && check && !check.metric)
+        row.limitation = 'Chỉ có kết quả thực thi công cụ trước khi có phép đo; không suy ra giá trị metric.';
+      checks.push(row);
+      for (const other of toolChecks.filter(c => c !== check))
+        relatedToolChecks.push(evidence(other.checkId, state.closeGate, 'close', other));
     }
     if (needsTest(criterion) && (state.testLock || state.setupVersion !== undefined)) {
       const mapped = state.testLock?.map.filter(entry => entry.acceptanceId === criterion.id) ?? [];
@@ -134,6 +149,7 @@ export function requirementEvidence(state: GoalState) {
       proof,
       status: aggregate(checks.map(check => check.status)),
       checks,
+      relatedToolChecks,
       packages: Object.values(state.packages ?? {})
         .filter(item => item.spec.acceptance.some(ac => ac.goalAcceptanceId === criterion.id))
         .map(item => ({

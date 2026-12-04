@@ -58,10 +58,8 @@ export const READABLE = String.raw`
       disclosure('technical-' + key, 'Chi tiết kỹ thuật', [kv(record.rows.map(function (row) { return [row[0], list(row[1])]; })), h('pre', { text: context ? JSON.stringify(context, null, 2) : typeof value === 'string' ? value : JSON.stringify(value, null, 2), tabindex: '0' })])]);
   }
   function humanText(value) {
-    if (typeof value !== 'string') return '';
-    var parsed = parsedRecord(value);
-    if (parsed && typeof parsed === 'object') return ['note','message','question','reason'].map(function (key) { return typeof parsed[key] === 'string' ? humanText(parsed[key]) : ''; }).filter(Boolean).join(' ');
-    return value.replace(/\b(?:R|AC|CHK|WP|GOAL)-[A-Z0-9-]+\b/g, 'mục liên quan').replace(/\b[a-f0-9]{40,64}\b/gi, '').replace(/\b(?:red-green|stays-green|manual-pending|unverifiable)\b/g, 'kiểm tra').replace(/(?:\/?[\w.-]+\/)+[\w./-]+/g, 'tài liệu liên quan').replace(/\b[\w.-]+\.(?:md|json|yaml|ts|js|log)\b/g, 'tài liệu liên quan').replace(/\bapos\s+[^\n]+/g, '').trim();
+    // Prose may itself specify code, paths, ratios or prohibitions. Hide structured fields, never rewrite source meaning.
+    return typeof value === 'string' ? value : '';
   }
   var EVIDENCE_LABELS = { pass: 'Đã qua kiểm tra', fail: 'Chưa đạt kiểm tra', missing: 'Chưa đủ bằng chứng', stale: 'Bằng chứng cũ / không còn khớp', manual: 'Cần anh xác nhận', unverifiable: 'Không xác minh được', 'out-of-scope': 'Ngoài phạm vi', excluded: 'Đã loại / hoãn khỏi Goal này' };
   var EVIDENCE_REASONS = {
@@ -96,6 +94,7 @@ export const READABLE = String.raw`
           results.push(h('article', null, evidenceSummary(check, g).concat([check.freshness === 'stale' && recorded ? small('Kết quả đã ghi nhận trước đây: ' + EVIDENCE_LABELS[recorded]) : null, check.limitation ? h('p', { text: check.limitation }) : null, h('p', { text: humanText(check.reason) }), check.commit ? button('Mở bản ghi kiểm tra', function () { state.scope = check.scope; changeTab('gates'); }, { 'data-focus': key + '-' + c.id + '-' + check.id }) : null])));
         });
         if (!results.length) results.push(small('Chưa có kết quả kiểm tra được liên kết.'));
+        if ((c.relatedToolChecks || []).length) results.push(disclosure(key + '-' + c.id + '-other-tools', 'Kết quả khác của cùng công cụ', [small('Các kết quả này được giữ riêng; không thay thế phép đo liên kết với điều kiện này.'), list(c.relatedToolChecks.map(function (other) { return (EVIDENCE_LABELS[other.status] || EVIDENCE_LABELS.missing) + ': ' + other.reason; }))]));
         content.push(disclosure(key + '-' + c.id + '-results', 'Xem kết quả kiểm tra', results));
         criteria.push(h('article', null, content));
       });

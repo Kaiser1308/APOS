@@ -11,7 +11,7 @@ export const CLIENT = String.raw`
   function getJson(path) { return get(path).then(function (body) { return JSON.parse(body); }); }
   function goalPath(id) { return '/api/goals/' + encodeURIComponent(id); }
   function dismissResource() { resourceGeneration++; state.resource = null; }
-  function invalidateGoal() { state.historyRefreshRequested = false; detailGeneration++; storyGeneration++; historyGeneration++; dismissResource(); state.historyLoading = false; }
+  function invalidateGoal() { state.readingNotice=null;state.historyRefreshRequested = false; detailGeneration++; storyGeneration++; historyGeneration++; dismissResource(); state.historyLoading = false; }
   function navigate(page, fromHash) {
     invalidateGoal(); state.goal = null; state.page = page;
     if (!fromHash) history.pushState(null, '', '#' + page);
@@ -32,7 +32,7 @@ export const CLIENT = String.raw`
     if (/^GOAL-[A-Z0-9-]+$/.test(hash)) { if (hash !== state.goal) select(hash, true); }
     else navigate(['goals','plan'].includes(hash) ? hash : 'attention', true);
   }
-  function changeTab(tab) { dismissResource(); state.tab = tab; render(); if (tab === 'story' && !state.story) loadStory(); }
+  function changeTab(tab) { state.readingNotice=null;dismissResource(); state.tab = tab; render(); if (tab === 'story' && !state.story) loadStory(); }
   // A refresh starts one contiguous latest-page window; never union disjoint pages.
   // While Timeline is being read it stays frozen until Latest events is requested.
   function resetHistory(page, firstRead) {
@@ -87,7 +87,7 @@ export const CLIENT = String.raw`
     var target=view.querySelector('.evidence-detail')||document.getElementById('resource-title')||view.querySelector('.requirement-list');
     if(target)readingAnimation=target.animate([{opacity:0.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:160,easing:'ease-out'});
   }
-  function openResource(resource) { resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); if(state.resource && state.resource.parentResource && !resource.parentResource){resource.parentResource=state.resource.parentResource;resource.parentFocus=state.resource.parentFocus;resource.parentScroll=state.resource.parentScroll;} resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource();animateReading(); }
+  function openResource(resource) { resource.returnWidth=state.resource ? state.resource.returnWidth : innerWidth;resource.returnHeight=state.resource ? state.resource.returnHeight : innerHeight;resource.returnFocus = state.resource ? state.resource.returnFocus : document.activeElement.getAttribute('data-focus'); if(state.resource && state.resource.parentResource && !resource.parentResource){resource.parentResource=state.resource.parentResource;resource.parentFocus=state.resource.parentFocus;resource.parentScroll=state.resource.parentScroll;resource.parentWidth=state.resource.parentWidth;resource.parentHeight=state.resource.parentHeight;} resourceGeneration++; state.resource = resource; render(); document.getElementById('resource-title').focus({ preventScroll: true }); loadResource();animateReading(); }
   function loadResource() {
     var id = state.goal, resource = state.resource, generation = ++resourceGeneration;
     if (!id || !resource) return;
@@ -102,7 +102,24 @@ export const CLIENT = String.raw`
       resource.error = error.message; render();
     });
   }
-  function closeResource() { var old=state.resource, focus=old && (old.parentResource ? old.parentFocus : old.returnFocus), scroll=old && old.parentResource ? old.parentScroll : state.resourceReturnScroll; dismissResource(); if(old && old.parentResource)state.resource=old.parentResource; render(); var target = Array.from(view.querySelectorAll('[data-focus]')).find(function (el) { return el.dataset.focus === focus; }); if (target) target.focus({ preventScroll: true }); window.scrollTo(0, scroll);if(target && old && old.kind==='evidence' && (old.returnWidth!==innerWidth || old.returnHeight!==innerHeight)){var rect=target.getBoundingClientRect();if(rect.top<0 || rect.bottom>innerHeight)target.scrollIntoView({block:'nearest'});}animateReading(); }
+  function closeResource() {
+    var old=state.resource, nested=old && old.parentResource;
+    var focus=old && (nested ? old.parentFocus : old.returnFocus), scroll=nested ? old.parentScroll : state.resourceReturnScroll;
+    var width=old && (nested ? old.parentWidth : old.returnWidth), height=old && (nested ? old.parentHeight : old.returnHeight);
+    dismissResource();if(nested)state.resource=nested;render();
+    var target=Array.from(view.querySelectorAll('[data-focus]')).find(function(el){return el.dataset.focus===focus;});
+    var missing=!target;
+    if(missing){
+      state.readingNotice='Yêu cầu hoặc vị trí vừa đọc đã thay đổi hay không còn trong bản ghi hiện tại. Bằng chứng vừa xem vẫn là ảnh chụp lúc mở; hãy chọn từ danh sách yêu cầu hiện tại.';
+      render();target=view.querySelector('.requirement-list h2')||view.querySelector('h1');
+      if(target)target.tabIndex=-1;
+    }
+    if(target)target.focus({preventScroll:true});window.scrollTo(0,scroll);
+    if(target && (missing || width!==innerWidth || height!==innerHeight || (!nested && old && old.originChanged))){
+      var rect=target.getBoundingClientRect();if(rect.top<8)window.scrollBy(0,Math.floor(rect.top)-8);else if(rect.bottom>innerHeight-8)window.scrollBy(0,Math.ceil(rect.bottom-innerHeight)+8);
+    }
+    animateReading();
+  }
   function renderHeader() {
     var s = state.snap;
     document.getElementById('read').textContent = s ? 'Read ' + timestamp(s.readAt) : 'Reading controller…';

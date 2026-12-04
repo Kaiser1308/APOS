@@ -3,6 +3,7 @@ export const DETAIL = String.raw`
   function overview(g) {
     var box = h('div');
     box.appendChild(goalAttention(g));
+    if(state.readingNotice)box.appendChild(notice(state.readingNotice));
     if (g.status === 'stopped') box.appendChild(notice('Stopped by the Human.'));
     if (g.legacy) box.appendChild(notice(LEGACY_NOTE + ': this archived Goal cannot run again.' + (g.legacyOutcome ? ' Recorded outcome: ' + g.legacyOutcome : '')));
     var warnings = Array.from(new Set(g.gates.flatMap(function (gate) { return gate.warnings || []; })));

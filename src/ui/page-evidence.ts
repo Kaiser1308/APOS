@@ -63,13 +63,15 @@ export const EVIDENCE = String.raw`
     return box;
   }
   function openRequirementEvidence(requirement, snapshot) {
-    var g=snapshot||state.detail;
+    var g=snapshot||state.detail, previous=state.resource;state.readingNotice=null;
     if(!state.resource)state.resourceReturnScroll=window.scrollY;
     var resource={kind:'evidence',requirement:requirement,gates:g.gates,context:g.evidenceContext,goalStatus:g.status,requirements:g.requirements,mode:g.mode,returnWidth:innerWidth,returnHeight:innerHeight};
+    resource.originFocus=previous && previous.originFocus || 'requirement-'+requirement.id+'-evidence';
+    resource.originChanged=resource.originFocus!=='requirement-'+requirement.id+'-evidence';
     openResource(resource);resource.returnFocus='requirement-'+requirement.id+'-evidence';
   }
   function openEvidenceChild(resource) {
-    resource.parentResource=state.resource;resource.parentFocus=document.activeElement.getAttribute('data-focus');resource.parentScroll=window.scrollY;
+    resource.parentResource=state.resource;resource.parentFocus=document.activeElement.getAttribute('data-focus');resource.parentScroll=window.scrollY;resource.parentWidth=innerWidth;resource.parentHeight=innerHeight;
     openResource(resource);
   }
   function requirementEvidenceResource(resource) {
@@ -104,7 +106,12 @@ export const EVIDENCE = String.raw`
       (c.packages||[]).forEach(function(p,pi){section.appendChild(disclosure('evidence-package-'+ci+'-'+pi,'Bằng chứng phần việc liên kết',[small('Đây là kết quả của một gói, không thay thế bằng chứng ở cấp Goal.'),h('pre',{text:JSON.stringify(p,null,2),tabindex:'0'}),button('Xem gate của phần việc',function(){openEvidenceChild({kind:'package-gates',scope:p.id,gates:resource.gates});},{'data-focus':'evidence-package-gate-'+ci+'-'+pi})]));});
       box.appendChild(section);
     });
-    if(!r.criteria.length)box.appendChild(empty(r.disposition==='excluded' ? 'Yêu cầu được ghi nhận là ngoài phạm vi. '+(r.exclusionReason||'Chưa có lý do riêng được ghi nhận.') : 'Chưa có điều kiện nghiệm thu liên kết. Không thể suy từ độ bao phủ kế hoạch rằng yêu cầu đã đạt.'));
+    if(!r.criteria.length){
+      var exclusion=r.exclusion||{}, caption=r.disposition!=='excluded' ? 'Chưa có điều kiện nghiệm thu liên kết. Không thể suy từ độ bao phủ kế hoạch rằng yêu cầu đã đạt.' : exclusion.kind==='deferred' ? 'Yêu cầu được ghi nhận là hoãn sang Goal khác.' : exclusion.kind==='out-of-scope' || (!exclusion.kind && r.status==='out-of-scope') ? 'Yêu cầu được ghi nhận là ngoài phạm vi.' : 'Yêu cầu đã được loại hoặc hoãn; bản ghi chưa xác định rõ cách phân loại.';
+      box.appendChild(empty(caption));
+      if(r.exclusionReason)box.appendChild(h('p',{text:r.exclusionReason}));
+      if(exclusion.kind==='deferred' && typeof exclusion.to==='string' && /^GOAL-[A-Z0-9-]+$/.test(exclusion.to))box.appendChild(button('Xem Goal được chuyển đến',function(){select(exclusion.to);}));
+    }
     box.appendChild(button('Đọc nguồn của yêu cầu',function(){openEvidenceChild({kind:'source',version:r.goalVersion});},{'data-focus':'evidence-source'}));
     box.appendChild(button('Quay lại đúng yêu cầu',closeResource,{class:'back','data-focus':'evidence-back'}));
     var layout=h('div',{class:'evidence-workspace'});

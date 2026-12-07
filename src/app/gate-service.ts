@@ -1,25 +1,20 @@
+import { GateCommandRunner } from './gate-command-runner.js';
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { newEvent } from './events.js';
-import type { CommandCheck } from '../domain/contracts.js';
 import {
   attemptKey,
-  evaluateCommandCheck,
-  extractFailures,
   protectedCheck,
   evaluateManualCheck,
   requiredChecks,
   sourceDigest,
   summarizeGate,
   type CheckResult,
-  type CheckRun,
   type GateReport,
 } from '../domain/gate.js';
-import { reportFailures } from '../domain/results/failures.js';
-import { readToolReport } from './report-files.js';
 import { gateWarnings } from '../domain/reviews.js';
 import { UserError } from '../domain/errors.js';
 import { assertGitRoot } from '../store/project-history.js';
@@ -65,7 +60,7 @@ export type GateOptions = {
 
 export class GateService {
   private readonly inspector: CommitInspector;
-  private readonly workspaces: WorkspaceFactory;
+  private readonly commands: GateCommandRunner;
   private readonly executor: CommandExecutor;
   private readonly artifactRoot: string;
   private readonly digest: (repoPath: string, goalId: string) => string | undefined;
@@ -78,7 +73,10 @@ export class GateService {
   ) {
     this.inspector = options.inspector ?? new GitCommitInspector();
     this.executor = options.executor ?? new ShellExecutor();
-    this.workspaces = options.workspaces ?? new GitWorktreeFactory({ executor: this.executor });
+    this.commands = new GateCommandRunner(
+      this.executor,
+      options.workspaces ?? new GitWorktreeFactory({ executor: this.executor }),
+    );
     this.artifactRoot =
       options.artifactRoot ??
       process.env.APOS_ARTIFACTS ??
@@ -127,8 +125,8 @@ export class GateService {
       .map(check => {
         if (check.kind === 'manual') return evaluateManualCheck(check, head, state.manualConfirmations ?? []);
         const baseRuns =
-          check.expect === 'no-new-failures' ? this.runMany(check, repoPath, base, 'base', artifacts) : [];
-        return this.evaluate(check, repoPath, head, baseRuns, artifacts);
+          check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, base, 'base', artifacts) : [];
+        return this.commands.evaluate(check, repoPath, head, baseRuns, artifacts);
       });
     const missingDependencies = item.spec.dependencies.filter(dep => {
       const commit = state.packages?.[dep]?.gate?.deliveryCommit;
@@ -229,8 +227,8 @@ export class GateService {
       if (check.kind === 'manual')
         return evaluateManualCheck(check, input.deliveryCommit, state.manualConfirmations ?? []);
       const base =
-        check.expect === 'no-new-failures' ? this.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
-      return this.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
+        check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
+      return this.commands.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
     });
     const changedFiles = this.inspector.files(repoPath, input.deliveryCommit, baseCommit);
     // After a merge the target legitimately carries APOS milestone commits; the guard applies to deliveries.
@@ -315,110 +313,5 @@ export class GateService {
     if (submitters.includes(input.by.trim().toLowerCase()))
       throw new UserError('A manual check must be confirmed by someone other than whoever submitted the work');
     this.store.append(newEvent(goalId, 'check-confirmed', input, this.now()));
-  }
-
-  /** A new failure must reproduce on a fresh rerun; disagreement leaves the result unverifiable. */
-  private evaluate(
-    check: CommandCheck,
-    repoPath: string,
-    commit: string,
-    base: CheckRun[],
-    artifacts: string,
-  ): CheckResult {
-    const first = evaluateCommandCheck(check, base, this.runMany(check, repoPath, commit, 'delivery', artifacts));
-    if (first.status !== 'fail' || check.expect !== 'no-new-failures' || !first.newFailures.length) return first;
-    const [again] = this.runMany({ ...check, runs: 1 }, repoPath, commit, 'recheck', artifacts);
-    if (again?.reportProblem)
-      return {
-        ...first,
-        delivery: [...first.delivery, again],
-        status: 'unverifiable',
-        reason: `the recheck of the new failure(s) has an unusable report: ${again.reportProblem}`,
-      };
-    const recheck = evaluateCommandCheck(check, base, again ? [again] : []);
-    const unexpected = (again?.failures ?? []).filter(item => !first.delivery[0].failures.includes(item));
-    const contradictory = again?.exitCode === 0 && again.failures.length > 0;
-    if (
-      recheck.status === 'unverifiable' ||
-      (recheck.status === 'fail' && !recheck.newFailures.length) ||
-      unexpected.length ||
-      contradictory
-    )
-      return {
-        ...first,
-        delivery: again ? [...first.delivery, again] : first.delivery,
-        status: 'unverifiable',
-        reason: `recheck inconclusive: ${unexpected.length ? `different failure(s): ${unexpected.join(', ')}` : contradictory ? 'exit 0 with failures' : recheck.reason}`,
-      };
-    const seen = new Set(again?.failures ?? []);
-    const delivery = again ? [...first.delivery, again] : first.delivery;
-    const missing = first.newFailures.filter(item => !seen.has(item));
-    if (missing.length)
-      return {
-        ...first,
-        delivery,
-        status: 'unverifiable',
-        reason: `flaky: new failure(s) did not reproduce on recheck: ${missing.join(', ')}`,
-      };
-    return { ...first, delivery, reason: `${first.newFailures.length} new failure(s) vs base, reproduced on recheck` };
-  }
-
-  private runMany(
-    check: CommandCheck,
-    repoPath: string,
-    commit: string,
-    role: 'base' | 'delivery' | 'recheck',
-    artifacts: string,
-  ): CheckRun[] {
-    const runs: CheckRun[] = [];
-    for (let n = 1; n <= check.runs; n++) {
-      const workspace = this.workspaces.checkout(repoPath, commit);
-      try {
-        const tempReport = join(artifacts, `${check.id}-${role}-${n}.report`).replaceAll('\\', '/');
-        const command = check.command.replaceAll('{report}', tempReport);
-        const started = performance.now();
-        const result = this.executor.run(command, workspace.path, check.env, check.timeoutMs);
-        const durationMs = Math.round(performance.now() - started);
-        const log = `$ ${command}\n# commit ${commit} (${role} run ${n}), shell ${this.executor.shell}\n${workspace.preparation ? `${workspace.preparation}\n` : ''}${result.output}\n# exit ${result.exitCode}${result.timedOut ? ` (timed out: timeoutMs ${check.timeoutMs}, ran ${durationMs}ms)` : ''}\n`;
-        const logRef = join(artifacts, `${check.id}-${role}-${n}.log`);
-        writeFileSync(logRef, log);
-        runs.push({
-          commit,
-          exitCode: result.exitCode,
-          timedOut: result.timedOut,
-          ...(result.timedOut ? { durationMs } : {}),
-          logRef,
-          logSha256: createHash('sha256').update(log).digest('hex'),
-          ...this.failuresOf(check, result.output, workspace.path, tempReport),
-        });
-      } finally {
-        workspace.dispose();
-      }
-    }
-    return runs;
-  }
-
-  /** Failures from the standard report when the check has a `format`, else from the output by `failurePattern`. */
-  private failuresOf(
-    check: CommandCheck,
-    output: string,
-    workspace: string,
-    tempReport: string,
-  ): Pick<CheckRun, 'failures' | 'reportProblem' | 'reportKind'> {
-    if (!check.format) return { failures: extractFailures(output, check.failurePattern) };
-    const report = readToolReport({
-      format: check.format,
-      command: check.command,
-      report: check.report,
-      cwd: workspace,
-      tempReport,
-    });
-    const outcome = reportFailures(report);
-    return 'problem' in outcome
-      ? { failures: [], reportProblem: outcome.problem }
-      : {
-          failures: outcome.failures,
-          ...(report.kind === 'tests' || report.kind === 'findings' ? { reportKind: report.kind } : {}),
-        };
   }
 }

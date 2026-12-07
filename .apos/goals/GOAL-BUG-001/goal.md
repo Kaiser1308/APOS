@@ -1,6 +1,6 @@
 # GOAL-BUG-001 v1: Không đóng Goal khi bằng chứng của test đã khóa ở gate cuối không đạt
 
-Status: executing
+Status: verified
 
 ```json
 {

@@ -71,6 +71,7 @@ export function duplicateLockedTestId(tests: TestOutcome[], locked: ReadonlySet<
   const seen = new Set<string>();
   for (const test of tests) {
     const original = test.identityUnstable ? test.id.replace(/#\d+$/, '') : undefined;
+    if (test.identityUnstable && locked.has(test.id)) return test.id;
     if (original && locked.has(original)) return original;
     if (locked.has(test.id) && seen.has(test.id)) return test.id;
     seen.add(test.id);

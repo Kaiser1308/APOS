@@ -20,7 +20,7 @@ domain  <-  ports  <-  store, app  <-  cli, ui
 
 | Nhóm | File |
 |---|---|
-| Hợp đồng và máy trạng thái | `contracts` (zod), `transitions` (áp sự kiện lên `GoalState`, kể cả khoá test, ngoại lệ, review chặn), `goal-flags` (cờ của Goal, như `mutation`), `plan`, `packages`, `reviews`, `errors` |
+| Hợp đồng và máy trạng thái | `contracts` (zod cho Goal, xuất lại hợp đồng thực thi từ `execution-contracts`), `transitions` (kiểm thứ tự replay, áp sự kiện lên `GoalState`), `package-events` (vòng đời gói và kết quả gate), `transition-policy` (assertion, ngân sách và giới hạn lần thử dùng chung), `goal-flags` (cờ của Goal, như `mutation`), `plan`, `packages`, `reviews`, `errors` |
 | Cổng và bằng chứng | `gate` (kết quả kiểm, tổng hợp), `integration-gate`, `close-gate`, `assurance` (khoá test, kiểm kê, phạm vi, test hạ tầng, test của review), `assurance-report` (bảng mức bảo đảm), `exceptions` (loại ngoại lệ và ai được duyệt), `entry-rule`, `proof-tools`, `run-one`, `threshold` |
 | Lớp kiểm thử | `layers` (L0 đến L6), `layer-plan` (lớp nào chạy ở khâu nào), `layer-verdict` (đọc kết quả một lớp: junit, sarif, metric, exit) |
 | Định dạng kết quả | `results/` (`junit`, `sarif`, `apos-json`, `metric`, `failures`, `load-errors`, `xml-lite`, `types`) |
@@ -36,7 +36,7 @@ domain  <-  ports  <-  store, app  <-  cli, ui
 
 | Nhóm | File |
 |---|---|
-| Cổng | `gate-service`, `gate-workspace` (worktree sạch), `package-service` (plan, nộp gói), `integration`, `close-gate`, `verification`, `merge`, `protected-milestones` |
+| Cổng | `gate-service` (điều phối và ghi gate), `gate-command-runner` (chạy lệnh, log, đọc report và chạy lại lỗi mới), `gate-workspace` (worktree sạch), `package-service` (plan, nộp gói), `integration`, `close-gate`, `verification`, `merge`, `protected-milestones` |
 | Lớp và bằng chứng | `layer-gate` (chạy các lớp của một khâu và phán), `layer-runner` (chạy một công cụ trong worktree sạch), `assurance-service` (khoá test, kiểm kê, phạm vi, khoá review), `report-files`, `shell-executor`, `source-files` (file nguồn đổi, cho mutation) |
 | Setup | `catalog-loader`, `setup-draft`, `setup-probe`, `setup-approve`, `pinned-setup` |
 | Review và ngoại lệ | `review-block` (`review block`/`review note`), `exceptions` |

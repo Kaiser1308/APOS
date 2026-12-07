@@ -145,21 +145,25 @@ export class AssuranceService {
       const wanted = new Map<string, { part: string; layer: LayerId }>();
       for (const entry of lock.map)
         wanted.set(`${entry.part}.${entry.layer}`, { part: entry.part, layer: entry.layer });
-      const delivery = this.runTests(setup, wanted, input.head);
-      checks.push(
-        lockedTestsCheck({
-          lock,
-          deliveryFiles: Object.fromEntries(
-            Object.keys(lock.files).map(path => {
-              const content = fileAt(this.deps.repo, input.head, path);
-              return [path, content ? sha256Of(content) : undefined];
-            }),
-          ),
-          delivery: delivery.set,
-          runProblems: [...delivery.problems, ...goLockProblems(this.deps.repo, setup, state, input.head)],
-          criteria: lock.map.map(entry => entry.acceptanceId),
-        }),
-      );
+      // At normal close the layer gate already ran and judged the mapped tests on this commit.
+      // Keep the separate file-integrity check, without running those tools a second time.
+      const closeLayerEvidence = input.stage === 'close' && !input.postMergeVerified;
+      const delivery = closeLayerEvidence ? { set: {}, problems: [] } : this.runTests(setup, wanted, input.head);
+      const integrity = lockedTestsCheck({
+        lock,
+        deliveryFiles: Object.fromEntries(
+          Object.keys(lock.files).map(path => {
+            const content = fileAt(this.deps.repo, input.head, path);
+            return [path, content ? sha256Of(content) : undefined];
+          }),
+        ),
+        delivery: delivery.set,
+        runProblems: [...delivery.problems, ...goLockProblems(this.deps.repo, setup, state, input.head)],
+        criteria: closeLayerEvidence ? [] : lock.map.map(entry => entry.acceptanceId),
+      });
+      if (closeLayerEvidence && integrity.status === 'pass')
+        integrity.reason = 'locked files unchanged; mapped tests are judged by the close layers';
+      checks.push(integrity);
     }
     return checks;
   }

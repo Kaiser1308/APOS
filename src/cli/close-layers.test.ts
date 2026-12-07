@@ -1,8 +1,10 @@
 import { afterEach, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCli } from '../cli.js';
-import { cleanProjects, lockedProject, setupDocument } from '../app/test-lock.test-support.js';
+import { cleanProjects, lockedProject, setupDocument, RUNNER } from '../app/test-lock.test-support.js';
 
 afterEach(() => {
   process.exitCode = undefined;
@@ -73,3 +75,93 @@ it('refuses to close while a close layer is red, names it, and an agent-approved
   await p.invoke('outcome', 'close', p.goalId, '--on-behalf', 'item 1');
   expect(p.out.at(-1)).toBe(`close ${p.goalId}`);
 }, 360_000);
+
+it.each(['omitted', 'reduced', 'flagged'])(
+  'outcome close enforces locked tests when the layer is %s and retries when green',
+  async variant => {
+    const marker = join(tmpdir(), `apos-close-red-${randomUUID()}`);
+    try {
+      const setup = {
+        ...setupDocument,
+        floor: { close: variant === 'reduced' ? ['L1', 'L2'] : ['L1'] },
+        parts: {
+          app: {
+            ...setupDocument.parts.app,
+            layers: {
+              ...setupDocument.parts.app.layers,
+              L2: setupDocument.parts.app.layers.L2.map(tool => ({
+                ...tool,
+                ...(variant === 'flagged' ? { when: 'flag:optional' } : {}),
+              })),
+            },
+          },
+        },
+      };
+      const runner = RUNNER.replace(
+        "const impl = fs.existsSync('src/impl.txt')",
+        `const mode = fs.existsSync(${JSON.stringify(marker)}) ? fs.readFileSync(${JSON.stringify(marker)}, 'utf8') : '';\nconst impl = mode !== 'red' && fs.existsSync('src/impl.txt')`,
+      ).replace(
+        "fs.writeFileSync(out, '<testsuite name=\"s\">' + cases + '</testsuite>');",
+        `if (dir === 'tests/acceptance' && mode === 'base-unreadable' && !impl.includes('add')) { fs.writeFileSync(out, 'bad report'); process.exit(0); }
+if (dir === 'tests/acceptance' && impl.includes('add')) {
+  if (mode === 'skip') cases = '<testcase classname="tests.acceptance.calc" name="add"><skipped/></testcase>';
+  if (mode === 'missing') cases = '<testcase classname="other" name="other"/>';
+  if (mode === 'unreadable') { fs.writeFileSync(out, 'bad report'); process.exit(0); }
+}
+fs.writeFileSync(out, '<testsuite name="s">' + cases + '</testsuite>');`,
+      );
+      const p = await lockedProject({ setup, files: { 'runner.js': runner } });
+      const commit = p.commit({ 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' }, 'implement');
+      expect((await p.submit(commit)).result).toBe('green');
+      p.close();
+      const out: string[] = [];
+      const close = () =>
+        runCli(['--repo', p.dir, 'outcome', 'close', p.goalId, '--on-behalf', 'item 1'], {
+          home: p.home,
+          gate: { artifactRoot: p.artifacts },
+          write: line => out.push(line),
+          io: { isTTY: false, prompt: () => Promise.reject(new Error('no terminal')) },
+        });
+      if (variant === 'reduced')
+        await runCli(
+          [
+            '--repo',
+            p.dir,
+            'exception',
+            'approve',
+            p.goalId,
+            '--kind',
+            'floor-reduced',
+            '--ref',
+            `${p.goalId}:close:L2`,
+            '--reason',
+            'temporary',
+            '--by',
+            'agent:lead',
+          ],
+          {
+            home: p.home,
+            gate: { artifactRoot: p.artifacts },
+            write: line => out.push(line),
+            io: { isTTY: false, prompt: () => Promise.reject(new Error('no terminal')) },
+          },
+        );
+      for (const [mode, reason] of [
+        ['red', /tests\.acceptance\.calc::add/],
+        ['skip', /no test ran|skip/],
+        ['missing', /tests\.acceptance\.calc::add/],
+        ['unreadable', /report|layer did not run/],
+        ['base-unreadable', /lock-commit report unreadable/],
+      ] as const) {
+        writeFileSync(marker, mode);
+        await expect(close()).rejects.toThrow(reason);
+      }
+      rmSync(marker);
+      await close();
+      expect(out.at(-1)).toBe(`close ${p.goalId}`);
+    } finally {
+      rmSync(marker, { force: true });
+    }
+  },
+  240_000,
+);

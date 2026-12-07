@@ -1,4 +1,10 @@
-import { closeLockTools, closeLockOwnershipChecks, recordLockOwners } from './close-lock-evidence.js';
+import {
+  closeLockTools,
+  closeLockOwnershipChecks,
+  recordLockOwners,
+  closeLockAmbiguity,
+  closeLockApplies,
+} from './close-lock-evidence.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { MUTATION_FLAG } from '../domain/goal-flags.js';
 import { floorReductions } from '../domain/exceptions.js';
@@ -310,18 +316,17 @@ export class LayerGate {
       if (got.problems.length) return unverifiable(checkId, `the layer did not run: ${got.problems.join('; ')}`);
       if (got.processFailures.length)
         return result(checkId, { status: 'fail', reason: got.processFailures.join('; ') });
+      const ambiguous = closeLockAmbiguity(state, input, run, got.tests);
+      if (ambiguous) return unverifiable(checkId, ambiguous);
       head.push(got.tests);
     }
     const atBase = input.base ? runner.layerTests(input.base, run.part, root, run.layer, [tool]) : undefined;
     if (!maintenance && atBase?.processFailures.length)
       return unverifiable(checkId, `${label}: base process failed: ${atBase.processFailures.join('; ')}`);
-    if (
-      input.stage === 'close' &&
-      !input.postMergeVerified &&
-      atBase?.problems.length &&
-      state.testLock?.map.some(entry => entry.part === run.part && entry.layer === run.layer)
-    )
+    if (atBase?.problems.length && closeLockApplies(state, input, run))
       return unverifiable(checkId, `${label}: lock-commit report unreadable: ${atBase.problems.join('; ')}`);
+    const ambiguousBase = atBase && closeLockAmbiguity(state, input, run, atBase.tests);
+    if (ambiguousBase) return unverifiable(checkId, ambiguousBase);
     if (atBase && !atBase.problems.length && !atBase.processFailures.length) {
       recordLockOwners(owners, run.part, run.layer, atBase.tests);
     }

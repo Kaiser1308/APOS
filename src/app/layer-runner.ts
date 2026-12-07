@@ -1,3 +1,4 @@
+import { duplicateLockedTestId } from './close-lock-evidence.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -161,6 +162,7 @@ export class ToolRunner {
     root: string,
     layer: string,
     tools: LayerSpec[],
+    lockedIds?: ReadonlySet<string>,
   ): { tests: TestOutcome[]; problems: string[]; processFailures: string[] } {
     const tests: TestOutcome[] = [];
     const problems: string[] = [];
@@ -174,6 +176,11 @@ export class ToolRunner {
         problems.push(`${label}: report unreadable: ${report?.kind === 'unreadable' ? report.reason : 'no report'}`);
       else if (report.kind !== 'tests') problems.push(`${label}: the tool does not report tests`);
       else {
+        const duplicate = lockedIds && duplicateLockedTestId(report.tests, lockedIds);
+        if (duplicate) {
+          problems.push(`${label}: duplicate locked test ID ${duplicate} in report`);
+          continue;
+        }
         const reportedFailure = report.tests.some(test => test.status === 'fail' || test.status === 'error');
         if (exec.exitCode !== 0 && !reportedFailure)
           processFailures.push(`${label}: command exited ${exec.exitCode} without test failures in its report`);

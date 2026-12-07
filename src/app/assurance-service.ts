@@ -16,7 +16,7 @@ import { reviewOverrideBy } from '../domain/review-tests.js';
 import { matchesAny, rootedGlobs } from '../domain/glob.js';
 import type { CheckResult } from '../domain/gate.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
-import type { LayerOutcome, LockedLayer } from '../domain/test-lock.js';
+import type { LayerOutcome, LockedLayer, TestLock } from '../domain/test-lock.js';
 import type { GoalState, PackageState } from '../domain/transitions.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import { fileAt, filesAt, sha256Of } from './git-files.js';
@@ -76,7 +76,7 @@ export class AssuranceService {
           head: input.head,
           verified: input.postMergeVerified,
           runTests: (setup: ProjectSetup, wanted: Map<string, { part: string; layer: LayerId }>, commit: string) =>
-            this.runTests(setup, wanted, commit),
+            this.runTests(setup, wanted, commit, state.testLock),
         };
         ran.checks.push(...postMergeAssurance(deps), ...postMergeReview(deps));
       }
@@ -197,13 +197,21 @@ export class AssuranceService {
   }
 
   /** Every test of the given layers, run once on `commit` in a clean worktree. */
-  private runTests(setup: ProjectSetup, wanted: Map<string, { part: string; layer: LayerId }>, commit: string) {
+  private runTests(
+    setup: ProjectSetup,
+    wanted: Map<string, { part: string; layer: LayerId }>,
+    commit: string,
+    lock?: TestLock,
+  ) {
     const outcomes: LayerOutcome[] = [];
     const problems: string[] = [];
     for (const { part, layer } of wanted.values()) {
       const where = setup.parts[part];
       if (!where) continue;
-      const result = this.deps.runner.layerTests(commit, part, where.root, layer, where.layers[layer] ?? []);
+      const locked =
+        lock &&
+        new Set(lock.map.filter(entry => entry.part === part && entry.layer === layer).flatMap(entry => entry.testIds));
+      const result = this.deps.runner.layerTests(commit, part, where.root, layer, where.layers[layer] ?? [], locked);
       problems.push(...result.problems, ...result.processFailures);
       outcomes.push({ part, layer: layer as LockedLayer, tests: result.tests });
     }

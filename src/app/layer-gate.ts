@@ -86,7 +86,7 @@ export class LayerGate {
     const setup = this.deps.loadSetup(state);
     if (!setup) return { checks: [] };
     const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
-    const lockEntries = input.stage === 'close' && !input.postMergeVerified ? (state.testLock?.map ?? []) : [];
+    const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
     const owners = new Map<string, Set<string>>();
     const lockTools = closeLockTools(setup, lockEntries);
     const plan: PlanInput = {

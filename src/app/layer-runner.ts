@@ -55,7 +55,29 @@ export function reportExitProblem(exitCode: number | null, accepted: number[] | 
 }
 
 /** Runs tool commands in a clean worktree of a commit. */
+export type LayerTestsResult = { tests: TestOutcome[]; problems: string[]; processFailures: string[] };
+export type LayerTestsObservation = {
+  commit: string;
+  part: string;
+  layer: string;
+  tools: LayerSpec[];
+  result: LayerTestsResult;
+};
+
 export class ToolRunner {
+  private observer?: (observation: LayerTestsObservation) => void;
+
+  /** Observe only this synchronous pass; results are never shared between gate invocations. */
+  observeLayerTests<T>(observer: (observation: LayerTestsObservation) => void, action: () => T): T {
+    const previous = this.observer;
+    this.observer = observer;
+    try {
+      return action();
+    } finally {
+      this.observer = previous;
+    }
+  }
+
   private readonly executor: CommandExecutor;
   private readonly workspaces: WorkspaceFactory;
   private readonly timeoutMs: number;
@@ -163,7 +185,7 @@ export class ToolRunner {
     layer: string,
     tools: LayerSpec[],
     lockedIds?: ReadonlySet<string>,
-  ): { tests: TestOutcome[]; problems: string[]; processFailures: string[] } {
+  ): LayerTestsResult {
     const tests: TestOutcome[] = [];
     const problems: string[] = [];
     const processFailures: string[] = [];
@@ -187,6 +209,8 @@ export class ToolRunner {
         tests.push(...report.tests);
       }
     }
-    return { tests, problems, processFailures };
+    const result = { tests, problems, processFailures };
+    this.observer?.({ commit, part, layer, tools, result });
+    return result;
   }
 }

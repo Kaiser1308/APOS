@@ -1,3 +1,5 @@
+import { runAssuranceTests } from './assurance-test-runs.js';
+import { PostMergeEvidence } from './post-merge-evidence.js';
 import { goLockProblems } from './go-lock-check.js';
 import { postMergeAssurance } from './post-merge-assurance.js';
 import { postMergeReview } from './post-merge-review.js';
@@ -7,7 +9,6 @@ import {
   lockedTestsCheck,
   reviewTestsCheck,
   scopeCheck,
-  testSetOf,
   INVENTORY_CHECK,
   REVIEW_CHECK,
   type TestSet,
@@ -16,7 +17,7 @@ import { reviewOverrideBy } from '../domain/review-tests.js';
 import { matchesAny, rootedGlobs } from '../domain/glob.js';
 import type { CheckResult } from '../domain/gate.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
-import type { LayerOutcome, LockedLayer, TestLock } from '../domain/test-lock.js';
+import type { TestLock } from '../domain/test-lock.js';
 import type { GoalState, PackageState } from '../domain/transitions.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import { fileAt, filesAt, sha256Of } from './git-files.js';
@@ -61,7 +62,13 @@ export class AssuranceService {
 
   /** The layers the stage plans (floor, Lead's, triggers, criteria), run and judged. Empty for a Goal without a setup. */
   layerChecks(state: GoalState, input: LayerGateInput): ReturnType<LayerGate['run']> {
-    const ran = this.layerGate.run(state, input);
+    const evidence = input.postMergeVerified ? new PostMergeEvidence(input.head) : undefined;
+    const ran = evidence
+      ? this.deps.runner.observeLayerTests(
+          item => evidence.record(item),
+          () => this.layerGate.run(state, input),
+        )
+      : this.layerGate.run(state, input);
     // A refactor holds the captured tests at every later stage too: the close stage reads them on the verified commit.
     // The scope the Human approved with a legacy Goal binds the integration commit and the close stage like a package.
     if (input.stage !== 'submit') ran.checks = [...ran.checks, ...this.legacyChecks(state, input)];
@@ -76,7 +83,7 @@ export class AssuranceService {
           head: input.head,
           verified: input.postMergeVerified,
           runTests: (setup: ProjectSetup, wanted: Map<string, { part: string; layer: LayerId }>, commit: string) =>
-            this.runTests(setup, wanted, commit, state.testLock),
+            this.runTests(setup, wanted, commit, state.testLock, evidence),
         };
         ran.checks.push(...postMergeAssurance(deps), ...postMergeReview(deps));
       }
@@ -147,7 +154,7 @@ export class AssuranceService {
         wanted.set(`${entry.part}.${entry.layer}`, { part: entry.part, layer: entry.layer });
       // At normal close the layer gate already ran and judged the mapped tests on this commit.
       // Keep the separate file-integrity check, without running those tools a second time.
-      const closeLayerEvidence = input.stage === 'close' && !input.postMergeVerified;
+      const closeLayerEvidence = input.stage === 'close';
       const delivery = closeLayerEvidence ? { set: {}, problems: [] } : this.runTests(setup, wanted, input.head);
       const integrity = lockedTestsCheck({
         lock,
@@ -202,20 +209,9 @@ export class AssuranceService {
     wanted: Map<string, { part: string; layer: LayerId }>,
     commit: string,
     lock?: TestLock,
+    evidence?: PostMergeEvidence,
   ) {
-    const outcomes: LayerOutcome[] = [];
-    const problems: string[] = [];
-    for (const { part, layer } of wanted.values()) {
-      const where = setup.parts[part];
-      if (!where) continue;
-      const locked =
-        lock &&
-        new Set(lock.map.filter(entry => entry.part === part && entry.layer === layer).flatMap(entry => entry.testIds));
-      const result = this.deps.runner.layerTests(commit, part, where.root, layer, where.layers[layer] ?? [], locked);
-      problems.push(...result.problems, ...result.processFailures);
-      outcomes.push({ part, layer: layer as LockedLayer, tests: result.tests });
-    }
-    return { set: testSetOf(outcomes) as TestSet, problems };
+    return runAssuranceTests(this.deps.runner, setup, wanted, commit, lock, evidence);
   }
 
   /** The reviewers' tests are untouched and pass on `head`, or the review was waived by an exception. */

@@ -43,7 +43,6 @@ export function closeLockOwnershipChecks(entries: TestMapEntry[], owners: Map<st
 export function closeLockApplies(state: GoalState, input: CloseInput, run: LayerRun): boolean {
   return (
     input.stage === 'close' &&
-    !input.postMergeVerified &&
     (state.testLock?.map.some(entry => entry.part === run.part && entry.layer === run.layer) ?? false)
   );
 }
@@ -71,6 +70,8 @@ export function closeLockAmbiguity(
 export function duplicateLockedTestId(tests: TestOutcome[], locked: ReadonlySet<string>): string | undefined {
   const seen = new Set<string>();
   for (const test of tests) {
+    const original = test.identityUnstable ? test.id.replace(/#\d+$/, '') : undefined;
+    if (original && locked.has(original)) return original;
     if (locked.has(test.id) && seen.has(test.id)) return test.id;
     seen.add(test.id);
   }

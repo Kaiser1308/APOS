@@ -1,7 +1,6 @@
-import { infraCheck, lockedTestsCheck, type TestSet } from '../domain/assurance.js';
+import { infraCheck, lockedTestsCheck } from '../domain/assurance.js';
 import { matchesAny, rootedGlobs } from '../domain/glob.js';
 import type { CheckResult } from '../domain/gate.js';
-import type { LayerId } from '../domain/layers.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
 import type { GoalState } from '../domain/transitions.js';
 import { goLockProblems } from './go-lock-check.js';
@@ -14,18 +13,10 @@ export function postMergeAssurance(input: {
   state: GoalState;
   head: string;
   verified: string;
-  runTests: (
-    setup: ProjectSetup,
-    wanted: Map<string, { part: string; layer: LayerId }>,
-    commit: string,
-  ) => { set: TestSet; problems: string[] };
 }): CheckResult[] {
   const { repo, setup, state, head, verified } = input;
   const lock = state.testLock;
   if (!lock) return [];
-  const wanted = new Map<string, { part: string; layer: LayerId }>();
-  for (const entry of lock.map) wanted.set(`${entry.part}.${entry.layer}`, { part: entry.part, layer: entry.layer });
-  const delivery = input.runTests(setup, wanted, head);
   const checks = [
     lockedTestsCheck({
       lock,
@@ -35,11 +26,13 @@ export function postMergeAssurance(input: {
           return [path, content ? sha256Of(content) : undefined];
         }),
       ),
-      delivery: delivery.set,
-      runProblems: [...delivery.problems, ...goLockProblems(repo, setup, state, head)],
-      criteria: lock.map.map(entry => entry.acceptanceId),
+      delivery: {},
+      runProblems: goLockProblems(repo, setup, state, head),
+      criteria: [],
     }),
   ];
+  if (checks[0]?.status === 'pass')
+    checks[0].reason = 'locked files unchanged; mapped tests are judged by post-merge layer checks';
   if (lock.infra) {
     const globs = Object.values(setup.parts).flatMap(part => rootedGlobs(part.root, part.tests?.infra ?? []));
     const snapshot = (commit: string) =>

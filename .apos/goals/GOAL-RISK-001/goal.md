@@ -1,6 +1,6 @@
 # GOAL-RISK-001 v1: Chọn đúng kiểm thử theo rủi ro và diff của Goal, giảm lượt chạy ngoài phạm vi ảnh hưởng mà giữ bằng chứng bắt buộc
 
-Status: approved
+Status: executing
 
 ```json
 {

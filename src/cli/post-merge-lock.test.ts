@@ -90,12 +90,14 @@ fs.writeFileSync(process.argv[2], JSON.stringify({ tests: bad ? [{ ...test, stat
   try {
     const state = opened.journal.getGoal(p.goalId)!;
     expect(state.status).toBe('verified');
+    expect(state.merge?.mergeCommit).toBeDefined();
+    expect(state.postMergeGate?.deliveryCommit).toBe(state.merge?.mergeCommit);
     expect(state.postMergeGate?.result).not.toBe('green');
     expect(state.postMergeGate?.checks).toContainEqual(
       expect.objectContaining({
-        checkId: 'APOS-LOCKED',
+        checkId: 'app.L2.acceptance',
         status: 'unverifiable',
-        reason: expect.stringContaining('duplicate'),
+        reason: 'duplicate locked test ID tests.acceptance.calc::add in app.L2.acceptance report',
       }),
     );
   } finally {

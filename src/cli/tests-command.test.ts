@@ -174,7 +174,17 @@ it('revise: exit 3 with the command to approve when weaker, exit 1 when refused,
   expect(await invoke('tests', 'revise', p.goalId, '--commit', green, '--reason', 'x')).toBe(1);
   expect(out[0]).toBe(`tests revision refused on ${green}: nothing changed`);
   out.length = 0;
-  const stronger = revise({ 'tests/acceptance/calc.t': 'case add needs add\ncase add needs add\n' });
+  const stronger = revise({ 'tests/acceptance/calc.t': 'case add needs add\ncase extra needs add\n' });
   expect(await invoke('tests', 'revise', p.goalId, '--commit', stronger, '--reason', 'more')).toBeUndefined();
   expect(out[0]).toMatch(/^Tests locked on [0-9a-f]{40} \(revision\)/);
+  const { ProjectJournal } = await import('../store/journal.js');
+  const opened = ProjectJournal.open(p.dir, p.home);
+  try {
+    const lock = opened.journal.getGoal(p.goalId)?.testLock;
+    expect(lock?.commit).toBe(stronger);
+    expect(lock?.map).toEqual(JSON.parse(mapFor(p.goalId, [ids.add])));
+    expect(lock?.asserts['tests/acceptance/calc.t']).toBe(2);
+  } finally {
+    opened.close();
+  }
 }, 240_000);

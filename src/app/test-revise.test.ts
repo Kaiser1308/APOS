@@ -60,10 +60,12 @@ describe('tests revise', () => {
     expect(p.state().pendingRevision).toBeUndefined();
   }, 240_000);
 
-  it('waits for an exception when the number of asserts in a file falls, even though every test id is still there', async () => {
+  it('waits for an exception when the number of asserts falls while mapped test ids remain', async () => {
     const p = await lockedProject();
-    const first = revision(p, tests(p, 'case add needs add\ncase add needs add\n'));
-    await p.service.revise(p.goalId, first, 'more asserts', 'tester');
+    const first = revision(p, tests(p, 'case add needs add\ncase extra needs add\n'));
+    expect(await p.service.revise(p.goalId, first, 'more asserts', 'tester')).toEqual({ ok: true, problems: [] });
+    expect(p.state().testLock?.commit).toBe(first);
+    expect(p.state().testLock?.map).toEqual(JSON.parse(mapFor(p.goalId, [ids.add])));
     expect(p.state().testLock?.asserts['tests/acceptance/calc.t']).toBe(2);
     p.git('checkout', '-q', '--detach', first);
     const weaker = p.commit(tests(p, 'case add needs add\n'), 'fewer asserts');

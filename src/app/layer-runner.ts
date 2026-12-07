@@ -1,3 +1,4 @@
+import { duplicateLockedTestId } from './close-lock-evidence.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -54,7 +55,29 @@ export function reportExitProblem(exitCode: number | null, accepted: number[] | 
 }
 
 /** Runs tool commands in a clean worktree of a commit. */
+export type LayerTestsResult = { tests: TestOutcome[]; problems: string[]; processFailures: string[] };
+export type LayerTestsObservation = {
+  commit: string;
+  part: string;
+  layer: string;
+  tools: LayerSpec[];
+  result: LayerTestsResult;
+};
+
 export class ToolRunner {
+  private observer?: (observation: LayerTestsObservation) => void;
+
+  /** Observe only this synchronous pass; results are never shared between gate invocations. */
+  observeLayerTests<T>(observer: (observation: LayerTestsObservation) => void, action: () => T): T {
+    const previous = this.observer;
+    this.observer = observer;
+    try {
+      return action();
+    } finally {
+      this.observer = previous;
+    }
+  }
+
   private readonly executor: CommandExecutor;
   private readonly workspaces: WorkspaceFactory;
   private readonly timeoutMs: number;
@@ -161,7 +184,8 @@ export class ToolRunner {
     root: string,
     layer: string,
     tools: LayerSpec[],
-  ): { tests: TestOutcome[]; problems: string[]; processFailures: string[] } {
+    lockedIds?: ReadonlySet<string>,
+  ): LayerTestsResult {
     const tests: TestOutcome[] = [];
     const problems: string[] = [];
     const processFailures: string[] = [];
@@ -174,12 +198,19 @@ export class ToolRunner {
         problems.push(`${label}: report unreadable: ${report?.kind === 'unreadable' ? report.reason : 'no report'}`);
       else if (report.kind !== 'tests') problems.push(`${label}: the tool does not report tests`);
       else {
+        const duplicate = lockedIds && duplicateLockedTestId(report.tests, lockedIds);
+        if (duplicate) {
+          problems.push(`${label}: duplicate locked test ID ${duplicate} in report`);
+          continue;
+        }
         const reportedFailure = report.tests.some(test => test.status === 'fail' || test.status === 'error');
         if (exec.exitCode !== 0 && !reportedFailure)
           processFailures.push(`${label}: command exited ${exec.exitCode} without test failures in its report`);
         tests.push(...report.tests);
       }
     }
-    return { tests, problems, processFailures };
+    const result = { tests, problems, processFailures };
+    this.observer?.({ commit, part, layer, tools, result });
+    return result;
   }
 }

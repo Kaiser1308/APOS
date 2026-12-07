@@ -1,3 +1,10 @@
+import {
+  closeLockTools,
+  closeLockOwnershipChecks,
+  recordLockOwners,
+  closeLockAmbiguity,
+  closeLockApplies,
+} from './close-lock-evidence.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { MUTATION_FLAG } from '../domain/goal-flags.js';
 import { floorReductions } from '../domain/exceptions.js';
@@ -79,6 +86,9 @@ export class LayerGate {
     const setup = this.deps.loadSetup(state);
     if (!setup) return { checks: [] };
     const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
+    const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
+    const owners = new Map<string, Set<string>>();
+    const lockTools = closeLockTools(setup, lockEntries);
     const plan: PlanInput = {
       setup,
       stage: input.stage,
@@ -90,6 +100,7 @@ export class LayerGate {
       // A security Goal is proved by the scan whatever the floor of a stage says: the close stage runs it too.
       requiredTools: [
         ...demands.keys(),
+        ...lockTools,
         ...(state.spec.kind === 'maintenance' && state.spec.security?.length
           ? scanTools(setup, state.spec.part).map(item => item.key)
           : []),
@@ -113,8 +124,9 @@ export class LayerGate {
           skipped.push(`${key}: skipped; no eligible source files changed, mutation was not measured`);
           return [];
         }
-        return this.evaluate(state, setup, run, input, demand);
+        return this.evaluate(state, setup, run, input, demand, owners);
       });
+    checks.push(...closeLockOwnershipChecks(lockEntries, owners));
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
       checks.push(securityCheck(state.spec.security, checks));
@@ -141,6 +153,7 @@ export class LayerGate {
     run: LayerRun,
     input: LayerGateInput,
     demand: ProofDemand | undefined,
+    owners: Map<string, Set<string>>,
   ): CheckResult[] {
     const { tool } = run;
     const checkId = `${run.part}.${run.layer}.${tool.id}`;
@@ -154,7 +167,7 @@ export class LayerGate {
       case 'metric':
         return this.metric(checkId, label, tool, root, input, demand, setup, run.part);
       default:
-        return [this.tests(state, setup, run, checkId, label, root, input)];
+        return [this.tests(state, setup, run, checkId, label, root, input, owners)];
     }
   }
 
@@ -291,6 +304,7 @@ export class LayerGate {
     label: string,
     root: string,
     input: LayerGateInput,
+    owners: Map<string, Set<string>>,
   ): CheckResult {
     const { runner } = this.deps;
     const { tool } = run;
@@ -302,11 +316,20 @@ export class LayerGate {
       if (got.problems.length) return unverifiable(checkId, `the layer did not run: ${got.problems.join('; ')}`);
       if (got.processFailures.length)
         return result(checkId, { status: 'fail', reason: got.processFailures.join('; ') });
+      const ambiguous = closeLockAmbiguity(state, input, run, got.tests);
+      if (ambiguous) return unverifiable(checkId, ambiguous);
       head.push(got.tests);
     }
     const atBase = input.base ? runner.layerTests(input.base, run.part, root, run.layer, [tool]) : undefined;
     if (!maintenance && atBase?.processFailures.length)
       return unverifiable(checkId, `${label}: base process failed: ${atBase.processFailures.join('; ')}`);
+    if (atBase?.problems.length && closeLockApplies(state, input, run))
+      return unverifiable(checkId, `${label}: lock-commit report unreadable: ${atBase.problems.join('; ')}`);
+    const ambiguousBase = atBase && closeLockAmbiguity(state, input, run, atBase.tests);
+    if (ambiguousBase) return unverifiable(checkId, ambiguousBase);
+    if (atBase && !atBase.problems.length && !atBase.processFailures.length) {
+      recordLockOwners(owners, run.part, run.layer, atBase.tests);
+    }
     // The base is the yardstick: a base run that did not give a readable result leaves nothing to measure against, and the
     // delivery's failures would all look new.
     if (maintenance && atBase && (atBase.problems.length || atBase.processFailures.length))

@@ -326,7 +326,7 @@ export class ProjectJournal implements GoalRepository {
       );
     if (MILESTONES.has(event.type) && !this.createEvent)
       throw new Error('Controller event factory required to publish milestones');
-    assertRiskApproval(this.repoPath, this.projectLog.history(), current, event);
+    assertRiskApproval(this.repoPath, () => this.projectLog.history(), current, event);
     return applyEvent(current, event);
   }
 

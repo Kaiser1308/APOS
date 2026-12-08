@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,11 +6,15 @@ import { join } from 'node:path';
 import { initProject } from '../app/init-project.js';
 import { newEvent } from '../app/events.js';
 import { GoalRegistryService } from '../app/registry.js';
-import { approval, sourceText, spec } from '../domain/fixtures.test-support.js';
+import { approval, proposal, soloGreen, sourceText, spec } from '../domain/fixtures.test-support.js';
 import { parseProjectSetup } from '../domain/project-setup.js';
 import { yamlCodec } from '../domain/setup-codec.js';
 import { ProjectJournal } from './journal.js';
 import { EventLog } from './event-log.js';
+import { ProjectLog } from './project-log.js';
+import { assertRiskApproval } from './risk-approval-guard.js';
+import { GOAL_EVENT_TYPES } from '../domain/transitions.js';
+import { readFileSync } from 'node:fs';
 
 it('accepts one risk activation but rejects ordinary approval of v3 and blocks execution', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'apos-risk-journal-'));
@@ -82,8 +86,135 @@ it('accepts one risk activation but rejects ordinary approval of v3 and blocks e
       expect(() => reopened.journal.append(newEvent('GOAL-002', 'goal-selected'))).toThrow(
         /without risk-goal-approved/,
       );
+      const current = reopened.journal.getGoal('GOAL-002');
+      const bookkeeping = new Set([
+        'goal-drafted',
+        'goal-revised',
+        'appetite-set',
+        'blocked',
+        'decision-logged',
+        'review-submitted',
+        'finding-recorded',
+        'human-notified',
+        'outcome-revised',
+        'outcome-stopped',
+        'documents-published',
+        'solo-how-discarded',
+      ]);
+      const active = GOAL_EVENT_TYPES.filter(type => !bookkeeping.has(type));
+      for (const type of active)
+        expect(() =>
+          assertRiskApproval(dir, () => reopened.journal.setupHistory(), current, newEvent('GOAL-002', type)),
+        ).toThrow(/without risk-goal-approved/);
     } finally {
       reopened.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('retains legacy v2 gate and verification behavior through the real journal', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-risk-v2-'));
+  const home = mkdtempSync(join(tmpdir(), 'apos-risk-home-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    await initProject(dir);
+    const commit = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const parsed = parseProjectSetup(readFileSync(join(dir, '.apos/project.yaml'), 'utf8'), yamlCodec);
+    if (parsed.version !== 2) throw new Error('v2 setup required');
+    const { journal, close } = ProjectJournal.open(dir, home, newEvent);
+    try {
+      journal.appendProjectEvent({
+        id: 'p',
+        type: 'setup-probed',
+        at: '2026-01-01',
+        data: { sha256: parsed.sha256, commit, ok: true, results: [] },
+      });
+      journal.appendProjectEvent({
+        id: 'a',
+        type: 'setup-approved',
+        at: '2026-01-01',
+        data: { version: 1, sha256: parsed.sha256, commit, confirmation: { by: 'human' } },
+      });
+      const original = journal.setupHistory();
+      const corrupt = { ...original, approvals: original.approvals.map(item => ({ ...item, sha256: 'f'.repeat(64) })) };
+      for (const type of ['goal-approved', 'risk-goal-approved'] as const)
+        expect(() =>
+          assertRiskApproval(dir, () => corrupt, undefined, newEvent(spec.id, type, { setupVersion: 1 })),
+        ).toThrow(/does not match approved hash/);
+      journal.appendWithSource(newEvent(spec.id, 'goal-drafted', spec), sourceText);
+      journal.append(newEvent(spec.id, 'goal-approved', { ...approval, setupVersion: 1 }));
+      journal.append(newEvent(spec.id, 'goal-selected'));
+      journal.append(newEvent(spec.id, 'proposal-drafted', proposal));
+      journal.append(newEvent(spec.id, 'proposal-approved'));
+      for (const event of soloGreen()) journal.append(newEvent(spec.id, event.type, event.data));
+      expect(journal.getGoal(spec.id)?.status).toBe('verified');
+    } finally {
+      close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('does not read project history or a missing pinned blob for legacy bookkeeping', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-risk-bookkeeping-'));
+  const home = mkdtempSync(join(tmpdir(), 'apos-risk-home-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    await initProject(dir);
+    const opened = ProjectJournal.open(dir, home, newEvent);
+    opened.journal.appendProjectEvent({
+      id: 'p',
+      type: 'setup-probed',
+      at: '2026-01-01',
+      data: { sha256: 'a'.repeat(64), commit: 'b'.repeat(40), ok: true, results: [] },
+    });
+    opened.journal.appendProjectEvent({
+      id: 'a',
+      type: 'setup-approved',
+      at: '2026-01-01',
+      data: { version: 1, sha256: 'a'.repeat(64), commit: 'b'.repeat(40), confirmation: { by: 'human' } },
+    });
+    opened.journal.appendWithSource(newEvent(spec.id, 'goal-drafted', spec), sourceText);
+    opened.close();
+    new EventLog(home).append(newEvent(spec.id, 'goal-approved', { ...approval, setupVersion: 1 }));
+    const reopened = ProjectJournal.open(dir, home, newEvent);
+    const history = vi.spyOn(ProjectLog.prototype, 'history');
+    try {
+      history.mockClear();
+      reopened.journal.append(newEvent(spec.id, 'decision-logged', { note: 'record a decision' }));
+      expect(history).not.toHaveBeenCalled();
+      expect(reopened.journal.getGoal(spec.id)?.status).toBe('approved');
+    } finally {
+      history.mockRestore();
+      reopened.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it('does not read project history for a Goal without a setup pin', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'apos-risk-no-pin-'));
+  const home = mkdtempSync(join(tmpdir(), 'apos-risk-home-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    await initProject(dir);
+    const { journal, close } = ProjectJournal.open(dir, home, newEvent);
+    const history = vi.spyOn(ProjectLog.prototype, 'history');
+    try {
+      journal.appendWithSource(newEvent(spec.id, 'goal-drafted', spec), sourceText);
+      journal.append(newEvent(spec.id, 'decision-logged', { note: 'draft note' }));
+      journal.append(newEvent(spec.id, 'goal-approved', approval));
+      expect(history).not.toHaveBeenCalled();
+    } finally {
+      history.mockRestore();
+      close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

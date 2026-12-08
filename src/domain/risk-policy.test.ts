@@ -1,0 +1,81 @@
+import { expect, it } from 'vitest';
+import { parseSetupObject } from './project-setup.js';
+
+const scanner = (id: string) => ({ id, command: 'true', format: 'exit' });
+const setup = () => ({
+  schemaVersion: 3,
+  parts: {
+    app: { root: '.', layers: {}, needsHuman: ['secure/**'], tests: { paths: ['test/**'], infra: ['config/**'] } },
+  },
+  system: { L5: [scanner('auth-scan'), scanner('data-scan')] },
+  riskPolicy: {
+    lightPaths: ['docs/**'],
+    minimums: { normal: { submit: ['system.L5.auth-scan'] }, high: { close: ['system.L5.data-scan'] } },
+    tags: {
+      auth: { tier: 'high', checks: { submit: ['system.L5.auth-scan'] } },
+      migration: { tier: 'high', checks: { close: ['system.L5.data-scan'] } },
+    },
+    rules: [
+      {
+        id: 'auth-paths',
+        tags: ['auth'],
+        when: { paths: ['src/auth/**'], kinds: ['feature'], flags: ['security'], minParts: 1 },
+      },
+      { id: 'migration-paths', tags: ['migration'], when: { paths: ['migrations/**'] } },
+    ],
+    signals: { needsHuman: 'auth', testInfra: 'migration' },
+  },
+});
+
+it('reads separate auth and migration scanners in the same L5 and preserves all conditions', () => {
+  const parsed = parseSetupObject(setup());
+  expect(parsed.version).toBe(3);
+  if (parsed.version === 3) {
+    expect(parsed.setup.riskPolicy.rules[0]?.when).toEqual({
+      paths: ['src/auth/**'],
+      kinds: ['feature'],
+      flags: ['security'],
+      minParts: 1,
+    });
+    expect(parsed.setup.riskPolicy.tags.migration?.checks.close).toEqual(['system.L5.data-scan']);
+  }
+});
+
+it('rejects missing tools, missing tags, duplicate rule ids, unsupported flag-only tools and absent signal coverage', () => {
+  const missingTool = setup();
+  missingTool.riskPolicy.tags.auth.checks.submit = ['system.L5.missing'];
+  const missingTag = setup();
+  missingTag.riskPolicy.rules[0]!.tags = ['missing'];
+  const duplicate = setup();
+  duplicate.riskPolicy.rules[1]!.id = 'auth-paths';
+  const flagged = setup();
+  flagged.system.L5[0] = { ...scanner('auth-scan'), when: 'flag:auth' } as (typeof flagged.system.L5)[0];
+  const coverage = setup();
+  coverage.riskPolicy.signals.needsHuman = 'missing';
+  for (const value of [missingTool, missingTag, duplicate, flagged, coverage])
+    expect(() => parseSetupObject(value)).toThrow();
+});
+
+it('rejects invalid stages, ambiguous paths, empty tag coverage and incomplete protected mappings', () => {
+  const stage = setup();
+  Object.assign(stage.riskPolicy.minimums.normal, { deploy: ['system.L5.auth-scan'] });
+  const glob = setup();
+  glob.riskPolicy.lightPaths = ['../docs/**'];
+  const ambiguous = setup();
+  ambiguous.riskPolicy.lightPaths = ['docs/[ab]/**'];
+  const empty = setup();
+  empty.riskPolicy.tags.auth.checks.submit = [];
+  const low = setup();
+  low.riskPolicy.tags.auth.tier = 'normal';
+  for (const value of [stage, glob, ambiguous, empty, low]) expect(() => parseSetupObject(value)).toThrow();
+});
+
+it('validates signal references and tag coverage even when no corresponding paths are configured', () => {
+  const missing = setup();
+  missing.parts.app.needsHuman = [];
+  missing.riskPolicy.signals.needsHuman = 'missing';
+  expect(() => parseSetupObject(missing)).toThrow(/needsHuman/);
+  const noChecks = setup();
+  noChecks.riskPolicy.tags.auth.checks = {} as typeof noChecks.riskPolicy.tags.auth.checks;
+  expect(() => parseSetupObject(noChecks)).toThrow(/auth/);
+});

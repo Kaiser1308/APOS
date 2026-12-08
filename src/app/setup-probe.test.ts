@@ -8,7 +8,9 @@ import { prepareApproval, recordApproval } from './setup-approve.js';
 import { ProjectJournal } from '../store/journal.js';
 import { newEvent } from './events.js';
 import { initProject } from './init-project.js';
-import { jsonCodec } from '../domain/setup-codec.js';
+import { jsonCodec, yamlCodec } from '../domain/setup-codec.js';
+import { loadPinnedSetup } from './pinned-setup.js';
+import { createHash } from 'node:crypto';
 import { STACKS } from '../domain/catalog-stacks.test-support.js';
 
 const dirs: string[] = [];
@@ -576,3 +578,33 @@ describe('approving a probed setup', () => {
     }
   }, 60_000);
 });
+
+it('probes and approves v3 at the exact commit and loads its pinned YAML after checkout changes', async () => {
+  const { dir, git } = await repoWith({ L0: [{ id: 'lint', command: 'true', format: 'exit' }] });
+  const yaml = `schemaVersion: 3\r\nparts:\r\n  app:\r\n    root: .\r\n    layers: {}\r\nsystem:\r\n  L5:\r\n    - { id: auth-scan, command: 'true', format: exit }\r\n    - { id: data-scan, command: 'true', format: exit }\r\nriskPolicy:\r\n  lightPaths: [docs/**]\r\n  minimums: {}\r\n  tags:\r\n    auth: { tier: high, checks: { submit: [system.L5.auth-scan] } }\r\n    migration: { tier: high, checks: { close: [system.L5.data-scan] } }\r\n  rules:\r\n    - { id: auth, tags: [auth], when: { paths: [src/auth/**] } }\r\n    - { id: migration, tags: [migration], when: { paths: [migrations/**] } }\r\n  signals: {}\r\n`;
+  git('config', 'core.autocrlf', 'false');
+  writeFileSync(join(dir, '.apos', 'project.yaml'), yaml);
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'risk setup');
+  const commit = git('rev-parse', 'HEAD');
+  const { journal, close } = ProjectJournal.open(dir, temp('apos-risk-home-'), newEvent);
+  try {
+    const report = await probeSetup(dir, commit, { codec: yamlCodec, artifactRoot: temp('apos-risk-art-') });
+    expect(report.ok).toBe(true);
+    expect(report.results.map(row => row.tool)).toEqual(expect.arrayContaining(['auth-scan', 'data-scan']));
+    expect(report.sha256).toBe(createHash('sha256').update(yaml).digest('hex'));
+    recordProbe(journal, commit, report);
+    const pending = prepareApproval(journal, dir, commit, yamlCodec);
+    expect(pending).toMatchObject({ version: 1, commit, sha256: report.sha256 });
+    recordApproval(journal, pending, { by: 'on-behalf', onBehalf: 'item 94' });
+    writeFileSync(join(dir, '.apos', 'project.yaml'), 'schemaVersion: 1\n');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'later setup');
+    expect(loadPinnedSetup(dir, journal.setupHistory(), 1, yamlCodec)).toMatchObject({
+      schemaVersion: 3,
+      riskPolicy: { lightPaths: ['docs/**'] },
+    });
+  } finally {
+    close();
+  }
+}, 60_000);

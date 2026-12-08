@@ -6,7 +6,7 @@ import { runCli } from '../cli.js';
 import { newEvent } from './events.js';
 import { initProject } from './init-project.js';
 import { ToolRunner } from './layer-runner.js';
-import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
+import { ShellExecutor } from './shell-executor.js';
 import { AssuranceService } from './assurance-service.js';
 import { GateService } from './gate-service.js';
 import { GitCommitInspector, IntegrationService } from './integration.js';
@@ -119,14 +119,12 @@ type Toolbox = ReturnType<typeof toolbox>;
  * counted in memory here) or change an environment variable that the setup never declared.
  */
 function harness() {
-  const real = new ShellExecutor();
   let fault: { tool: string; commit: string; nth: number; seen: number } | undefined;
   let changing = 0;
   const injected: string[] = [];
-  const executor: CommandExecutor = {
-    shell: real.shell,
-    run(command, cwd, env, timeoutMs) {
-      const result = real.run(command, cwd, env, timeoutMs);
+  const executor = new (class extends ShellExecutor {
+    override run(command: string, cwd: string, env: Record<string, string>, timeoutMs: number) {
+      const result = super.run(command, cwd, env, timeoutMs);
       const report = /"([^"]+\/report)"/.exec(command)?.[1];
       const run = report ? readRun(dirname(report)) : undefined;
       if (report && run && fault && run.tool === fault.tool && run.commit === fault.commit) {
@@ -143,8 +141,8 @@ function harness() {
       }
       if (changing) process.env.APOS_SHARING_DEPENDENCY = `revision-${++changing}`;
       return result;
-    },
-  };
+    }
+  })();
   return {
     executor,
     /** The ids of the executions whose report was failed. */

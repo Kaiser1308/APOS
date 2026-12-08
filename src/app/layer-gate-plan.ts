@@ -1,3 +1,4 @@
+import type { GateSamples, Sample } from './gate-samples.js';
 import { closeLockTools } from './close-lock-evidence.js';
 import { sourceFilesOf } from './source-files.js';
 import { MUTATION_FLAG, goalFlagsOf } from '../domain/goal-flags.js';
@@ -10,6 +11,7 @@ import type { GoalState } from '../domain/transitions.js';
 import type { LayerPlanRecord } from '../domain/gate.js';
 
 export type LayerGateInput = {
+  samples?: GateSamples<Sample>;
   stage: Stage;
   /** The verified delivery being merged; present only for the post-merge close policy. */
   postMergeVerified?: string;

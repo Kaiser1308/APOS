@@ -6,7 +6,7 @@ import {
 } from './close-lock-evidence.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { MUTATION_FLAG } from '../domain/goal-flags.js';
-import type { CheckResult, LayerPlanRecord } from '../domain/gate.js';
+import type { ExecutionSource, CheckResult, LayerPlanRecord } from '../domain/gate.js';
 import {
   baseDisagreement,
   lostTests,
@@ -102,8 +102,12 @@ export class LayerGate {
         return [this.sarif(state, checkId, label, tool, root, input, demand, run.why)];
       case 'metric':
         return this.metric(checkId, label, tool, root, input, demand, setup, run.part);
-      default:
-        return [this.tests(state, setup, run, checkId, label, root, input, owners)];
+      default: {
+        const executions: ExecutionSource[] = [];
+        const check = this.tests(state, setup, run, checkId, label, root, input, owners, executions);
+        if (executions.length) check.executions = executions;
+        return [check];
+      }
     }
   }
   private exit(checkId: string, label: string, tool: LayerSpec, root: string, head: string): CheckResult {
@@ -238,14 +242,24 @@ export class LayerGate {
     root: string,
     input: LayerGateInput,
     owners: Map<string, Set<string>>,
+    evidence: ExecutionSource[],
   ): CheckResult {
     const { runner } = this.deps;
     const { tool } = run;
+    const setupKey = input.samples ? JSON.stringify(setup) : '';
+    const read = (commit: string, side: ExecutionSource['side'], slot: number) =>
+      runner.layerTests(commit, run.part, root, run.layer, [tool], undefined, {
+        gate: input.samples,
+        side,
+        slot,
+        setup: setupKey,
+        evidence,
+      });
     const head: TestOutcome[][] = [];
     // A maintenance Goal compares two worlds, so a layer is run at least twice on each: a result that differs is not a result.
     const maintenance = state.spec.kind === 'maintenance';
     for (let n = 0; n < Math.max(tool.runs ?? 1, maintenance ? 2 : 1); n++) {
-      const got = runner.layerTests(input.head, run.part, root, run.layer, [tool]);
+      const got = read(input.head, 'delivery', n);
       if (got.problems.length) return unverifiable(checkId, `the layer did not run: ${got.problems.join('; ')}`);
       if (got.processFailures.length)
         return result(checkId, { status: 'fail', reason: got.processFailures.join('; ') });
@@ -253,7 +267,7 @@ export class LayerGate {
       if (ambiguous) return unverifiable(checkId, ambiguous);
       head.push(got.tests);
     }
-    const atBase = input.base ? runner.layerTests(input.base, run.part, root, run.layer, [tool]) : undefined;
+    const atBase = input.base ? read(input.base, 'base', 0) : undefined;
     if (!maintenance && atBase?.processFailures.length)
       return unverifiable(checkId, `${label}: base process failed: ${atBase.processFailures.join('; ')}`);
     if (atBase?.problems.length && closeLockApplies(state, input, run))
@@ -271,7 +285,7 @@ export class LayerGate {
         `${label}: the base did not give a readable result, so there is nothing to compare with: ${[...atBase.problems, ...atBase.processFailures].join('; ')}`,
       );
     if (maintenance && atBase) {
-      const again = runner.layerTests(input.base!, run.part, root, run.layer, [tool]);
+      const again = read(input.base!, 'base', 1);
       // A base whose tests never loaded (a collection or import error) is no yardstick either, however readable its report.
       const patterns = setup.parts[run.part]?.tests?.loadErrorPatterns;
       const notLoaded = [atBase.tests, again.tests].map(tests => loadFailure(tests, patterns)).find(Boolean);

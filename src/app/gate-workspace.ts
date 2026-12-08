@@ -25,6 +25,8 @@ export interface Workspace {
   readonly path: string;
   /** What was done so the checks can find their dependencies; written into every check log. */
   readonly preparation?: string;
+  /** Preparation read mutable inputs outside the commit (copied modules or ran npm ci). */
+  readonly externalPreparation?: boolean;
   dispose(): void;
 }
 export interface WorkspaceFactory {
@@ -40,7 +42,7 @@ export type WorktreeOptions = {
 const INSTALL_COMMAND = 'npm ci --no-audit --no-fund';
 const DEFAULT_INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-type Preparation = { note?: string };
+type Preparation = { note?: string; external?: boolean };
 
 function isDirectory(path: string): boolean {
   try {
@@ -179,6 +181,7 @@ export function prepareDependencies(
       const sourceRoot = realpathSync(mainModules);
       copyDependencies(sourceRoot, targetModules, sourceRoot, targetModules);
       return {
+        external: true,
         note: '# dependencies: copied node_modules from the main checkout (package-lock.json identical)',
       };
     } catch (error) {
@@ -191,6 +194,7 @@ export function prepareDependencies(
   const seconds = Math.round((Date.now() - started) / 1000);
   const status = `exit ${result.exitCode}${result.timedOut ? ' (timed out)' : ''}`;
   return {
+    external: true,
     note: `# dependencies: ${INSTALL_COMMAND} (${reason}) ${status} in ${seconds}s\n${result.output.trimEnd()}\n# end of dependency install`,
   };
 }
@@ -249,7 +253,7 @@ export class GitWorktreeFactory implements WorkspaceFactory {
     }
     try {
       const prepared = prepareDependencies(repo, path, this.executor, this.installTimeoutMs);
-      return { path, preparation: prepared.note, dispose };
+      return { path, preparation: prepared.note, externalPreparation: prepared.external, dispose };
     } catch (error) {
       dispose();
       throw error;

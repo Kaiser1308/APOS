@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { assertGitRoot } from '../store/project-history.js';
+import { sourceDigest } from '../domain/gate.js';
 import { decodeGitPaths } from './git-paths.js';
 
 /** The bytes of `path` as committed at `commit`, or undefined when the commit has no such file. */
@@ -49,4 +50,17 @@ export function filesByCommit(repo: string, from: string, to: string): { commit:
       ),
     ),
   }));
+}
+
+/** sha256 of the committed source snapshot, or undefined when none is committed. */
+export function committedSourceDigest(repoPath: string, goalId: string): string | undefined {
+  try {
+    const text = execFileSync('git', ['-C', assertGitRoot(repoPath), 'show', `HEAD:.apos/goals/${goalId}/source.md`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return sourceDigest(text);
+  } catch {
+    return undefined;
+  }
 }

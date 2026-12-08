@@ -11,7 +11,7 @@ import {
 } from '../domain/assurance.js';
 import { reviewOverrideBy } from '../domain/review-tests.js';
 import { matchesAny, rootedGlobs } from '../domain/glob.js';
-import type { CheckResult } from '../domain/gate.js';
+import type { CheckResult, ExecutionSource } from '../domain/gate.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
 import type { LayerId } from '../domain/layers.js';
 import type { GoalState } from '../domain/transitions.js';
@@ -52,7 +52,8 @@ export type IntegrationContext = {
     setup: ProjectSetup,
     wanted: Map<string, { part: string; layer: LayerId }>,
     commit: string,
-  ) => { set: TestSet; problems: string[] };
+    side: 'base' | 'delivery',
+  ) => { set: TestSet; problems: string[]; executions?: ExecutionSource[] };
 };
 
 /**
@@ -90,8 +91,8 @@ export function integrationChecks(
   // The Goal as a whole answers for every test it declared removed, whichever package took it out.
   const removable = removalOf(state.spec);
   const wanted = inventoryLayers(setup, lock, removable);
-  const delivery = runTests(setup, wanted, input.head);
-  const atBase = runTests(setup, wanted, input.base);
+  const delivery = runTests(setup, wanted, input.head, 'delivery');
+  const atBase = runTests(setup, wanted, input.base, 'base');
   const checks: CheckResult[] = [];
   if (lock)
     checks.push(
@@ -121,6 +122,15 @@ export function integrationChecks(
           lockedBy: lockedByOthers(goals?.(), state.spec.id),
         }),
   );
+  for (const check of checks) {
+    if (check.checkId === 'APOS-LOCKED')
+      check.executions = delivery.executions?.map(source => ({
+        ...source,
+        reason: 'delivery inventory used for locked proof',
+      }));
+    if (check.checkId === INVENTORY_CHECK)
+      check.executions = [...(delivery.executions ?? []), ...(atBase.executions ?? [])];
+  }
   if (lock?.infra) {
     const globs = Object.values(setup.parts).flatMap(part => rootedGlobs(part.root, part.tests?.infra ?? []));
     const now: Record<string, string> = {};
@@ -215,18 +225,18 @@ export function closeInventory(input: {
   const { setup, state, removable, base, head } = input;
   if (!removable.length || !base) return [];
   const wanted = inventoryLayers(setup, state.testLock, removable);
-  const delivery = input.runTests(setup, wanted, head);
-  const atBase = input.runTests(setup, wanted, base);
+  const delivery = input.runTests(setup, wanted, head, 'delivery');
+  const atBase = input.runTests(setup, wanted, base, 'base');
   const problems = [...delivery.problems, ...atBase.problems];
-  if (problems.length) return [unverifiable(INVENTORY_CHECK, `the layers did not run: ${problems.join('; ')}`)];
-  return [
-    inventoryCheck({
-      base: atBase.set,
-      delivery: delivery.set,
-      addedLines: addedLines(input.repo, base, head),
-      forbid: Object.values(setup.parts).flatMap(part => part.forbid),
-      removable,
-      lockedBy: lockedByOthers(input.goals, state.spec.id),
-    }),
-  ];
+  const check = problems.length
+    ? unverifiable(INVENTORY_CHECK, `the layers did not run: ${problems.join('; ')}`)
+    : inventoryCheck({
+        base: atBase.set,
+        delivery: delivery.set,
+        addedLines: addedLines(input.repo, base, head),
+        forbid: Object.values(setup.parts).flatMap(part => part.forbid),
+        removable,
+        lockedBy: lockedByOthers(input.goals, state.spec.id),
+      });
+  return [{ ...check, executions: [...(delivery.executions ?? []), ...(atBase.executions ?? [])] }];
 }

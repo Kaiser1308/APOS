@@ -1,15 +1,37 @@
+import type { ExecutionSource } from '../domain/gate.js';
+import type { ParsedReport } from '../domain/results/index.js';
+import type { ExecResult } from './shell-executor.js';
+
 /** One synchronous gate owns one collection. A slot denotes an independent sample. */
 export class GateSamples<T> {
   private readonly samples = new Map<string, Map<number, T>>();
 
-  obtain(key: string | undefined, slot: number, execute: () => T): { sample: T; shared: boolean } {
+  obtain(
+    key: string | undefined,
+    slot: number,
+    execute: () => T,
+    retain: (value: T) => boolean = () => true,
+  ): { sample: T; shared: boolean } {
     if (key === undefined) return { sample: execute(), shared: false };
     const slots = this.samples.get(key) ?? new Map<number, T>();
     const existing = slots.get(slot);
     if (existing !== undefined) return { sample: existing, shared: true };
     const sample = execute();
-    slots.set(slot, sample);
-    this.samples.set(key, slots);
+    if (retain(sample)) {
+      slots.set(slot, sample);
+      this.samples.set(key, slots);
+    }
     return { sample, shared: false };
   }
 }
+
+/** Only submit/integration inventory and planned full-layer reads receive these slots. */
+export type SampleRequest = {
+  gate?: GateSamples<Sample>;
+  setup: string;
+  side: 'base' | 'delivery';
+  slot: number;
+  evidence: ExecutionSource[];
+};
+
+export type Sample = { reusable?: boolean; runId?: string; exec: ExecResult; report?: ParsedReport };

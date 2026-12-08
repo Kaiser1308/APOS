@@ -14,6 +14,12 @@ export class PostMergeEvidence {
     if (!this.reports.has(key)) this.reports.set(key, observation.result);
   }
   get(commit: string, part: string, layer: string, tool: string): LayerTestsResult | undefined {
-    return commit === this.commit ? this.reports.get(this.key(part, layer, tool)) : undefined;
+    const stored = commit === this.commit ? this.reports.get(this.key(part, layer, tool)) : undefined;
+    return (
+      stored && {
+        ...stored,
+        executions: stored.executions?.map(source => ({ ...source, reason: 'post-merge layer report from this pass' })),
+      }
+    );
   }
 }

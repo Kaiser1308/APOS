@@ -1,6 +1,6 @@
 import { characterizedCheck } from '../domain/characterized.js';
 import type { TestSet } from '../domain/assurance.js';
-import type { CheckResult } from '../domain/gate.js';
+import type { CheckResult, ExecutionSource } from '../domain/gate.js';
 import { characterizations, refactorCoverage, type Characterization, type Coverage } from '../domain/legacy.js';
 import { entryMatches, removalOf, withoutRemoved, type RemovedTest } from '../domain/removal.js';
 import { testKey } from '../domain/test-lock.js';
@@ -136,8 +136,8 @@ export function characterizedResult(input: {
   repo: string;
   coverage: Coverage;
   head: string;
-  delivery: { set: TestSet; problems: string[] };
-  base: { set: TestSet; problems: string[] };
+  delivery: { set: TestSet; problems: string[]; executions?: ExecutionSource[] };
+  base: { set: TestSet; problems: string[]; executions?: ExecutionSource[] };
 }): CheckResult {
   const deliveryFiles: Record<string, string | undefined> = {};
   for (const { lock } of input.coverage.sources)
@@ -145,7 +145,7 @@ export function characterizedResult(input: {
       const content = fileAt(input.repo, input.head, path);
       deliveryFiles[path] = content ? sha256Of(content) : undefined;
     }
-  return characterizedCheck({
+  const check = characterizedCheck({
     sources: input.coverage.sources,
     held: input.coverage.held,
     deliveryFiles,
@@ -153,6 +153,7 @@ export function characterizedResult(input: {
     base: input.base.set,
     runProblems: [...input.delivery.problems, ...input.base.problems],
   });
+  return { ...check, executions: [...(input.delivery.executions ?? []), ...(input.base.executions ?? [])] };
 }
 
 export const CHARACTERIZE_CHECK = 'APOS-CHARACTERIZE';

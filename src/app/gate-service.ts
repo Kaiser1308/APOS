@@ -26,6 +26,12 @@ import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
 import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
 import type { AssuranceService } from './assurance-service.js';
 import { recordCloseGate } from './close-gate.js';
+import {
+  capturePackageRisk,
+  snapshotMatches,
+  previewPackageRisk,
+  type PackageRiskSnapshot,
+} from './package-risk-preview.js';
 import { finishRiskRuntime, riskProblem } from './risk-runtime.js';
 import { hotfixCheck } from '../domain/hotfix.js';
 
@@ -111,37 +117,42 @@ export class GateService {
       events,
     );
   }
+  /** The command-free half of `runPackage` for a risk-active Goal, on the caller's captured state and events. */
+  previewPackageRisk(
+    state: NonNullable<ReturnType<GoalRepository['getGoal']>>,
+    events: ReturnType<GoalRepository['events']>,
+    packageId: string,
+    repo: string,
+    head: string,
+    base: string,
+  ) {
+    if (this.digest(repo, state.spec.id) !== state.spec.source.sha256) return undefined;
+    const { inspector, assurance } = this;
+    return previewPackageRisk({ state, events, packageId, head, base, repo, inspector, assurance });
+  }
   /**
    * Runs the Goal checks a package's acceptance names, on the submitted commit against the package base. Pure: it
    * records nothing, so a gate that is interrupted leaves no trace and the package can simply be submitted again.
    */
-  runPackage(goalId: string, packageId: string, repoPath: string, head: string, base: string): GateReport {
-    const initial = this.store.getGoal(goalId);
-    const events = initial?.risk ? this.store.events(goalId) : [];
-    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
+  runPackage(
+    goalId: string,
+    packageId: string,
+    repoPath: string,
+    head: string,
+    base: string,
+    snapshot?: PackageRiskSnapshot,
+  ): GateReport {
+    const reuse = snapshot && snapshotMatches(snapshot, goalId, packageId, head, base) ? snapshot : undefined;
+    const initial = reuse?.state ?? this.store.getGoal(goalId);
+    const events = reuse?.events ?? (initial?.risk ? this.store.events(goalId) : []);
+    const state = reuse?.state ?? (initial?.risk ? this.store.getGoal(goalId) : initial);
     const item = state?.packages?.[packageId];
     if (!state || !item) throw new UserError(`Unknown package ${packageId} of ${goalId}`);
     if (this.digest(repoPath, goalId) !== state.spec.source.sha256)
       throw new UserError('Source snapshot changed or missing since approval; revise the Goal before gating');
-    let changedFiles: string[] = [];
-    let changedReadable = false;
-    try {
-      changedFiles = this.inspector.files(repoPath, head, base);
-      changedReadable = true;
-    } catch (error) {
-      if (!state.risk) throw error;
-    }
-    const risk = state.risk
-      ? this.assurance?.prepareRisk?.(state, {
-          events,
-          phase: 'submit',
-          scope: packageId,
-          head,
-          effectiveBase: base,
-          ...(changedReadable ? { knownDiff: { base, head, paths: changedFiles } } : {}),
-          executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}:${packageId}@${item.spec.version}`,
-        })
-      : undefined;
+    const { inspector, assurance } = this;
+    const { changedFiles, risk } =
+      reuse ?? capturePackageRisk({ state, events, packageId, head, base, repo: repoPath, inspector, assurance });
     const missingRisk = state.risk && !risk ? riskProblem('risk assessment machinery unavailable') : undefined;
     const wanted = new Set(item.spec.acceptance.flatMap(criterion => criterion.checkIds ?? []));
     const artifacts = join(this.artifactRoot, goalId, `${packageId}-${randomUUID()}`);
@@ -173,7 +184,10 @@ export class GateService {
       );
     const guard = protectedCheck(goalId, untrustedProtectedFiles(this.store, goalId, repoPath, head, changedFiles));
     if (guard) checks.push(guard);
-    if (!risk?.problem) checks.push(...(this.assurance?.checks(state, item, head, base, changedFiles) ?? []));
+    if (!risk?.problem)
+      checks.push(
+        ...(this.assurance?.checks(state, item, head, base, changedFiles, risk?.prepared?.input.setup) ?? []),
+      );
     const layered = risk?.problem
       ? undefined
       : this.assurance?.layerChecks(state, {
@@ -183,6 +197,7 @@ export class GateService {
           base,
           changed: changedFiles,
           riskTools: risk?.prepared?.assessment.tools,
+          setupSnapshot: risk?.prepared?.input.setup,
         });
     checks.push(...(layered?.checks ?? []));
     const finished = risk?.prepared && layered?.layers ? finishRiskRuntime(risk.prepared, layered.layers) : undefined;

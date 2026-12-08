@@ -22,20 +22,42 @@ export type RiskEvidenceInput = {
 const unique = (items: string[]) => [...new Set(items)].sort();
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical);
+export const canonicalRiskValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonicalRiskValue);
   const object = record(value);
   return object
     ? Object.fromEntries(
         Object.keys(object)
           .sort()
-          .map(key => [key, canonical(object[key])]),
+          .map(key => [key, canonicalRiskValue(object[key])]),
       )
     : value;
 };
 const identity = (evidence: Omit<RiskEvidence, 'id'>): string =>
-  sourceDigest(JSON.stringify(canonical({ ...evidence, priorEventIds: undefined })));
+  sourceDigest(JSON.stringify(canonicalRiskValue({ ...evidence, priorEventIds: undefined })));
 const tierRank = { light: 0, normal: 1, high: 2 } as const;
+
+/** Verify stored evidence before it can justify reusing a gate. */
+export function validRiskEvidence(value: unknown): RiskEvidence | undefined {
+  const parsed = riskEvidenceSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const risk = parsed.data;
+  const { id, ...rest } = risk;
+  const stage = risk.phase === 'post-merge' ? 'close' : risk.phase;
+  if (
+    risk.problems.length ||
+    identity(rest) !== id ||
+    risk.stage !== stage ||
+    risk.plan.stage !== stage ||
+    !risk.pairs.length ||
+    risk.excluded.some(path => !risk.paths.includes(path)) ||
+    risk.tools.some(
+      tool => !risk.plan.runs.some(run => `${run.part}.${run.layer}.${run.tool}` === tool && !run.reduced),
+    )
+  )
+    return undefined;
+  return risk;
+}
 
 /** Captures valid prior assessments independently of the tool verdict and package revision. */
 export function prepareRiskEvidence(input: RiskEvidenceInput) {
@@ -65,24 +87,9 @@ export function prepareRiskEvidence(input: RiskEvidenceInput) {
       report.sourceSha256 !== input.state.spec.source.sha256
     )
       continue;
-    const parsed = riskEvidenceSchema.safeParse(report.riskAssessment);
-    if (!parsed.success) continue;
-    const risk = parsed.data;
-    const { id, ...rest } = risk;
-    const expectedStage = risk.phase === 'post-merge' ? 'close' : risk.phase;
+    const risk = validRiskEvidence(report.riskAssessment);
     if (
-      risk.stage !== expectedStage ||
-      risk.plan.stage !== expectedStage ||
-      !risk.pairs.length ||
-      risk.excluded.some(path => !risk.paths.includes(path)) ||
-      risk.tools.some(
-        tool => !risk.plan.runs.some(run => `${run.part}.${run.layer}.${run.tool}` === tool && !run.reduced),
-      )
-    )
-      continue;
-    if (
-      risk.problems.length ||
-      identity(rest) !== id ||
+      !risk ||
       risk.goalId !== input.state.spec.id ||
       risk.goalVersion !== input.state.spec.version ||
       risk.sourceSha256 !== input.state.spec.source.sha256 ||

@@ -11,6 +11,7 @@ import { reviewOverrideBy, reviewRef } from '../domain/review-tests.js';
 import { UserError } from '../domain/errors.js';
 import type { GateService } from './gate-service.js';
 import { GitCommitInspector } from './integration.js';
+import { exceptionsSeenUnder, hasPassingRiskEvidence } from './package-risk-preview.js';
 
 export type SubmitResult = { result: GateResult; reasons: string[]; warnings: string[] };
 type Delivery = { gate: GateService; repoPath: string; inspector?: CommitInspector };
@@ -80,6 +81,7 @@ export class PackageService {
   /**
    * A package that needed a human on this very commit and has an approved exception for it is judged again from the
    * gate that already ran, with the sensitive-file decision marked approved: nothing is run twice for the same commit.
+   * `submit` also requires a risk-active Goal to prove that the risk assessment is unchanged.
    */
   private approvedReport(state: GoalState, packageId: string, commit: string, base: string): GateReport | undefined {
     const item = state.packages?.[packageId];
@@ -129,7 +131,8 @@ export class PackageService {
     if (!this.delivery) throw new Error('Submitting a package needs a gate and the repository path');
     const { gate, repoPath } = this.delivery;
     const inspector = this.delivery.inspector ?? new GitCommitInspector();
-    const eventIds = this.store.events(goalId).map(event => event.id);
+    const events = this.store.events(goalId);
+    const eventIds = events.map(event => event.id);
     const state = this.store.getGoal(goalId);
     if (!state) throw new UserError(`Goal not found: ${goalId}`);
     if (state.status === 'legacy')
@@ -176,8 +179,22 @@ export class PackageService {
     const checkedAt = new Date().toISOString();
     this.enforceTimeBudget(goalId, state, checkedAt, eventIds);
 
-    const approved = this.approvedReport(state, packageId, commit, base);
-    const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base);
+    // A risk-active Goal accepts only approvals given for the assessment that is about to be reused.
+    let approved = this.approvedReport(
+      state.risk
+        ? { ...state, exceptions: exceptionsSeenUnder(events, packageId, item.gate?.riskAssessment?.id) }
+        : state,
+      packageId,
+      commit,
+      base,
+    );
+    let preview: ReturnType<GateService['previewPackageRisk']>;
+    if (approved && state.risk) {
+      if (hasPassingRiskEvidence(approved))
+        preview = gate.previewPackageRisk(state, events, packageId, repoPath, commit, base);
+      if (!preview?.id || approved.riskAssessment?.id !== preview.id) approved = undefined;
+    }
+    const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base, preview?.snapshot);
     const submissionId = randomUUID();
     // Stamped with the time of the budget check above, so a long gate cannot push the submission past the budget.
     const submitted = newEvent(

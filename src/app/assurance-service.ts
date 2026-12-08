@@ -299,8 +299,15 @@ export class AssuranceService {
     return out;
   }
 
-  checks(state: GoalState, item: PackageState, head: string, base: string, changed: string[]): CheckResult[] {
-    const setup = this.deps.loadSetup(state);
+  checks(
+    state: GoalState,
+    item: PackageState,
+    head: string,
+    base: string,
+    changed: string[],
+    setupSnapshot?: ProjectSetup,
+  ): CheckResult[] {
+    const setup = setupSnapshot ?? this.deps.loadSetup(state);
     if (!setup) return [];
     const { repo } = this.deps;
     const lock = state.testLock;

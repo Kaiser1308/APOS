@@ -20,7 +20,7 @@ export type BuildIdentity = {
   version: string;
   /** Undefined when this code was not built by `npm run build` (run from `src/` by tests, or a bare `tsc`). */
   record?: BuildRecord;
-  /** Set when the build runs from a Git checkout whose HEAD is not the commit it was built from. */
+  /** Set when the build runs from a Git checkout whose HEAD changed the code since the commit it was built from. */
   stale?: { root: string; head: string };
 };
 
@@ -98,13 +98,44 @@ export function checkoutHead(root: string): string | undefined {
   }
 }
 
+/**
+ * What a build is made from, and what it ships: a commit that changes none of these (a docs commit, or the milestone
+ * commits APOS itself makes when it manages the checkout it was built from) leaves the build current.
+ */
+export const BUILD_INPUTS = [
+  'src',
+  'package.json',
+  'package-lock.json',
+  'tsconfig*.json',
+  'scripts/finish-build.mjs',
+  'scripts/go-junit',
+  'skills',
+  'catalog',
+];
+
+/**
+ * Whether the build inputs differ between the built commit and HEAD. Runs Git, but only once HEAD has moved past the
+ * built commit; a built commit the checkout no longer has counts as different.
+ */
+export function buildInputsChanged(root: string, built: string, head: string): boolean {
+  try {
+    execFileSync('git', ['-C', root, 'diff', '--quiet', built, head, '--', ...BUILD_INPUTS], {
+      stdio: ['ignore', 'ignore', 'ignore'],
+    });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** The identity of the build in `dist`, whose package root (where a checkout's `.git` would be) is its parent. */
 export function buildIdentity(version: string, dist: string): BuildIdentity {
   const record = readBuildRecord(dist);
   if (!record?.commit) return { version, ...(record ? { record } : {}) };
   const root = resolve(dist, '..');
   const head = checkoutHead(root);
-  return { version, record, ...(head && head !== record.commit ? { stale: { root, head } } : {}) };
+  const stale = !!head && head !== record.commit && buildInputsChanged(root, record.commit, head);
+  return { version, record, ...(stale && head ? { stale: { root, head } } : {}) };
 }
 
 /** What `apos --version` prints. */
@@ -118,7 +149,7 @@ export function describeBuild(identity: BuildIdentity): string {
 export function staleBuildWarning(identity: BuildIdentity): string | undefined {
   const { stale, record } = identity;
   if (!stale || !record?.commit) return undefined;
-  return `This apos build is from commit ${record.commit.slice(0, 12)} but its checkout ${stale.root} is at ${stale.head.slice(0, 12)}: rebuild with \`npm run build\` there`;
+  return `This apos build is from commit ${record.commit.slice(0, 12)} but its checkout ${stale.root} is at ${stale.head.slice(0, 12)}, which changes the code it is built from (src, package files, skills or catalog): rebuild with \`npm run build\` there`;
 }
 
 /** Refuses an event write from a stale build: replaying a newer log with older code loses what it does not know. */

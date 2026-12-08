@@ -67,19 +67,35 @@ it('reads HEAD from a branch, a packed ref, a detached HEAD and a worktree witho
   expect(checkoutHead(worktree)).toBe(second);
 });
 
-it('flags a build whose checkout has moved on, and only then', () => {
+it('flags a build only once its checkout changes the code it was built from', () => {
   const root = temp('apos-build-stale-');
   git(root, 'init', '-q');
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src', 'cli.ts'), 'one\n');
+  git(root, 'add', '.');
   const first = commit(root, 'first');
   const dist = built(root, first);
   expect(buildIdentity('1.2.3', dist).stale).toBeUndefined();
   expect(describeBuild(buildIdentity('1.2.3', dist))).toBe(
     `1.2.3 (commit ${first.slice(0, 12)}, built 2026-12-01T00:00:00.000Z)`,
   );
-  const second = commit(root, 'second');
+  // Docs and the milestone commits APOS makes in a project it manages (.apos/) do not change the build.
+  mkdirSync(join(root, 'docs'));
+  mkdirSync(join(root, '.apos', 'goals', 'GOAL-1'), { recursive: true });
+  writeFileSync(join(root, 'docs', 'guide.md'), 'guide\n');
+  writeFileSync(join(root, '.apos', 'goals', 'GOAL-1', 'goal.md'), 'goal\n');
+  git(root, 'add', '.');
+  commit(root, 'apos: GOAL-1 documents');
+  expect(buildIdentity('1.2.3', dist).stale).toBeUndefined();
+  // A change to the code is.
+  writeFileSync(join(root, 'src', 'cli.ts'), 'two\n');
+  git(root, 'add', '.');
+  const third = commit(root, 'change the code');
   const stale = buildIdentity('1.2.3', dist);
-  expect(stale.stale).toEqual({ root, head: second });
-  expect(staleBuildWarning(stale)).toMatch(/rebuild with `npm run build`/);
+  expect(stale.stale).toEqual({ root, head: third });
+  expect(staleBuildWarning(stale)).toMatch(/which changes the code it is built from .*rebuild with `npm run build`/);
+  // So is a built commit the checkout does not have.
+  expect(buildIdentity('1.2.3', built(root, 'f'.repeat(40))).stale).toEqual({ root, head: third });
 });
 
 it('leaves an installed package alone, even inside the Git project that installed it', () => {

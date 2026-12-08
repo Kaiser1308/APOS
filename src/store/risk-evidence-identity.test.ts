@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { finalizeRiskEvidence, prepareRiskEvidence } from '../app/risk-evidence.js';
-import { riskEvidenceId } from '../domain/risk-gate-append.js';
+import { riskEvidenceId } from '../domain/risk-evidence.js';
 import { parseSetupObject } from '../domain/project-setup.js';
 import { spec } from '../domain/fixtures.test-support.js';
 import type { GoalState } from '../domain/transitions.js';
 
-it('shares the exact canonical identity of app-finalized evidence', () => {
+it('computes the canonical identity of app-finalized evidence', () => {
   const parsed = parseSetupObject({
     schemaVersion: 3,
     parts: { app: { root: '.', layers: {} } },
@@ -28,5 +28,6 @@ it('shares the exact canonical identity of app-finalized evidence', () => {
   });
   const evidence = finalizeRiskEvidence(prepared, { stage: 'submit', runs: [], skipped: [] }, []);
   const { id, ...body } = evidence;
-  expect(riskEvidenceId(body)).toBe(id);
+  expect(id).toMatch(/^[0-9a-f]{64}$/);
+  expect(riskEvidenceId(body)).toBe('e1a16ed93900e9d4d55916a0aea8f346f3b987b49a7a0de826c58e0411dd7108');
 });

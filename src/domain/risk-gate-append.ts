@@ -1,19 +1,15 @@
-import { createHash } from 'node:crypto';
 import { UserError } from './errors.js';
-import { riskEvidenceSchema, type RiskEvidence } from './risk-evidence.js';
-import type { GateReport, LayerPlanRecord } from './gate.js';
+import { riskEvidenceId, riskEvidenceSchema, riskExecutionIdentity } from './risk-evidence.js';
+import { summarizeGate, type GateReport, type LayerPlanRecord } from './gate.js';
 import type { GoalEvent, GoalState } from './transitions.js';
 import type { SetupHistory } from './setup-history.js';
 import { goalFlagsOf } from './goal-flags.js';
 
-/** Same canonical JSON identity currently used by finalizeRiskEvidence; prior event IDs are CAS inputs, not identity. */
-export function riskEvidenceId(evidence: Omit<RiskEvidence, 'id'>): string {
-  const json = JSON.stringify({ ...evidence, priorEventIds: undefined }).replace(/\r\n/g, '\n');
-  return createHash('sha256').update(json, 'utf8').digest('hex');
-}
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 const same = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const sameSet = (a: string[], b: string[]) =>
+  JSON.stringify([...new Set(a)].sort()) === JSON.stringify([...new Set(b)].sort());
 const canonicalPlan = (plan: LayerPlanRecord) =>
   JSON.stringify({
     stage: plan.stage,
@@ -90,6 +86,13 @@ export function assertRiskGateAppend(
     return fail('phase or stage does not match');
   const scope = isPackage ? data.packageId : state.spec.id;
   if (typeof scope !== 'string' || risk.scope !== scope) return fail('scope does not match');
+  const pkg = isPackage ? state.packages?.[scope]?.spec : undefined;
+  if (
+    !state.proposal ||
+    (isPackage && (!pkg || pkg.id !== scope)) ||
+    risk.executionIdentity !== riskExecutionIdentity(state.proposal, pkg)
+  )
+    return fail('execution identity does not match');
   const plan = riskEvidenceSchema.shape.plan.safeParse(report.layers);
   if (!plan.success || canonicalPlan(plan.data) !== canonicalPlan(risk.plan))
     return fail('recorded layer plan does not match assessment');
@@ -112,11 +115,10 @@ export function assertRiskGateAppend(
   if (
     risk.proposal.reason !== state.risk.reason ||
     risk.proposal.level !== state.risk.level ||
-    JSON.stringify([...(risk.proposal.tags ?? [])].sort()) !== JSON.stringify([...(state.risk.tags ?? [])].sort())
+    !sameSet(risk.proposal.tags ?? [], state.risk.tags ?? [])
   )
     return fail('approved risk proposal does not match');
-  if (JSON.stringify([...risk.flags].sort()) !== JSON.stringify(goalFlagsOf(state).sort()))
-    return fail('approved flags do not match');
+  if (!sameSet(risk.flags, goalFlagsOf(state))) return fail('approved flags do not match');
   const incomplete = risk.problems.length > 0 && report.result !== 'green';
   if (
     risk.pairs.some(pair => !same(pair.head, head) || !bases.some(base => same(pair.base, base))) ||
@@ -128,6 +130,13 @@ export function assertRiskGateAppend(
   if (report.result === 'green') {
     if (risk.problems.length) return fail('green report has classification problems');
     if (!Array.isArray(report.checks)) return fail('green report has no checks');
+    if (
+      report.checks.some(
+        check => !check || !['pass', 'fail', 'unverifiable', 'needs-human', 'manual-pending'].includes(check.status),
+      ) ||
+      summarizeGate(report.checks) !== 'green'
+    )
+      return fail('green report has non-passing checks');
     for (const tool of risk.tools) {
       const runs = risk.plan.runs.filter(run => `${run.part}.${run.layer}.${run.tool}` === tool);
       const checks = report.checks.filter(check => check.checkId === tool);

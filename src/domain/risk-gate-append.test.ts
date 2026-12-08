@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { approval, BASE, DELIVERY, gateReport, proposal, spec } from './fixtures.test-support.js';
-import { sourceDigest, type GateReport } from './gate.js';
+import type { GateReport } from './gate.js';
 import type { GoalEvent, GoalState } from './transitions.js';
 import type { SetupHistory } from './setup-history.js';
-import { assertRiskGateAppend, riskEvidenceId } from './risk-gate-append.js';
+import { assertRiskGateAppend } from './risk-gate-append.js';
+import { riskEvidenceId, riskExecutionIdentity } from './risk-evidence.js';
 
 const pin = { version: 1, commit: 'c'.repeat(40), sha256: 'd'.repeat(64) };
 const goal: GoalState = {
@@ -55,7 +56,7 @@ const evidence = () => {
     phase: 'submit' as const,
     stage: 'submit' as const,
     scope: 'WP-MAIN',
-    executionIdentity: 'x',
+    executionIdentity: riskExecutionIdentity(proposal, { id: 'WP-MAIN', version: 1 }),
     proposal: goal.risk!,
     flags: [],
     pairs: [{ base: BASE, head: DELIVERY }],
@@ -70,7 +71,7 @@ const evidence = () => {
     reductions: [],
     priorEventIds: [],
   };
-  return { ...body, id: sourceDigest(JSON.stringify({ ...body, priorEventIds: undefined })) };
+  return { ...body, id: riskEvidenceId(body) };
 };
 const event = (): GoalEvent => ({
   id: 'gate',
@@ -105,7 +106,7 @@ const modify = (
   if (resign) {
     const { id: _id, ...body } = data.report.riskAssessment;
     void _id;
-    data.report.riskAssessment.id = sourceDigest(JSON.stringify({ ...body, priorEventIds: undefined }));
+    data.report.riskAssessment.id = riskEvidenceId(body);
   }
   return original;
 };
@@ -261,6 +262,7 @@ it.each(['integrate', 'close', 'post-merge'] as const)('binds %s phase and known
   };
   report.phase = phase === 'integrate' ? 'delivery' : phase;
   report.layers!.stage = stage;
+  risk.executionIdentity = riskExecutionIdentity(state.proposal!);
   risk.phase = phase;
   risk.stage = stage;
   risk.plan.stage = stage;
@@ -290,4 +292,65 @@ it.each(['integrate', 'close', 'post-merge'] as const)('binds %s phase and known
   risk.pairs = [{ base: 'f'.repeat(40), head: DELIVERY }];
   resign();
   expect(() => assertRiskGateAppend(state, candidate, () => history)).toThrow(/diff refs/);
+});
+
+it('hashes recursively sorted keys and excludes inherited event ids', () => {
+  const { id, ...original } = evidence();
+  void id;
+  const reordered = {
+    ...original,
+    pin: { sha256: original.pin.sha256, commit: original.pin.commit, version: original.pin.version },
+    plan: {
+      skipped: [],
+      runs: original.plan.runs.map(run => ({
+        why: run.why,
+        format: run.format,
+        tool: run.tool,
+        layer: run.layer,
+        part: run.part,
+      })),
+      stage: original.plan.stage,
+    },
+    priorEventIds: ['new-prior'],
+  };
+  expect(riskEvidenceId(reordered)).toBe(riskEvidenceId(original));
+});
+it('requires the current execution proposal and package identity', () => {
+  expect(() =>
+    assertRiskGateAppend(
+      goal,
+      modify(data => {
+        data.report.riskAssessment.executionIdentity = 'wrong@1:WP-MAIN@1';
+      }),
+      () => history,
+    ),
+  ).toThrow(/execution identity/i);
+  expect(() =>
+    assertRiskGateAppend({ ...goal, proposal: { ...goal.proposal!, version: 2 } }, event(), () => history),
+  ).toThrow(/execution identity/i);
+  const pkg = goal.packages!['WP-MAIN']!;
+  expect(() =>
+    assertRiskGateAppend(
+      { ...goal, packages: { 'WP-MAIN': { ...pkg, spec: { ...pkg.spec, version: 2 } } } },
+      event(),
+      () => history,
+    ),
+  ).toThrow(/execution identity/i);
+  expect(() => assertRiskGateAppend({ ...goal, proposal: undefined }, event(), () => history)).toThrow(
+    /execution identity/i,
+  );
+});
+it('compares approved tags and flags as sets', () => {
+  const duplicate = { ...goal, risk: { ...goal.risk!, tags: ['auth', 'auth'] }, flags: ['check', 'check'] };
+  const candidate = modify(data => {
+    data.report.riskAssessment.proposal.tags = ['auth'];
+    data.report.riskAssessment.flags = ['check', 'check'];
+  });
+  expect(() => assertRiskGateAppend(duplicate, candidate, () => history)).not.toThrow();
+});
+it.each(['fail', 'unverifiable', 'manual-pending', 'needs-human'])('rejects green reports hiding %s checks', status => {
+  const candidate = modify(data => {
+    data.report.checks.push({ checkId: 'locked-test', status });
+  });
+  expect(() => assertRiskGateAppend(goal, candidate, () => history)).toThrow(/green.*check/i);
 });

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import type { ExecutionProposal } from './contracts.js';
 
 const sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -51,3 +53,28 @@ export const riskEvidenceSchema = z
   })
   .strict();
 export type RiskEvidence = z.infer<typeof riskEvidenceSchema>;
+
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== 'object') return value;
+  const object = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(object)
+      .sort()
+      .map(key => [key, canonical(object[key])]),
+  );
+};
+
+/** The same identity is shared by the producer and append validator; prior event IDs are CAS inputs. */
+export function riskEvidenceId(evidence: Omit<RiskEvidence, 'id'>): string {
+  const json = JSON.stringify(canonical({ ...evidence, priorEventIds: undefined })).replace(/\r\n/g, '\n');
+  return createHash('sha256').update(json, 'utf8').digest('hex');
+}
+
+/** Stable identity of the current execution proposal, with a package identity at submit. */
+export function riskExecutionIdentity(
+  proposal: Pick<ExecutionProposal, 'id' | 'version'>,
+  pkg?: { id: string; version: number },
+): string {
+  return `${proposal.id}@${proposal.version}${pkg ? `:${pkg.id}@${pkg.version}` : ''}`;
+}

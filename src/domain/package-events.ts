@@ -1,6 +1,7 @@
 import type { GoalEvent, GoalState } from './transitions.js';
 import type { GateReport } from './gate.js';
 import { parseWorkPackage, validatePackageGraph } from './packages.js';
+import { assertRiskPackageLock } from './risk-invariants.js';
 import { attemptLimit, FULL_SHA, minutesOverBudget, requireThat } from './transition-policy.js';
 
 /** Package contracts, submissions and their gate outcomes; called only after the central replay guards. */
@@ -184,6 +185,7 @@ export function applyPackageEvent(state: GoalState, event: GoalEvent): GoalState
       const report = data.report;
       const solo = state.proposal?.mode !== 'multi-wp';
       if (report.result === 'green') {
+        assertRiskPackageLock(state, item);
         const packages = {
           ...state.packages,
           [item.spec.id]: { ...item, status: 'green' as const, gate: report, finding: undefined },

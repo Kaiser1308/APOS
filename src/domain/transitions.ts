@@ -33,6 +33,7 @@ import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './t
 import { applySoloHowActivation } from './solo-how-activation.js';
 import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
+import { assertRiskIntegrationEvidence, assertRiskTestingPhase } from './risk-invariants.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
 export const GOAL_EVENT_TYPES = [
@@ -523,6 +524,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         );
       // The Lead's commit decides whether a tester goes first; old logs carry no such flag and replay as executing.
       const testing = (event.data as { testing?: unknown } | undefined)?.testing === true;
+      assertRiskTestingPhase(state, testing);
       return {
         ...state,
         proposalApprovedVersion: state.proposal.version,
@@ -629,6 +631,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
       requireThat(!multi || state.integration, 'Integrated Multi-WP evidence required');
       requireThat(multi || allGreen(state), 'The Solo package must be green');
       const commit = (event.data as { deliveryCommit?: string } | undefined)?.deliveryCommit;
+      assertRiskIntegrationEvidence(state, commit);
       return { ...state, status: 'verified', ...(commit ? { verifiedCommit: commit } : {}) };
     }
     case 'merge-authorized': {

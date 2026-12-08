@@ -18,7 +18,7 @@ export function loadPinnedSetup(
   const approval = history.approvals.find(item => item.version === setupVersion);
   if (!approval) throw new InvariantError(`Setup version ${setupVersion} was never approved`);
   const parsed = parseProjectSetup(setupTextAt(repo, approval.commit), codec);
-  if (parsed.version !== 2 || parsed.sha256 !== approval.sha256)
+  if (parsed.version === 1 || parsed.sha256 !== approval.sha256)
     throw new InvariantError(`Setup v${setupVersion} at ${approval.commit} no longer matches its approved sha256`);
   return parsed.setup;
 }

@@ -1,6 +1,8 @@
+import { riskExecutionIdentity } from '../domain/risk-evidence.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { finishRiskRuntime, riskProblem } from './risk-runtime.js';
 import { newEvent } from './events.js';
 import { UserError } from '../domain/errors.js';
 import { attemptKey, sourceDigest, summarizeGate, type GateReport } from '../domain/gate.js';
@@ -17,7 +19,7 @@ export function recordCloseGate(
   goalId: string,
   repoPath: string,
   deps: {
-    assurance?: Pick<AssuranceService, 'layerChecks'>;
+    assurance?: Pick<AssuranceService, 'layerChecks'> & Partial<Pick<AssuranceService, 'prepareRisk'>>;
     inspector: CommitInspector;
     shell: string;
     artifactRoot: string;
@@ -25,25 +27,63 @@ export function recordCloseGate(
     expectedGoalEventsDigest?: string;
   },
 ): GateReport | undefined {
-  const eventIds = store.events(goalId).map(event => event.id);
+  const events = store.events(goalId);
+  const eventIds = events.map(event => event.id);
   if (deps.expectedGoalEventsDigest && deps.expectedGoalEventsDigest !== sourceDigest(JSON.stringify(eventIds)))
     throw new UserError('Goal history changed since close was confirmed; confirm and run close again');
   const state = store.getGoal(goalId);
   if (state?.status !== 'verified' || !state.verifiedCommit)
     throw new UserError('A verified Goal is required for the close stage');
-  if (!deps.assurance) return undefined;
+  if (!deps.assurance && !state.risk) return undefined;
   const head = state.verifiedCommit;
   const planBase = state.proposal?.baseCommit;
   const base = state.testLock?.commit ?? planBase;
-  const changedFiles = planBase ? deps.inspector.files(repoPath, head, planBase) : [];
-  const layered = deps.assurance.layerChecks(state, {
-    stage: 'close',
-    scope: goalId,
-    head,
-    base,
-    changed: changedFiles,
-  });
-  if (!layered.layers) return undefined;
+  let changedFiles: string[] = [];
+  let changedReadable = false;
+  if (planBase) {
+    try {
+      changedFiles = deps.inspector.files(repoPath, head, planBase);
+      changedReadable = true;
+    } catch (error) {
+      if (!state.risk) throw error;
+    }
+  }
+  const risk = state.risk
+    ? deps.assurance?.prepareRisk?.(state, {
+        events,
+        phase: 'close',
+        scope: goalId,
+        head,
+        ...(planBase && changedReadable ? { knownDiff: { base: planBase, head, paths: changedFiles } } : {}),
+        executionIdentity: riskExecutionIdentity(state.proposal ?? { id: 'unknown', version: 0 }),
+      })
+    : undefined;
+  const layered =
+    risk?.problem || !deps.assurance
+      ? { checks: [], layers: { stage: 'close' as const, runs: [], skipped: [] } }
+      : deps.assurance.layerChecks(state, {
+          stage: 'close',
+          scope: goalId,
+          head,
+          base,
+          changed: changedFiles,
+          riskTools: risk?.prepared?.assessment.tools,
+        });
+  if (!layered.layers) {
+    if (
+      !state.risk &&
+      !risk?.problem &&
+      !risk?.prepared &&
+      !layered.checks.some(check => check.checkId === 'APOS-RISK')
+    )
+      return undefined;
+    layered.layers = { stage: 'close', runs: [], skipped: [] };
+    layered.checks.push(riskProblem('risk layer plan unavailable'));
+  }
+  const finished = risk?.prepared ? finishRiskRuntime(risk.prepared, layered.layers) : undefined;
+  if (state.risk && !risk) layered.checks.push(riskProblem('risk assessment machinery unavailable'));
+  if (risk?.problem) layered.checks.push(risk.problem);
+  layered.checks.push(...(finished?.checks ?? []));
   const report: GateReport = {
     gateId: `GATE-${randomUUID()}`,
     goalId,
@@ -55,6 +95,7 @@ export function recordCloseGate(
     ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
     phase: 'close',
     layers: layered.layers,
+    ...(finished ? { riskAssessment: finished.evidence } : {}),
     changedFiles,
     environment: { platform: process.platform, shell: deps.shell, node: process.version },
     checks: layered.checks,

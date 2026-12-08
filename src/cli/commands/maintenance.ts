@@ -15,6 +15,7 @@ import { approveInOneGo } from '../combined-approval.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import { resolveSecurity, scanBaseline } from '../maintenance-open.js';
 import { pinnedSetupOf } from '../test-lock-wiring.js';
+import { latestLegacySetupVersion } from '../goal-approval.js';
 import type { CliContext } from '../context.js';
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
@@ -58,7 +59,7 @@ export function registerMaintenance(ctx: CliContext): void {
         flags: { security: string[]; paths: string[]; part?: string; fromPr?: string; remote: string },
       ) =>
         withJournal(journal => {
-          const version = journal.setupHistory().approvals.at(-1)?.version;
+          const version = latestLegacySetupVersion(ctx, journal);
           const setup = pinnedSetupOf(ctx, journal, version);
           if (!setup)
             throw new UserError(

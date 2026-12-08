@@ -6,6 +6,7 @@ import { entryRuleSchema } from './entry-rule.js';
 import { thresholdSchema } from './threshold.js';
 import type { SetupCodec } from './setup-codec.js';
 import { LAYER_IDS, type LayerId } from './layers.js';
+import { riskPolicySchema, validateRiskPolicy } from './risk-policy.js';
 
 export type { LayerId } from './layers.js';
 const STAGES = ['submit', 'integrate', 'close'] as const;
@@ -95,78 +96,86 @@ const triggerSchema = z.object({
     .min(1),
 });
 
-const setupV2 = z
-  .object({
-    schemaVersion: z.literal(2),
-    parts: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'part names are lowercase words'), partSchema),
-    system: layers.optional(),
-    floor: z.partialRecord(z.enum(STAGES), z.array(layerId)).optional(),
-    triggers: z.array(triggerSchema).optional(),
-    overlap: z
-      .object({
-        strict: z.boolean().default(false),
-        allowed: z
-          .array(
-            z.object({
-              layers: z
-                .tuple([z.enum(['L1', 'L2', 'L3']), z.enum(['L1', 'L2', 'L3'])])
-                .refine(pair => pair[0] !== pair[1], 'layers must differ'),
-              reason: z.string().trim().min(1),
-            }),
-          )
-          .default([]),
-      })
-      .optional(),
-    mutation: z.object({ minScore: z.number().min(0).max(100) }).optional(),
-  })
-  .superRefine((setup, ctx) => {
-    if (Object.hasOwn(setup.parts, 'system'))
-      ctx.addIssue({ code: 'custom', message: '"system" is reserved for the layers that span parts, not a part name' });
-    const byRoot = new Map<string, string>();
-    for (const [name, part] of Object.entries(setup.parts)) {
-      const other = byRoot.get(part.root);
-      if (other)
-        ctx.addIssue({ code: 'custom', message: `parts "${other}" and "${name}" have the same root "${part.root}"` });
-      byRoot.set(part.root, name);
-    }
-    const defined = (target: string): boolean => {
-      const [scope, layer] = target.split('.') as [string, LayerId];
-      const where = scope === 'system' ? setup.system : setup.parts[scope]?.layers;
-      return (where?.[layer]?.length ?? 0) > 0;
-    };
-    for (const trigger of setup.triggers ?? [])
-      for (const target of trigger.run)
-        if (!defined(target))
-          ctx.addIssue({ code: 'custom', message: `trigger runs ${target}, which the setup does not define` });
-  });
-export type ProjectSetup = z.infer<typeof setupV2>;
+const setupBase = z.object({
+  parts: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'part names are lowercase words'), partSchema),
+  system: layers.optional(),
+  floor: z.partialRecord(z.enum(STAGES), z.array(layerId)).optional(),
+  triggers: z.array(triggerSchema).optional(),
+  overlap: z
+    .object({
+      strict: z.boolean().default(false),
+      allowed: z
+        .array(
+          z.object({
+            layers: z
+              .tuple([z.enum(['L1', 'L2', 'L3']), z.enum(['L1', 'L2', 'L3'])])
+              .refine(pair => pair[0] !== pair[1], 'layers must differ'),
+            reason: z.string().trim().min(1),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
+  mutation: z.object({ minScore: z.number().min(0).max(100) }).optional(),
+});
 
-export type ParsedSetup = { version: 1 } | { version: 2; setup: ProjectSetup };
+const refineSetup = (setup: z.infer<typeof setupBase>, ctx: z.RefinementCtx) => {
+  if (Object.hasOwn(setup.parts, 'system'))
+    ctx.addIssue({ code: 'custom', message: '"system" is reserved for the layers that span parts, not a part name' });
+  const byRoot = new Map<string, string>();
+  for (const [name, part] of Object.entries(setup.parts)) {
+    const other = byRoot.get(part.root);
+    if (other)
+      ctx.addIssue({ code: 'custom', message: `parts "${other}" and "${name}" have the same root "${part.root}"` });
+    byRoot.set(part.root, name);
+  }
+  const defined = (target: string): boolean => {
+    const [scope, layer] = target.split('.') as [string, LayerId];
+    const where = scope === 'system' ? setup.system : setup.parts[scope]?.layers;
+    return (where?.[layer]?.length ?? 0) > 0;
+  };
+  for (const trigger of setup.triggers ?? [])
+    for (const target of trigger.run)
+      if (!defined(target))
+        ctx.addIssue({ code: 'custom', message: `trigger runs ${target}, which the setup does not define` });
+};
+const setupV2 = setupBase.extend({ schemaVersion: z.literal(2) }).superRefine(refineSetup);
+const setupV3 = setupBase
+  .extend({ schemaVersion: z.literal(3), riskPolicy: riskPolicySchema })
+  .superRefine(refineSetup)
+  .superRefine(validateRiskPolicy);
+export type ProjectSetup = z.infer<typeof setupV2> | z.infer<typeof setupV3>;
+
+export type ParsedSetup =
+  { version: 1 } | { version: 2; setup: z.infer<typeof setupV2> } | { version: 3; setup: z.infer<typeof setupV3> };
 
 const describe = (error: z.ZodError): string =>
   error.issues.map(issue => `${issue.path.length ? `${issue.path.join('.')}: ` : ''}${issue.message}`).join('; ');
 
 /**
  * Reads an already-parsed `.apos/project.yaml`. A repo from before setup v2 (schemaVersion 1, or an empty
- * file) has no setup: no guarantee depends on one. Anything else must be a valid v2 setup.
+ * file) has no setup: no guarantee depends on one. Anything else must be a valid v2 or v3 setup.
  */
 export function parseSetupObject(value: unknown): ParsedSetup {
   if (value === null || value === undefined) return { version: 1 };
   const version = typeof value === 'object' ? (value as { schemaVersion?: unknown }).schemaVersion : undefined;
   if (version === 1) return { version: 1 };
-  if (version !== 2) throw new UserError('.apos/project.yaml: schemaVersion must be 1 or 2');
-  const parsed = setupV2.safeParse(value);
+  if (version !== 2 && version !== 3) throw new UserError('.apos/project.yaml: schemaVersion must be 1, 2 or 3');
+  const parsed = version === 2 ? setupV2.safeParse(value) : setupV3.safeParse(value);
   if (!parsed.success) throw new UserError(`.apos/project.yaml is not a valid setup: ${describe(parsed.error)}`);
-  return { version: 2, setup: parsed.data };
+  return parsed.data.schemaVersion === 2 ? { version: 2, setup: parsed.data } : { version: 3, setup: parsed.data };
 }
 
 /** sha256 of the setup text with line endings normalised, so Windows and Linux checkouts agree. */
 export const setupSha256 = (text: string): string =>
   createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex');
 
-export type ParsedSetupText = { version: 1 } | { version: 2; setup: ProjectSetup; sha256: string };
+export type ParsedSetupText =
+  | { version: 1 }
+  | { version: 2; setup: z.infer<typeof setupV2>; sha256: string }
+  | { version: 3; setup: z.infer<typeof setupV3>; sha256: string };
 
-/** Reads the text of `.apos/project.yaml` with the injected codec; `sha256` is of the text, as committed. */
+/** v2 preserves its normalized hash; v3 hashes the exact text committed to Git. */
 export function parseProjectSetup(text: string, codec: SetupCodec): ParsedSetupText {
   let value: unknown;
   try {
@@ -177,5 +186,7 @@ export function parseProjectSetup(text: string, codec: SetupCodec): ParsedSetupT
     );
   }
   const parsed = parseSetupObject(value);
-  return parsed.version === 1 ? parsed : { ...parsed, sha256: setupSha256(text) };
+  return parsed.version === 1
+    ? parsed
+    : { ...parsed, sha256: parsed.version === 3 ? createHash('sha256').update(text).digest('hex') : setupSha256(text) };
 }

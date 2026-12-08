@@ -3,6 +3,7 @@ import { UserError } from '../domain/errors.js';
 import type { ProjectJournal } from '../store/journal.js';
 import type { CliContext } from './context.js';
 import { pinnedSetupOf } from './test-lock-wiring.js';
+import { latestLegacySetupVersion } from './goal-approval.js';
 
 /**
  * The part a bug lives in and the check it is delivered against, for `bug open` and `hotfix`: both come from the latest
@@ -13,7 +14,7 @@ export function bugCheckOf(
   journal: ProjectJournal,
   flags: { part?: string; check?: string },
 ): { part: string | undefined; check: BugCheck } {
-  const version = journal.setupHistory().approvals.at(-1)?.version;
+  const version = latestLegacySetupVersion(ctx, journal);
   const setup = pinnedSetupOf(ctx, journal, version);
   if (setup) {
     if (flags.check)

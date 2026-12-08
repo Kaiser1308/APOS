@@ -7,6 +7,8 @@ import { runCli } from '../cli.js';
 import { ProjectJournal } from '../store/journal.js';
 import { newEvent } from '../app/events.js';
 import { spec, sourceText } from '../domain/fixtures.test-support.js';
+import { parseProjectSetup } from '../domain/project-setup.js';
+import { yamlCodec } from '../domain/setup-codec.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -17,7 +19,6 @@ const temp = (prefix: string) => {
   dirs.push(dir);
   return dir;
 };
-const sha = (c: string) => c.repeat(64);
 
 async function project() {
   const dir = temp('apos-pin-repo-');
@@ -31,9 +32,20 @@ async function project() {
   writeFileSync(join(dir, 'goal.json'), JSON.stringify(spec));
   await invoke('init');
   await invoke('goal', 'create', '--file', join(dir, 'goal.json'), '--source', join(dir, 'brief.md'));
+  // A real legacy setup committed per version: approval reads the pinned file to tell a risk setup from a legacy one.
   const approveSetup = (version: number, letter: string) => {
+    const text = yamlCodec.stringify({ schemaVersion: 2, parts: { app: { root: '.', layers: {}, note: letter } } });
+    writeFileSync(join(dir, '.apos/project.yaml'), text);
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@local.invalid', ...args], {
+        encoding: 'utf8',
+      }).trim();
+    git('add', '.apos/project.yaml');
+    git('commit', '-qm', `setup ${version}`);
+    const parsed = parseProjectSetup(text, yamlCodec);
+    if (parsed.version === 1) throw new Error('setup required');
     const { journal, close } = ProjectJournal.open(dir, home, newEvent);
-    const base = { sha256: sha(letter), commit: letter.repeat(40) };
+    const base = { sha256: parsed.sha256, commit: git('rev-parse', 'HEAD') };
     journal.appendProjectEvent({
       id: `P${version}`,
       type: 'setup-probed',

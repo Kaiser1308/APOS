@@ -72,7 +72,7 @@ describe('parseSetupObject', () => {
     expect(() => parseSetupObject({ schemaVersion: 2, parts: { app: { ...part, tests: { paths: [] } } } })).toThrow();
   });
   it('refuses an unknown schemaVersion', () => {
-    expect(refused({ schemaVersion: 3 })).toMatch(/schemaVersion/);
+    expect(refused({ schemaVersion: 4 })).toMatch(/schemaVersion/);
     expect(refused('nope')).toMatch(/schemaVersion/);
   });
   it('refuses parts whose roots collide, however they are spelled', () => {

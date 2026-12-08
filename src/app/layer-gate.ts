@@ -1,5 +1,4 @@
 import {
-  closeLockTools,
   closeLockOwnershipChecks,
   recordLockOwners,
   closeLockAmbiguity,
@@ -7,7 +6,6 @@ import {
 } from './close-lock-evidence.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { MUTATION_FLAG } from '../domain/goal-flags.js';
-import { floorReductions } from '../domain/exceptions.js';
 import type { CheckResult, LayerPlanRecord } from '../domain/gate.js';
 import {
   baseDisagreement,
@@ -17,18 +15,17 @@ import {
   judgeTests,
   type Verdict,
 } from '../domain/layer-verdict.js';
-import { planLayers, skippedLayers, type LayerRun, type PlanInput, type Stage } from '../domain/layer-plan.js';
-import { proofDemands, stricter, type FailOn, type ProofDemand } from '../domain/proof-tools.js';
+import type { LayerRun } from '../domain/layer-plan.js';
+import { buildLayerGatePlan, type LayerGateInput } from './layer-gate-plan.js';
+import { stricter, type FailOn, type ProofDemand } from '../domain/proof-tools.js';
 import type { LayerSpec, ProjectSetup } from '../domain/project-setup.js';
 import type { Threshold } from '../domain/threshold.js';
 import type { TestOutcome } from '../domain/results/index.js';
-import { goalFlagsOf } from '../domain/goal-flags.js';
 import type { GoalState } from '../domain/transitions.js';
 import { sourceFilesOf } from './source-files.js';
 import { notRunnable, reportExitProblem, type ToolRunner } from './layer-runner.js';
 import { maintenanceScan, sameProject } from './maintenance-gate.js';
-import { scanTools, securityCheck } from '../domain/maintenance.js';
-
+import { securityCheck } from '../domain/maintenance.js';
 export type LayerGateDeps = {
   runner: ToolRunner;
   /** The repo, for a maintenance Goal to tell whether its recorded base scan still stands for the plan's base. */
@@ -36,22 +33,9 @@ export type LayerGateDeps = {
   /** The setup the Goal is pinned to, or undefined when it has none (then no layer runs). */
   loadSetup: (state: GoalState) => ProjectSetup | undefined;
 };
-
-export type LayerGateInput = {
-  stage: Stage;
-  /** The verified delivery being merged; present only for the post-merge close policy. */
-  postMergeVerified?: string;
-  /** A package id at `submit`; the Goal id at `integrate` and `close`. Picks the exceptions that reduce the floor. */
-  scope: string;
-  head: string;
-  /** The commit the tests were locked on (or the plan's base): what "new failure" is measured against. */
-  base: string | undefined;
-  changed: string[];
-};
-
+export type { LayerGateInput };
 const DEFAULT_MIN_MUTATION_SCORE = 70;
 const MAX_MUTATION_SPREAD = 1;
-
 const result = (checkId: string, verdict: Verdict, extra: Partial<CheckResult> = {}): CheckResult => ({
   checkId,
   status: verdict.status,
@@ -72,81 +56,33 @@ const unverifiable = (checkId: string, reason: string): CheckResult =>
  */
 export class LayerGate {
   constructor(private readonly deps: LayerGateDeps) {}
-
-  /** The layers the Lead added, for one package, or for all of them at the stages that look at the Goal as a whole. */
-  private packageLayers(state: GoalState, stage: Stage, scope: string): PlanInput['packageLayers'] {
-    const packages = state.packages ?? {};
-    const mine = packages[scope];
-    if (mine) return mine.spec.layers;
-    const merged = [...new Set(Object.values(packages).flatMap(item => item.spec.layers?.[stage] ?? []))];
-    return merged.length ? { [stage]: merged } : undefined;
-  }
-
   run(state: GoalState, input: LayerGateInput): { checks: CheckResult[]; layers?: LayerPlanRecord } {
-    const setup = this.deps.loadSetup(state);
-    if (!setup) return { checks: [] };
-    const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
-    const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
+    const setup = input.setupSnapshot ?? this.deps.loadSetup(state);
+    if (!setup) return { checks: (input.riskTools ?? []).map(key => unverifiable(key, 'risk setup unavailable')) };
+    if (setup.schemaVersion === 3 && !state.risk)
+      return { checks: [unverifiable('APOS-RISK', 'v3 setup requires an approved risk proposal')] };
+    const { runs, record, skip, demands, lockEntries } = buildLayerGatePlan(state, input, setup);
     const owners = new Map<string, Set<string>>();
-    const lockTools = closeLockTools(setup, lockEntries);
-    const plan: PlanInput = {
-      setup,
-      stage: input.stage,
-      kind: state.spec.kind,
-      changed: input.changed,
-      packageLayers: this.packageLayers(state, input.stage, input.scope),
-      goalFlags: goalFlagsOf(state),
-      reductions: floorReductions(state, input.scope, input.stage),
-      // A security Goal is proved by the scan whatever the floor of a stage says: the close stage runs it too.
-      requiredTools: [
-        ...demands.keys(),
-        ...lockTools,
-        ...(state.spec.kind === 'maintenance' && state.spec.security?.length
-          ? scanTools(setup, state.spec.part).map(item => item.key)
-          : []),
-      ],
-    };
-    const runs = planLayers(plan);
-    const skipped: string[] = [];
     const checks = runs
       .filter(run => !run.reduced)
       .flatMap(run => {
         const key = `${run.part}.${run.layer}.${run.tool.id}`;
         const demand = demands.get(key);
-        const root = run.part === 'system' ? '.' : (setup.parts[run.part]?.root ?? '.');
-        if (
-          run.tool.format === 'metric' &&
-          run.tool.when === `flag:${MUTATION_FLAG}` &&
-          !demand?.metrics.length &&
-          run.tool.command.includes('{changed}') &&
-          !sourceFilesOf(setup, run.part, root, input.changed).length
-        ) {
-          skipped.push(`${key}: skipped; no eligible source files changed, mutation was not measured`);
-          return [];
-        }
+        if (skip.has(key)) return [];
         return this.evaluate(state, setup, run, input, demand, owners);
       });
+    const planned = new Set(runs.map(run => `${run.part}.${run.layer}.${run.tool.id}`));
+    for (const key of new Set(input.riskTools ?? []))
+      if (!planned.has(key)) checks.push(unverifiable(key, `required risk tool ${key} is unavailable`));
     checks.push(...closeLockOwnershipChecks(lockEntries, owners));
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
       checks.push(securityCheck(state.spec.security, checks));
     return {
       checks,
-      layers: {
-        stage: input.stage,
-        runs: runs.map(run => ({
-          part: run.part,
-          layer: run.layer,
-          tool: run.tool.id,
-          format: run.tool.format,
-          why: run.why,
-          ...(run.reduced ? { reduced: true } : {}),
-        })),
-        skipped: [...skippedLayers(plan, runs), ...skipped],
-      },
+      layers: record,
     };
   }
-
   private evaluate(
     state: GoalState,
     setup: ProjectSetup,
@@ -163,14 +99,13 @@ export class LayerGate {
       case 'exit':
         return [this.exit(checkId, label, tool, root, input.head)];
       case 'sarif':
-        return [this.sarif(state, checkId, label, tool, root, input, demand)];
+        return [this.sarif(state, checkId, label, tool, root, input, demand, run.why)];
       case 'metric':
         return this.metric(checkId, label, tool, root, input, demand, setup, run.part);
       default:
         return [this.tests(state, setup, run, checkId, label, root, input, owners)];
     }
   }
-
   private exit(checkId: string, label: string, tool: LayerSpec, root: string, head: string): CheckResult {
     const { exec } = this.deps.runner.run(head, tool, tool.command, root);
     const problem = notRunnable(exec);
@@ -179,7 +114,6 @@ export class LayerGate {
       ? result(checkId, { status: 'pass', reason: `${label}: exit 0` })
       : result(checkId, { status: 'fail', reason: `${label}: exit ${exec.exitCode}` });
   }
-
   private sarif(
     state: GoalState,
     checkId: string,
@@ -188,10 +122,11 @@ export class LayerGate {
     root: string,
     input: LayerGateInput,
     demand: ProofDemand | undefined,
+    runWhy: LayerRun['why'],
   ): CheckResult {
     const head = input.head;
     // A maintenance Goal answers for what it adds: the findings the base already had are not its.
-    if (state.spec.kind === 'maintenance' && input.base) {
+    if (state.spec.kind === 'maintenance' && input.base && runWhy !== 'risk') {
       let failOn: FailOn = tool.failOn ?? 'error';
       if (demand?.failOn) failOn = stricter(failOn, demand.failOn);
       return maintenanceScan({
@@ -225,7 +160,6 @@ export class LayerGate {
     const verdict = judgeFindings(report.findings, failOn);
     return result(checkId, { ...verdict, reason: `${label}: ${verdict.reason}` }, { findings: verdict.findings });
   }
-
   private metric(
     checkId: string,
     label: string,
@@ -295,7 +229,6 @@ export class LayerGate {
       );
     });
   }
-
   private tests(
     state: GoalState,
     setup: ProjectSetup,
@@ -370,10 +303,12 @@ export class LayerGate {
     const verdict = judgeTests({
       label,
       head,
-      base: atBase && !atBase.problems.length ? atBase.tests : undefined,
+      base: run.why !== 'risk' && atBase && !atBase.problems.length ? atBase.tests : undefined,
       locked,
       loadErrorPatterns: setup.parts[run.part]?.tests?.loadErrorPatterns,
     });
+    if (run.why === 'risk' && verdict.status === 'pass' && head.some(run => run.some(test => test.status === 'skip')))
+      return unverifiable(checkId, `${label}: risk-required tests include skipped cases`);
     const baseFailing =
       maintenance && atBase && !atBase.problems.length
         ? atBase.tests.filter(test => test.status === 'fail' || test.status === 'error').length

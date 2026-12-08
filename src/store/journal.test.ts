@@ -14,6 +14,7 @@ import {
   approval,
   soloGreen,
   gateReport,
+  BASE,
   DELIVERY,
 } from '../domain/fixtures.test-support.js';
 import { parseProjectSetup } from '../domain/project-setup.js';
@@ -21,7 +22,7 @@ import { yamlCodec } from '../domain/setup-codec.js';
 import { initProject } from '../app/init-project.js';
 import { newEvent } from '../app/events.js';
 import { VerificationService } from '../app/verification.js';
-import { sourceDigest } from '../domain/gate.js';
+import { attemptKey, sourceDigest } from '../domain/gate.js';
 import type { GoalEventType } from '../domain/transitions.js';
 
 const dirs: string[] = [];
@@ -412,3 +413,92 @@ it('replays historical closes recorded with an incomplete merge authorization', 
     p.close();
   }
 });
+
+it.each(['integration', 'post-merge'] as const)(
+  'rejects stale %s gate history even when Goal state is unchanged',
+  async phase => {
+    const p = await project();
+    try {
+      p.draft();
+      p.add('goal-approved', approval);
+      p.add('goal-selected');
+      if (phase === 'integration') {
+        p.add('proposal-drafted', { ...proposal, mode: 'multi-wp' });
+        const first = {
+          id: 'WP-01',
+          goalId: spec.id,
+          goalVersion: 1,
+          version: 1,
+          owner: 'worker-a',
+          outcome: 'QR intake',
+          scope: ['scanner'],
+          exclusions: [],
+          dependencies: [],
+          interfaces: ['checkIn(token)@v1'],
+          acceptance: [{ id: 'WP-AC-1', text: 'scan', goalAcceptanceId: 'AC-1' }],
+          integration: 'Lead integrates',
+        };
+        p.add('package-added', first);
+        p.add('package-added', {
+          ...first,
+          id: 'WP-02',
+          owner: 'worker-b',
+          outcome: 'History',
+          acceptance: [{ id: 'WP-AC-2', text: 'view' }],
+        });
+        p.add('proposal-approved');
+        for (const id of ['WP-01', 'WP-02']) {
+          p.add('package-submitted', { packageId: id, version: 1, commit: DELIVERY, base: BASE, by: 'lead' });
+          p.add('package-gate-recorded', { packageId: id, report: gateReport(DELIVERY, 'green', spec, `${id}@1:0`) });
+        }
+        p.add('integration-gate-requested', { commit: DELIVERY, reason: 'integrate packages', by: 'lead' });
+      } else {
+        p.add('proposal-drafted', proposal);
+        p.add('proposal-approved');
+        for (const item of soloGreen()) p.add(item.type, item.data);
+        p.add('verified', { deliveryCommit: DELIVERY });
+        p.add('merge-authorized', {
+          goalId: spec.id,
+          goalVersion: spec.version,
+          integrationCommit: DELIVERY,
+          targetBranch: 'main',
+          scope: 'goal',
+          once: true,
+          by: 'human',
+        });
+        p.add('merge-completed', { sourceRef: DELIVERY, targetBranch: 'main', mergeCommit: DELIVERY });
+      }
+      const initial = p.journal.getGoal(spec.id)!;
+      const digest = sourceDigest(JSON.stringify(p.journal.events(spec.id).map(event => event.id)));
+      const report = {
+        ...gateReport(DELIVERY),
+        attemptKey: attemptKey(initial),
+        ...(phase === 'post-merge' ? { phase: 'post-merge' } : { phase: 'delivery' }),
+      };
+      const appetite = initial.appetite!;
+      p.add('appetite-set', {
+        appetite: { ...appetite, maxWallMinutes: appetite.maxWallMinutes + 1 },
+        reason: 'concurrent change',
+      });
+      p.add('appetite-set', { appetite, reason: 'restore previous value' });
+      expect(p.journal.getGoal(spec.id)).toEqual(initial);
+      const before = p.journal.events(spec.id);
+      const message =
+        phase === 'post-merge' ? /history changed.*post-merge gate/i : /history changed.*integration gate/i;
+      expect(() => p.add('gate-recorded', { ...report, expectedGoalEventsDigest: digest })).toThrow(message);
+      expect(() => p.add('gate-recorded', { ...report, expectedGoalEventsDigest: 42 })).toThrow(message);
+      expect(p.journal.events(spec.id)).toEqual(before);
+      const fresh = sourceDigest(JSON.stringify(before.map(event => event.id)));
+      p.add('gate-recorded', { ...report, expectedGoalEventsDigest: fresh });
+      p.add('gate-recorded', report);
+      const reopened = ProjectJournal.open(p.dir, p.home, newEvent);
+      try {
+        expect(reopened.journal.getGoal(spec.id)).toEqual(p.journal.getGoal(spec.id));
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      p.close();
+    }
+  },
+);

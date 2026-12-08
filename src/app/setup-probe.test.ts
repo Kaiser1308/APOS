@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { probeSetup, recordProbe } from './setup-probe.js';
@@ -8,7 +8,9 @@ import { prepareApproval, recordApproval } from './setup-approve.js';
 import { ProjectJournal } from '../store/journal.js';
 import { newEvent } from './events.js';
 import { initProject } from './init-project.js';
-import { jsonCodec } from '../domain/setup-codec.js';
+import { jsonCodec, yamlCodec } from '../domain/setup-codec.js';
+import { loadPinnedSetup } from './pinned-setup.js';
+import { createHash } from 'node:crypto';
 import { STACKS } from '../domain/catalog-stacks.test-support.js';
 
 const dirs: string[] = [];
@@ -576,3 +578,67 @@ describe('approving a probed setup', () => {
     }
   }, 60_000);
 });
+
+it('probes and approves v3 at the exact commit and loads its pinned YAML after checkout changes', async () => {
+  const { dir, git } = await repoWith({ L0: [{ id: 'lint', command: 'true', format: 'exit' }] });
+  const markerDir = temp('apos-risk-markers-');
+  writeFileSync(
+    join(dir, 'risk-markers.cjs'),
+    `require('node:fs').writeFileSync(require('node:path').join(${JSON.stringify(markerDir)}, process.argv[2]), process.argv[2]);\n`,
+  );
+  const yaml = yamlCodec
+    .stringify({
+      schemaVersion: 3,
+      parts: { app: { root: '.', layers: {} } },
+      system: {
+        L5: [
+          { id: 'auth-scan', command: 'node risk-markers.cjs auth', format: 'exit' },
+          { id: 'data-scan', command: 'node risk-markers.cjs data', format: 'exit' },
+        ],
+      },
+      riskPolicy: {
+        lightPaths: ['docs/**'],
+        minimums: {},
+        tags: {
+          auth: { tier: 'high', checks: { submit: ['system.L5.auth-scan'] } },
+          migration: { tier: 'high', checks: { close: ['system.L5.data-scan'] } },
+        },
+        rules: [
+          { id: 'auth', tags: ['auth'], when: { paths: ['src/auth/**'] } },
+          { id: 'migration', tags: ['migration'], when: { paths: ['migrations/**'] } },
+        ],
+        signals: {},
+      },
+    })
+    .replace(/\n/g, '\r\n');
+  git('config', 'core.autocrlf', 'false');
+  writeFileSync(join(dir, '.apos', 'project.yaml'), yaml);
+  git('add', '-A');
+  git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'risk setup');
+  const commit = git('rev-parse', 'HEAD');
+  const { journal, close } = ProjectJournal.open(dir, temp('apos-risk-home-'), newEvent);
+  try {
+    const report = await probeSetup(dir, commit, { codec: yamlCodec, artifactRoot: temp('apos-risk-art-') });
+    expect(report.ok).toBe(true);
+    expect(readFileSync(join(markerDir, 'auth'), 'utf8')).toBe('auth');
+    expect(readFileSync(join(markerDir, 'data'), 'utf8')).toBe('data');
+    expect(report.results.map(row => row.tool)).toEqual(expect.arrayContaining(['auth-scan', 'data-scan']));
+    expect(report.sha256).toBe(createHash('sha256').update(yaml).digest('hex'));
+    recordProbe(journal, commit, report);
+    const pending = prepareApproval(journal, dir, commit, yamlCodec);
+    expect(pending).toMatchObject({ version: 1, commit, sha256: report.sha256 });
+    recordApproval(journal, pending, { by: 'on-behalf', onBehalf: 'item 94' });
+    writeFileSync(join(dir, '.apos', 'project.yaml'), 'schemaVersion: 1\n');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'later setup');
+    const checkout = join(temp('apos-risk-clone-'), 'repo');
+    execFileSync('git', ['clone', '-q', dir, checkout]);
+    expect(execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()).not.toBe(commit);
+    expect(loadPinnedSetup(checkout, journal.setupHistory(), 1, yamlCodec)).toMatchObject({
+      schemaVersion: 3,
+      riskPolicy: { lightPaths: ['docs/**'] },
+    });
+  } finally {
+    close();
+  }
+}, 60_000);

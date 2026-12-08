@@ -17,7 +17,7 @@ export type PendingApproval = {
 };
 
 /**
- * Checks everything that can be checked before asking the Human: the commit exists and holds a v2 setup,
+ * Checks everything that can be checked before asking the Human: the commit exists and holds a v2 or v3 setup,
  * and a passing probe was recorded for exactly this text. A setup edited after its probe has another sha256,
  * so it is refused here. A probe that found a layer with no tests (`no-tests`) is approved only with `baselineMissing`: a
  * Human accepts a repo with no baseline, knowingly. The same text can be approved again at a later commit when the
@@ -40,7 +40,7 @@ export function prepareApproval(
     throw new UserError(`${revision} is not a commit in this repo`);
   }
   const parsed = parseProjectSetup(setupTextAt(repo, commit), codec);
-  if (parsed.version !== 2) throw new UserError('That commit has no v2 setup to approve');
+  if (parsed.version === 1) throw new UserError('That commit has no v2 setup to approve');
   const history = journal.setupHistory();
   // Only the latest probe of this exact text at this exact commit counts: a probe elsewhere says nothing here.
   const probe = [...history.probes].reverse().find(item => item.sha256 === parsed.sha256 && item.commit === commit);

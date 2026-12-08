@@ -1,3 +1,5 @@
+import { prepareRiskRuntime, riskProblem, type RiskRuntimeInput } from './risk-runtime.js';
+import type { SetupApproved } from '../domain/setup-history.js';
 import { runAssuranceTests } from './assurance-test-runs.js';
 import { PostMergeEvidence } from './post-merge-evidence.js';
 import { goLockProblems } from './go-lock-check.js';
@@ -43,6 +45,7 @@ export type AssuranceDeps = {
   inspector: CommitInspector;
   /** The setup the Goal is pinned to, or undefined when it has none (then nothing here applies). */
   loadSetup: (state: GoalState) => ProjectSetup | undefined;
+  loadRiskPin?: (state: GoalState) => SetupApproved | undefined;
   /** Every Goal of the project, for a refactor to find the characterize Goals it leans on. */
   goals?: () => GoalState[];
 };
@@ -59,7 +62,20 @@ export class AssuranceService {
   constructor(private readonly deps: AssuranceDeps) {
     this.layerGate = new LayerGate({ runner: deps.runner, repo: deps.repo, loadSetup: deps.loadSetup });
   }
-
+  /** Resolve the approved setup and classify before executing any checks. */
+  prepareRisk(state: GoalState, input: Omit<RiskRuntimeInput, 'state' | 'setup' | 'pin' | 'repo' | 'inspector'>) {
+    try {
+      const setup = this.deps.loadSetup(state);
+      const pin = state.risk ? this.deps.loadRiskPin?.(state) : undefined;
+      return prepareRiskRuntime({ ...input, state, setup, pin, repo: this.deps.repo, inspector: this.deps.inspector });
+    } catch (error) {
+      return {
+        problem: riskProblem(
+          `cannot load pinned risk setup: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      };
+    }
+  }
   /** The layers the stage plans (floor, Lead's, triggers, criteria), run and judged. Empty for a Goal without a setup. */
   layerChecks(state: GoalState, input: LayerGateInput): ReturnType<LayerGate['run']> {
     const evidence = input.postMergeVerified ? new PostMergeEvidence(input.head) : undefined;
@@ -100,14 +116,12 @@ export class AssuranceService {
     const delivery = this.runTests(setup, wanted, input.head);
     return { ...ran, checks: [...ran.checks, this.reviewCheck(state, reviews, input.head, delivery)] };
   }
-
   private integration(state: GoalState, input: LayerGateInput): CheckResult[] {
     const setup = this.deps.loadSetup(state);
     if (!setup) return [];
     const runTests = (...args: Parameters<AssuranceService['runTests']>) => this.runTests(...args);
     return integrationChecks({ repo: this.deps.repo, setup, runTests, goals: this.deps.goals }, state, input);
   }
-
   /** What the tests declared removed owe at the close stage: a Goal without `removed` criteria is asked nothing here. */
   private removalChecks(state: GoalState, input: LayerGateInput): CheckResult[] {
     const setup = this.deps.loadSetup(state);
@@ -285,8 +299,15 @@ export class AssuranceService {
     return out;
   }
 
-  checks(state: GoalState, item: PackageState, head: string, base: string, changed: string[]): CheckResult[] {
-    const setup = this.deps.loadSetup(state);
+  checks(
+    state: GoalState,
+    item: PackageState,
+    head: string,
+    base: string,
+    changed: string[],
+    setupSnapshot?: ProjectSetup,
+  ): CheckResult[] {
+    const setup = setupSnapshot ?? this.deps.loadSetup(state);
     if (!setup) return [];
     const { repo } = this.deps;
     const lock = state.testLock;

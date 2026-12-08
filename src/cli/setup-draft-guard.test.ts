@@ -26,8 +26,9 @@ function fixture() {
 }
 
 for (const text of [
-  'schemaVersion: 3\nparts: {}\nextra: dirty\n',
-  '{"schemaVersion":3,"parts":{},"extra":"dirty"}\n',
+  // v3 is the risk setup now; the first version this build does not know is 4.
+  'schemaVersion: 4\nparts: {}\nextra: dirty\n',
+  '{"schemaVersion":4,"parts":{},"extra":"dirty"}\n',
 ]) {
   it('refuses an unsupported setup even with --force and preserves its bytes', async () => {
     const { file, invoke, out, err } = fixture();

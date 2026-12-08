@@ -13,6 +13,7 @@ import type { ProjectSetup } from './project-setup.js';
 import { acceptanceProof } from './test-plan.js';
 import { goalFlagsOf, MUTATION_FLAG } from './goal-flags.js';
 import type { GoalState } from './transitions.js';
+import { riskEvidence, riskLines, type RiskEvidenceSummary } from './risk-report.js';
 
 export type LayerStatus = 'pass' | 'fail' | 'unverifiable' | 'reduced' | 'not-run';
 export type LayerRow = {
@@ -63,6 +64,8 @@ export type AssuranceReport = {
   maintenance?: MaintenanceEvidence;
   /** Only for a Goal with `removed` criteria: the test that says the feature is gone, and exactly which old tests went. */
   removal?: RemovalEvidence[];
+  /** Only for a risk Goal (or one whose gates recorded an assessment): the approved risk and each phase's latest assessment. */
+  risk?: RiskEvidenceSummary;
   /** What is off, and why. */
   off: string[];
   /** Tools whose only evidence is an exit code: no test ids, no counts. */
@@ -181,7 +184,8 @@ export function buildAssuranceReport(state: GoalState, setup?: ProjectSetup, now
     ),
   ];
 
-  if (setup && !state.closeGate && state.status !== 'closed' && state.status !== 'stopped') {
+  // A risk Goal's close tools come from its recorded assessment, never from this calculated floor.
+  if (setup && !state.risk && !state.closeGate && state.status !== 'closed' && state.status !== 'stopped') {
     const input: PlanInput = {
       setup,
       stage: 'close',
@@ -221,6 +225,7 @@ export function buildAssuranceReport(state: GoalState, setup?: ProjectSetup, now
   const maintenance = maintenanceEvidence(state, setup);
   const removal = removalEvidence(state);
   const hotfix = hotfixEvidence(state, bug, now);
+  const risk = riskEvidence(state);
   return {
     goalId,
     ...(state.baselineMissing?.length ? { lowAssurance: state.baselineMissing } : {}),
@@ -253,6 +258,7 @@ export function buildAssuranceReport(state: GoalState, setup?: ProjectSetup, now
     },
     layers,
     ...(reviews ? { reviews } : {}),
+    ...(risk ? { risk } : {}),
     exceptions,
     off: [...off],
     exitOnly,
@@ -290,6 +296,7 @@ const WHY: Record<LayerWhy, string> = {
   'goal-flag': ' (cờ của Goal)',
   'goal-kind': ' (Goal bảo trì)',
   proof: ' (tiêu chí)',
+  risk: ' (rủi ro)',
 };
 const STAGE_NAME: Record<Stage, string> = { submit: 'submit', integrate: 'ghép', close: 'đóng' };
 /** The same words on every table: what the evidence above does not prove. The README's "Limits" section says it at length. */
@@ -333,6 +340,7 @@ export function renderAssuranceText(report: AssuranceReport): string {
       );
     }
   }
+  if (report.risk) lines.push(...riskLines(report.risk, label));
   if (report.bug)
     lines.push(
       `${label('Lỗi')}${

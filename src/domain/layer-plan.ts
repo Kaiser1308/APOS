@@ -17,7 +17,7 @@ export const DEFAULT_FLOOR: Record<Stage, LayerId[]> = {
  * Why a layer runs: the setup's floor, a layer the Lead added to the package, a trigger that fired on a changed file
  * or on a Goal flag, or a criterion of the Goal that names the tool (`benchmark`, `scan`).
  */
-export type LayerWhy = 'floor' | 'lead' | 'trigger' | 'goal-flag' | 'goal-kind' | 'proof';
+export type LayerWhy = 'floor' | 'lead' | 'trigger' | 'goal-flag' | 'goal-kind' | 'proof' | 'risk';
 export type LayerRun = {
   /** A part name, or `system` for the layers that span parts. */
   part: string;
@@ -45,6 +45,8 @@ export type PlanInput = {
   reductions: { stage: Stage; layer: LayerId }[];
   /** Tools (`<part>.<layer>.<id>`) that criteria of the Goal depend on: they run at `close`. */
   requiredTools?: string[];
+  /** Exact tools selected by the current stage risk assessment. */
+  riskTools?: string[];
 };
 
 const SYSTEM = 'system';
@@ -118,6 +120,12 @@ export function planLayers(input: PlanInput): LayerRun[] {
       if (tool) add(part!, layer as LayerId, tool, 'proof');
     }
 
+  for (const key of input.riskTools ?? []) {
+    const [part, layer, ...rest] = key.split('.');
+    const tool = toolsOf(setup, part ?? '', layer as LayerId).find(item => item.id === rest.join('.'));
+    if (tool) add(part!, layer as LayerId, tool, 'risk');
+  }
+
   const order = (entry: Entry) => LAYER_IDS.indexOf(entry.layer);
   return [...entries.values()]
     .sort((a, b) => order(a) - order(b))
@@ -127,7 +135,7 @@ export function planLayers(input: PlanInput): LayerRun[] {
         part: entry.part,
         layer: entry.layer,
         tool: entry.tool,
-        why: entry.first,
+        why: entry.origins.has('risk') ? 'risk' : entry.first,
         ...(reduced ? { reduced: true } : {}),
       };
     });

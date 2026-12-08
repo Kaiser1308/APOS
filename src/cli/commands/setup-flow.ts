@@ -9,6 +9,7 @@ import { UserError } from '../../domain/errors.js';
 import { parseProjectSetup } from '../../domain/project-setup.js';
 import { SETUP_FILE, yamlCodec } from '../../domain/setup-codec.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
+import { setupDraftProtected } from '../setup-draft-guard.js';
 import type { CliContext } from '../context.js';
 
 /** apos setup draft | probe | approve | show: the lifecycle of a project's setup (`.apos/project.yaml`). */
@@ -59,8 +60,8 @@ export function registerSetupFlow(ctx: CliContext): void {
             `${error.message}; restore or repair the setup, or upgrade APOS for a newer schemaVersion`,
           );
         }
-        if (!flags.force && current.version === 2 && Object.keys(current.setup.parts).length)
-          throw new UserError(`${SETUP_FILE} already has a v2 setup; pass --force to overwrite it`);
+        if (!flags.force && setupDraftProtected(current))
+          throw new UserError(`${SETUP_FILE} already has a v${current.version} setup; pass --force to overwrite it`);
       }
       const { entries, warnings } = loadCatalog({ codec });
       for (const warning of warnings) writeError(`catalog: ${warning}`);

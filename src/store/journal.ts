@@ -13,6 +13,8 @@ import { assertCurrentActivationHistory, assertMergeAuthorizationHistory } from 
 import { assertTestInfraUnchanged } from './test-infra-guard.js';
 import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { parseGoalSpec } from '../domain/contracts.js';
+import { assertRiskApproval } from './risk-approval-guard.js';
+import { assertRiskGateAppend } from '../domain/risk-gate-append.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertCloseBinding } from './close-binding.js';
@@ -27,6 +29,7 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 /** Events after which the readable Goal record in the repo is refreshed and committed. */
 export const MILESTONES: ReadonlySet<string> = new Set<GoalEventType>([
   'goal-approved',
+  'risk-goal-approved',
   'proposal-approved',
   'verified',
   'merge-completed',
@@ -209,15 +212,16 @@ export class ProjectJournal implements GoalRepository {
     if (
       event.type === 'package-submitted' ||
       event.type === 'package-gate-recorded' ||
+      event.type === 'gate-recorded' ||
       event.type === 'close-gate-recorded' ||
       event.type === 'tests-locked' ||
       event.type === 'tests-revision-pending'
     ) {
-      const data = event.data as { expectedGoalStateDigest?: unknown; expectedGoalEventsDigest?: unknown } | undefined;
+      const data = event.data as Record<string, unknown> | undefined;
       const tests = event.type === 'tests-locked' || event.type === 'tests-revision-pending';
-      const gate =
-        event.type === 'close-gate-recorded' ? 'close-stage gate' : tests ? 'tests were being checked' : 'package gate';
-      const during = tests ? gate : `${gate} was running`;
+      const labels: Record<string, string> = { 'gate-recorded': 'integration', 'close-gate-recorded': 'close-stage' };
+      const prefix = data?.phase === 'post-merge' ? 'post-merge' : (labels[event.type] ?? 'package');
+      const gate = tests ? 'tests were being checked' : `${prefix} gate was running`;
       const retry =
         event.type === 'close-gate-recorded'
           ? `the close-stage report was not recorded. Check the Goal with apos goal show ${event.goalId}, then rerun apos outcome close ${event.goalId} with the options the intended decision needs (include --merge-to <branch> only if a merge is intended)`
@@ -225,19 +229,21 @@ export class ProjectJournal implements GoalRepository {
             ? `nothing was locked. Check the Goal with apos goal show ${event.goalId} and rerun the tests command`
             : 'rerun the gate';
       if (
+        event.type !== 'gate-recorded' &&
         data?.expectedGoalStateDigest !== undefined &&
         (typeof data.expectedGoalStateDigest !== 'string' ||
           !current ||
           data.expectedGoalStateDigest !== sourceDigest(JSON.stringify(current)))
       )
-        throw new UserError(`Goal state changed while the ${during} for ${event.goalId}; ${retry}`);
+        throw new UserError(`Goal state changed while the ${gate} for ${event.goalId}; ${retry}`);
       if (
         data?.expectedGoalEventsDigest !== undefined &&
         (typeof data.expectedGoalEventsDigest !== 'string' ||
           data.expectedGoalEventsDigest !==
             sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id))))
       )
-        throw new UserError(`Goal history changed while the ${during} for ${event.goalId}; ${retry}`);
+        throw new UserError(`Goal history changed while the ${gate} for ${event.goalId}; ${retry}`);
+      assertRiskGateAppend(current, event, () => this.projectLog.history());
     }
     if (
       event.type === 'solo-how-candidate' ||
@@ -296,7 +302,6 @@ export class ProjectJournal implements GoalRepository {
         current.postMergeGate.deliveryCommit.toLowerCase() !== current.merge.mergeCommit.toLowerCase())
     )
       throw new UserError(`A green post-merge gate on the recorded merge is required before closing ${event.goalId}`);
-    // Under the journal lock: the close-stage gate the Goal holds now, not the one a writer read earlier.
     const closeLayers = event.type === 'outcome-accepted' && current ? closeLayerProblems(current) : [];
     if (closeLayers.length)
       throw new UserError(
@@ -324,11 +329,7 @@ export class ProjectJournal implements GoalRepository {
       );
     if (MILESTONES.has(event.type) && !this.createEvent)
       throw new Error('Controller event factory required to publish milestones');
-    if (event.type === 'goal-approved') {
-      const pinned = (event.data as { setupVersion?: number } | undefined)?.setupVersion;
-      if (pinned !== undefined && !this.projectLog.history().approvals.some(item => item.version === pinned))
-        throw new UserError(`Setup version ${pinned} was never approved: a Goal can only pin an approved setup`);
-    }
+    assertRiskApproval(this.repoPath, () => this.projectLog.history(), current, event);
     return applyEvent(current, event);
   }
 

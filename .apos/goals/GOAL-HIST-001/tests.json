@@ -92,7 +92,8 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/historical-lock-bench.test.ts::AC8 audit reports unique protected files and bytes using fewer than ten Git processes"
+      "src/e2e/historical-lock-bench.test.ts::AC8 audits one and ten ancestor locks with batched Git reads and reports unique files and bytes",
+      "src/e2e/historical-lock-bench.test.ts::AC8 a package gate executes the same test tools with and without historical locks"
     ]
   },
   {
@@ -100,7 +101,8 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/historical-lock-stays.test.ts::AC9 unchanged locked bytes and source and manifest changes keep the package gate green"
+      "src/e2e/historical-lock-stays.test.ts::AC9 unchanged locked bytes and source and manifest changes keep the package gate green",
+      "src/e2e/historical-lock-stays.test.ts::AC9 a journal captured by d92a558 replays the same closed state and recorded verdict"
     ]
   }
 ]

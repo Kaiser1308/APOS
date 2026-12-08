@@ -91,6 +91,18 @@ A tool is a [catalog tool](catalog.md#a-tool) plus `when` (`always`, or `flag:<n
 
 For `sarif` and `metric` tools, `reportExitCodes` optionally lists accepted process exit codes (default `[0]`). APOS still judges the report's findings or metric threshold; a nonzero code outside this list fails the check even when the report looks clean.
 
+## Sharing a tool's run inside one gate (`shareInGate`)
+
+One package submit reads the same layer more than once: the inventory reads it at the base and the delivery, and the layer gate reads it again. With `shareInGate: true` on a tool, a later read in the **same gate** reuses an earlier run instead of starting the tool again. That only happens when APOS can show that both reads would see the same thing: the same setup, commit, side, part, root, layer, tool definition and timeout; the same runtime, shell and every environment variable; a run that `ShellExecutor` attests it spawned with exactly those inputs; and dependencies that are identified. Anything else runs independently. Other independent samples stay independent: delivery runs counted by `runs`, a maintenance Goal's second run, the locked layer's second delivery sample, a new gate, and `outcome close`.
+
+A tool can share when:
+
+- its `format` is `junit` or `apos-json`;
+- its command is plain words, quoted words and paths inside the checkout, with no `&&`, pipes, braces, `$VARIABLES`, or absolute or `../` paths. A tool that reads outside the checkout cannot be identified;
+- its dependencies are not prepared, are committed, or are `node_modules` copied from the main checkout. A copied tree is identified by the content of every file, its mode and link target (caches such as `node_modules/.vite` included), the main checkout's `package-lock.json`, and the node and npm versions. A change to that tree between two reads makes the later read independent. `npm ci` is never shared.
+
+`apos setup draft` turns `shareInGate: true` on for the tools that qualify, and both `draft` and `probe` print one line per tool saying why it does or does not qualify. It is a suggestion: removing the field turns sharing off, and the Human approves the setup as with any other field. Tools that run Vitest in the main checkout while a gate runs change `node_modules/.vite` there, which stops sharing (safely); setting Vite's `cacheDir` outside `node_modules` avoids that.
+
 ## Layers by stage
 
 What the gate runs is decided by stage: `submit` (`package submit`), `integrate` (`integration gate`, Multi-WP) and `close` (`outcome close`). See [Layers by stage](guide.md#layers-by-stage) for the whole picture; this is the setup side.

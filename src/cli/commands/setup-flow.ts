@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { loadCatalog } from '../../app/catalog-loader.js';
 import { draftSetup, parsePartFlag } from '../../app/setup-draft.js';
 import { prepareApproval, recordApproval } from '../../app/setup-approve.js';
-import { probeSetup, recordProbe } from '../../app/setup-probe.js';
+import { probeSetup, recordProbe, setupTextAt } from '../../app/setup-probe.js';
+import { predictDependencies, shareAdvice } from '../../app/share-advice.js';
 import { UserError } from '../../domain/errors.js';
 import { parseProjectSetup } from '../../domain/project-setup.js';
 import { SETUP_FILE, yamlCodec } from '../../domain/setup-codec.js';
@@ -79,6 +80,7 @@ export function registerSetupFlow(ctx: CliContext): void {
       );
       write(`Wrote ${SETUP_FILE}: ${Object.keys(draft.setup.parts).join(', ') || 'no parts'}`);
       for (const note of draft.notes) write(`- ${note}`);
+      for (const line of draft.sharing) write(`- ${line}`);
       write('Not committed. Edit it, commit it, then: apos setup probe --commit <sha>');
     });
 
@@ -97,10 +99,13 @@ export function registerSetupFlow(ctx: CliContext): void {
           catalog: entries,
         });
         recordProbe(journal, commit, report);
+        const probed = parseProjectSetup(setupTextAt(repo(), commit), codec);
+        const sharing = probed.version === 1 ? [] : shareAdvice(probed.setup, predictDependencies(repo(), commit));
         for (const item of report.results)
           write(
             `${item.outcome === 'no-tests' ? 'none' : item.ok ? 'ok  ' : 'FAIL'} ${item.part}.${item.layer} ${item.tool}: ${item.reason}`,
           );
+        for (const item of sharing) write(`share ${item.reason}`);
         write(
           `setup ${report.sha256.slice(0, 12)} at ${commit.slice(0, 12)}: probe ${report.ok ? 'passed' : 'failed'}`,
         );

@@ -130,15 +130,47 @@ const ROOT_INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare']
  * A root install script can generate files into node_modules from checkout sources, so the main
  * checkout's tree may hold its own generated code (reported on PR #37). Unreadable means a fresh install.
  */
-function hasRootInstallScript(packageJsonPath: string): boolean {
-  if (!existsSync(packageJsonPath)) return false;
+function hasRootInstallScript(packageJson: string | undefined): boolean {
+  if (packageJson === undefined) return false;
   try {
-    const { scripts } = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { scripts?: unknown };
+    const { scripts } = JSON.parse(packageJson) as { scripts?: unknown };
     return typeof scripts === 'object' && scripts !== null && ROOT_INSTALL_SCRIPTS.some(name => name in scripts);
   } catch {
     return true;
   }
 }
+
+/** What decides how a checkout's Node dependencies are prepared; texts are undefined when the file is absent. */
+export type DependencyFacts = {
+  /** The checkout's root package.json and package-lock.json. */
+  packageJson?: string;
+  lock?: string;
+  /** node_modules is committed at the checkout's commit. */
+  committedModules: boolean;
+  /** The main checkout has a node_modules directory, and its package-lock.json and package.json. */
+  mainModules: boolean;
+  mainLock?: string;
+  mainPackageJson?: string;
+};
+/** `absent`: no package.json; `none`: no lockfile, nothing prepared; `install`: npm ci. */
+export type DependencyPlan = { kind: 'absent' | 'none' | 'committed' | 'copy' | 'install'; reason: string };
+
+/** How prepareDependencies treats a checkout, decided from the files alone. */
+export function planDependencies(facts: DependencyFacts): DependencyPlan {
+  if (facts.packageJson === undefined) return { kind: 'absent', reason: 'no root package.json' };
+  if (facts.lock === undefined) return { kind: 'none', reason: 'package.json without package-lock.json' };
+  if (facts.committedModules) return { kind: 'committed', reason: 'node_modules is committed' };
+  if (!facts.mainModules) return { kind: 'install', reason: 'main checkout has no node_modules' };
+  if (facts.mainLock === undefined || !sameText(facts.mainLock, facts.lock))
+    return { kind: 'install', reason: 'package-lock.json differs from the main checkout' };
+  if (hasLocalLinks(facts.lock))
+    return { kind: 'install', reason: 'package-lock.json has workspace or file: links into the checkout' };
+  if (hasRootInstallScript(facts.packageJson) || hasRootInstallScript(facts.mainPackageJson))
+    return { kind: 'install', reason: 'package.json has a root install script that may generate into node_modules' };
+  return { kind: 'copy', reason: 'node_modules copied from the main checkout (package-lock.json identical)' };
+}
+
+const textOf = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
 
 /**
  * Seen live (GOAL-G3, WP-SIGNALS): CHK-2 `npm run check` went red with "prettier is not recognized"
@@ -161,22 +193,21 @@ export function prepareDependencies(
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   if (committedDirectory && isDirectory(targetModules)) assertIsolatedDependencies(realpathSync(targetModules));
-  if (!existsSync(join(path, 'package.json'))) return {};
-  const lockPath = join(path, 'package-lock.json');
-  if (!existsSync(lockPath))
-    return { note: '# dependencies: package.json without package-lock.json; nothing prepared' };
-  if (committedDirectory) return { note: '# dependencies: node_modules is committed at this commit; left as is' };
   const mainModules = join(repo, 'node_modules');
-  const mainLock = join(repo, 'package-lock.json');
-  let reason: string;
-  if (!isDirectory(mainModules)) reason = 'main checkout has no node_modules';
-  else if (!existsSync(mainLock) || !sameText(readFileSync(mainLock, 'utf8'), readFileSync(lockPath, 'utf8')))
-    reason = 'package-lock.json differs from the main checkout';
-  else if (hasLocalLinks(readFileSync(lockPath, 'utf8')))
-    reason = 'package-lock.json has workspace or file: links into the checkout';
-  else if (hasRootInstallScript(join(path, 'package.json')) || hasRootInstallScript(join(repo, 'package.json')))
-    reason = 'package.json has a root install script that may generate into node_modules';
-  else {
+  const plan = planDependencies({
+    packageJson: textOf(join(path, 'package.json')),
+    lock: textOf(join(path, 'package-lock.json')),
+    committedModules: committedDirectory,
+    mainModules: isDirectory(mainModules),
+    mainLock: textOf(join(repo, 'package-lock.json')),
+    mainPackageJson: textOf(join(repo, 'package.json')),
+  });
+  if (plan.kind === 'absent') return {};
+  if (plan.kind === 'none') return { note: '# dependencies: package.json without package-lock.json; nothing prepared' };
+  if (plan.kind === 'committed')
+    return { note: '# dependencies: node_modules is committed at this commit; left as is' };
+  let reason = plan.reason;
+  if (plan.kind === 'copy') {
     try {
       const sourceRoot = realpathSync(mainModules);
       copyDependencies(sourceRoot, targetModules, sourceRoot, targetModules);

@@ -47,6 +47,7 @@ it('drafts, probes and approves a setup; approval is a Human decision; a setup e
   writeFileSync(join(dir, 'package.json'), '{"devDependencies":{"vitest":"^4"}}');
   await invoke('setup', 'draft');
   expect(out.join('\n')).toMatch(/Wrote .apos\/project.yaml: app/);
+  expect(out.join('\n')).toMatch(/app\.L0\.tsc: shareInGate not suggested: format exit/);
   const draftText = readFileSync(join(dir, '.apos', 'project.yaml'), 'utf8');
   expect(draftText).toMatch(
     /https:\/\/github\.com\/Kaiser1308\/APOS\/blob\/main\/docs\/setup\.md.*current main.*network.*may differ/,
@@ -80,6 +81,7 @@ it('drafts, probes and approves a setup; approval is a Human decision; a setup e
   await expect(invoke('setup', 'approve', '--commit', first)).rejects.toThrow(/Chưa probe ở commit này/);
   await invoke('setup', 'probe', '--commit', first);
   expect(out.join('\n')).toMatch(/ok {3}app.L1 t1: 1 tests, stable over 2 runs/);
+  expect(out.join('\n')).toMatch(/app\.L1\.t1: shareInGate suggested: junit report/);
   expect(out.join('\n')).toMatch(/probe passed/);
   await expect(invoke('setup', 'approve', '--commit', first)).rejects.toThrow(/Human decision/);
   await invoke('setup', 'approve', '--commit', first, '--on-behalf', 'item 3');

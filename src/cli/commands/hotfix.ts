@@ -20,7 +20,13 @@ import type { ProjectSetup } from '../../domain/project-setup.js';
 import type { ProjectJournal } from '../../store/journal.js';
 import { gateLease } from '../gate-lease.js';
 import { bugCheckOf } from '../bug-check.js';
-import { latestLegacySetupVersion } from '../goal-approval.js';
+import {
+  approvalSetupVersion,
+  latestLegacySetupVersion,
+  noSetupOptions,
+  noSetupReasonOf,
+  type SetupOptOut,
+} from '../goal-approval.js';
 import { approveInOneGo } from '../combined-approval.js';
 import { hotfixRange } from '../hotfix-commit.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
@@ -38,7 +44,7 @@ type Flags = {
   reproHint?: string;
   check?: string;
   onBehalf?: string;
-};
+} & SetupOptOut;
 
 /**
  * apos hotfix: the Human lets a fix through now and APOS remembers. It writes `hotfix-accepted`, opens the bugfix Goal that
@@ -53,7 +59,7 @@ export function registerHotfix(ctx: CliContext): void {
       'Human: let a fix through now without waiting for the gate; APOS records it, opens the bugfix Goal that owes the evidence, and flags it when overdue',
     );
 
-  hotfix
+  noSetupOptions(hotfix)
     .argument('[description]', 'what is on fire, in a sentence')
     .option('--commit <sha>', 'the full sha of the hotfix commit the Human merges now')
     .option(
@@ -86,6 +92,13 @@ export function registerHotfix(ctx: CliContext): void {
         const placed = full
           ? bugCheckOf(ctx, journal, flags)
           : { part: setup && flags.part ? bugPart(setup, flags.part) : flags.part, check: undefined };
+        // The one-go approval would refuse a project with no setup to pin: say so now, before anything is written.
+        const noSetupReason = noSetupReasonOf(flags, 'latest');
+        if (full) approvalSetupVersion(ctx, journal, `hotfix ${short(range.commit)}`, 'latest', [], noSetupReason);
+        else if (noSetupReason !== undefined)
+          throw new UserError(
+            '--no-setup goes with --given, --when and --then: without them the Goal is approved later, with `apos bug approve`',
+          );
         // Everything that could refuse has been looked at; only now is the Human asked, and nothing is written before the answer.
         const confirmation = await ctx.assertHuman('hotfix', short(range.commit), flags.onBehalf);
         const acceptedAt = ctx.now();
@@ -152,6 +165,7 @@ export function registerHotfix(ctx: CliContext): void {
             command: HOTFIX_APPROVE_VIA,
             appetite: { ...BUG_APPETITE },
             flags: [],
+            noSetup: flags,
             confirmed: confirmation,
           });
           write(`${message} (duyệt gộp bằng hotfix)`);

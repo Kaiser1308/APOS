@@ -238,18 +238,21 @@ test('a clean build produces an installable package without repository state', {
       });
       assert.deepEqual(snapshot(home), controllerContents);
     };
+    // The installed package reports its build identity; packed outside a Git checkout, the commit is unknown.
+    const identity = v =>
+      new RegExp(`^${v.replace(/\./g, '\\.')} \\(commit unknown, built \\d{4}-\\d\\d-\\d\\dT[^)]+\\)$`);
     assert.equal(version(), originalVersion);
-    assert.equal(runShim(['--version']).trim(), originalVersion);
+    assert.match(runShim(['--version']).trim(), identity(originalVersion));
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, newer.filename));
     assert.equal(version(), '999.0.0');
-    assert.equal(runShim(['--version']).trim(), '999.0.0');
+    assert.match(runShim(['--version']).trim(), identity('999.0.0'));
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();
     assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
     assert.equal(version(), originalVersion);
-    assert.equal(runShim(['--version']).trim(), originalVersion);
+    assert.match(runShim(['--version']).trim(), identity(originalVersion));
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();

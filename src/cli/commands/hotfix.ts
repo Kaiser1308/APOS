@@ -18,7 +18,7 @@ import {
 } from '../../domain/hotfix.js';
 import type { ProjectSetup } from '../../domain/project-setup.js';
 import type { ProjectJournal } from '../../store/journal.js';
-import { withGateLease } from '../../store/lease.js';
+import { gateLease } from '../gate-lease.js';
 import { bugCheckOf } from '../bug-check.js';
 import { latestLegacySetupVersion } from '../goal-approval.js';
 import { approveInOneGo } from '../combined-approval.js';
@@ -175,9 +175,7 @@ export function registerHotfix(ctx: CliContext): void {
     if (!setup) return { layers: [], note: 'no approved setup: L0 and L1 did not run on the hotfix' };
     try {
       const runner = runnerFor(ctx, journal, goalId, 'hotfix');
-      const held = await withGateLease(ctx.home(), () =>
-        Promise.resolve(runHotfixLayers({ runner, setup, commit, changed })),
-      );
+      const held = await gateLease(ctx, () => Promise.resolve(runHotfixLayers({ runner, setup, commit, changed })));
       if (!held.ran)
         return {
           layers: [],

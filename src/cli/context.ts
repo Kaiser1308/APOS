@@ -6,6 +6,7 @@ import { sourceDigest } from '../domain/gate.js';
 import { controllerHome } from '../store/event-log.js';
 import { ProjectJournal } from '../store/journal.js';
 import { newEvent } from '../app/events.js';
+import { assertBuildWritable } from './build-identity.js';
 import { clockOverride, currentTime } from './clock.js';
 import { confirmHuman, terminalIo, type HumanConfirmation } from './human-confirm.js';
 import type { CliOptions } from './options.js';
@@ -75,7 +76,8 @@ export function createContext(program: Command, options: CliOptions): CliContext
   const openJournal = () => {
     const path = repo();
     if (!existsSync(join(path, '.apos', 'project.yaml'))) throw new Error('Run apos init first');
-    return ProjectJournal.open(path, options.home, newEvent);
+    const build = options.build;
+    return ProjectJournal.open(path, options.home, newEvent, build ? () => assertBuildWritable(build) : undefined);
   };
   const withJournal = <T>(fn: (journal: ProjectJournal) => T): T => {
     const { journal, close } = openJournal();

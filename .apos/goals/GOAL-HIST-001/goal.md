@@ -1,6 +1,6 @@
 # GOAL-HIST-001 v1: A later Goal can no longer silently modify or delete a test file or recorded test-infrastructure file locked by an earlier Goal on its ancestry; the only way through is an exact, Human-only authorization, and existing drift is reported and must be resolved.
 
-Status: approved
+Status: testing
 
 ```json
 {

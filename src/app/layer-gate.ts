@@ -47,6 +47,7 @@ export type LayerGateInput = {
   /** The commit the tests were locked on (or the plan's base): what "new failure" is measured against. */
   base: string | undefined;
   changed: string[];
+  riskTools?: string[];
 };
 
 const DEFAULT_MIN_MUTATION_SCORE = 70;
@@ -84,7 +85,7 @@ export class LayerGate {
 
   run(state: GoalState, input: LayerGateInput): { checks: CheckResult[]; layers?: LayerPlanRecord } {
     const setup = this.deps.loadSetup(state);
-    if (!setup) return { checks: [] };
+    if (!setup) return { checks: (input.riskTools ?? []).map(key => unverifiable(key, 'risk setup unavailable')) };
     const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
     const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
     const owners = new Map<string, Set<string>>();
@@ -97,6 +98,7 @@ export class LayerGate {
       packageLayers: this.packageLayers(state, input.stage, input.scope),
       goalFlags: goalFlagsOf(state),
       reductions: floorReductions(state, input.scope, input.stage),
+      riskTools: input.riskTools,
       // A security Goal is proved by the scan whatever the floor of a stage says: the close stage runs it too.
       requiredTools: [
         ...demands.keys(),
@@ -115,6 +117,7 @@ export class LayerGate {
         const demand = demands.get(key);
         const root = run.part === 'system' ? '.' : (setup.parts[run.part]?.root ?? '.');
         if (
+          run.why !== 'risk' &&
           run.tool.format === 'metric' &&
           run.tool.when === `flag:${MUTATION_FLAG}` &&
           !demand?.metrics.length &&
@@ -126,6 +129,9 @@ export class LayerGate {
         }
         return this.evaluate(state, setup, run, input, demand, owners);
       });
+    const planned = new Set(runs.map(run => `${run.part}.${run.layer}.${run.tool.id}`));
+    for (const key of new Set(input.riskTools ?? []))
+      if (!planned.has(key)) checks.push(unverifiable(key, `required risk tool ${key} is unavailable`));
     checks.push(...closeLockOwnershipChecks(lockEntries, owners));
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
@@ -146,7 +152,6 @@ export class LayerGate {
       },
     };
   }
-
   private evaluate(
     state: GoalState,
     setup: ProjectSetup,
@@ -170,7 +175,6 @@ export class LayerGate {
         return [this.tests(state, setup, run, checkId, label, root, input, owners)];
     }
   }
-
   private exit(checkId: string, label: string, tool: LayerSpec, root: string, head: string): CheckResult {
     const { exec } = this.deps.runner.run(head, tool, tool.command, root);
     const problem = notRunnable(exec);
@@ -179,7 +183,6 @@ export class LayerGate {
       ? result(checkId, { status: 'pass', reason: `${label}: exit 0` })
       : result(checkId, { status: 'fail', reason: `${label}: exit ${exec.exitCode}` });
   }
-
   private sarif(
     state: GoalState,
     checkId: string,
@@ -225,7 +228,6 @@ export class LayerGate {
     const verdict = judgeFindings(report.findings, failOn);
     return result(checkId, { ...verdict, reason: `${label}: ${verdict.reason}` }, { findings: verdict.findings });
   }
-
   private metric(
     checkId: string,
     label: string,
@@ -295,7 +297,6 @@ export class LayerGate {
       );
     });
   }
-
   private tests(
     state: GoalState,
     setup: ProjectSetup,

@@ -290,6 +290,7 @@ const WHY: Record<LayerWhy, string> = {
   'goal-flag': ' (cờ của Goal)',
   'goal-kind': ' (Goal bảo trì)',
   proof: ' (tiêu chí)',
+  risk: ' (rủi ro)',
 };
 const STAGE_NAME: Record<Stage, string> = { submit: 'submit', integrate: 'ghép', close: 'đóng' };
 /** The same words on every table: what the evidence above does not prove. The README's "Limits" section says it at length. */

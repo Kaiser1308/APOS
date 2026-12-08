@@ -2,6 +2,13 @@ import type { ExecutionSource } from '../domain/gate.js';
 import type { ParsedReport } from '../domain/results/index.js';
 import type { ExecResult } from './shell-executor.js';
 
+/** A retained sample is seen by every later consumer, so none of them may change it. */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+}
+
 /** One synchronous gate owns one collection. A slot denotes an independent sample. */
 export class GateSamples<T> {
   private readonly samples = new Map<string, Map<number, T>>();
@@ -18,6 +25,7 @@ export class GateSamples<T> {
     if (existing !== undefined) return { sample: existing, shared: true };
     const sample = execute();
     if (retain(sample)) {
+      deepFreeze(sample);
       slots.set(slot, sample);
       this.samples.set(key, slots);
     }

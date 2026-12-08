@@ -31,27 +31,53 @@ child.on('exit', code => {
 });
 `;
 
+/** Identity of the runtime, shell and every environment variable a subprocess receives. */
+function contextOf(effective: NodeJS.ProcessEnv): string {
+  const inputs = JSON.stringify([
+    process.execPath,
+    process.version,
+    process.platform,
+    process.arch,
+    process.platform === 'win32' ? (effective.ComSpec ?? 'cmd.exe') : '/bin/sh',
+    Object.keys(effective)
+      .sort()
+      .map(key => [key, effective[key]]),
+  ]);
+  return createHash('sha256').update(inputs).digest('hex');
+}
+
+const spawnIdentity = (command: string, cwd: string, context: string) =>
+  createHash('sha256')
+    .update(JSON.stringify([context, command, cwd]))
+    .digest('hex');
+
+/**
+ * What ShellExecutor.run itself spawned, keyed by the result object it returned. Module-private, so neither a
+ * subclass nor another executor can claim a spawn it did not make through ShellExecutor.run.
+ */
+const spawned = new WeakMap<ExecResult, string>();
+
+/**
+ * True only when `result` is the very object ShellExecutor.run returned for spawning exactly `command` in `cwd` with
+ * the effective environment whose execution context is `context`. A subclass that changes any input, spawns some
+ * other way or returns another object is not attested.
+ */
+export function spawnAttested(result: ExecResult, command: string, cwd: string, context: string): boolean {
+  return spawned.get(result) === spawnIdentity(command, cwd, context);
+}
+
 /** Runs through the platform's default shell; the shell is recorded so base and delivery provably match. */
 export class ShellExecutor implements CommandExecutor {
   readonly shell = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh';
   executionContext(env: Record<string, string>): string {
-    const effective = { ...process.env, ...env };
-    const inputs = JSON.stringify([
-      process.execPath,
-      process.version,
-      process.platform,
-      process.arch,
-      process.platform === 'win32' ? (effective.ComSpec ?? 'cmd.exe') : '/bin/sh',
-      Object.keys(effective)
-        .sort()
-        .map(key => [key, effective[key]]),
-    ]);
-    return createHash('sha256').update(inputs).digest('hex');
+    return contextOf({ ...process.env, ...env });
   }
   run(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): ExecResult {
+    const effective = { ...process.env, ...env };
+    const spawnedAs = spawnIdentity(command, cwd, contextOf(effective));
     const result = spawnSync(process.execPath, ['-e', LAUNCHER, command, String(timeoutMs)], {
       cwd,
-      env: { ...process.env, ...env },
+      env: effective,
       encoding: 'utf8',
       timeout: timeoutMs + 30_000,
       maxBuffer: 64 * 1024 * 1024,
@@ -61,10 +87,12 @@ export class ShellExecutor implements CommandExecutor {
     const timedOut =
       (result.status === 124 && output.includes(TIMEOUT_MARK)) ||
       (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
-    return {
+    const exec = {
       exitCode: timedOut ? null : result.status,
       timedOut,
       output: `${output}${result.error && !timedOut ? `\n[apos] ${result.error.message}` : ''}`,
     };
+    spawned.set(exec, spawnedAs);
+    return exec;
   }
 }

@@ -74,7 +74,7 @@ export class LayerGate {
     const planned = new Set(runs.map(run => `${run.part}.${run.layer}.${run.tool.id}`));
     for (const key of new Set(input.riskTools ?? []))
       if (!planned.has(key)) checks.push(unverifiable(key, `required risk tool ${key} is unavailable`));
-    checks.push(...closeLockOwnershipChecks(lockEntries, owners));
+    checks.push(...closeLockOwnershipChecks(lockEntries, owners, checks, setup));
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
       checks.push(securityCheck(state.spec.security, checks));

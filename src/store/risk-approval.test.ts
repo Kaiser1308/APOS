@@ -66,6 +66,10 @@ it('accepts one risk activation but rejects ordinary approval of v3 and blocks e
         risk,
       );
       expect(journal.getGoal(spec.id)).toMatchObject({ status: 'approved', setupVersion: 1, risk });
+      expect(() => journal.append(newEvent(spec.id, 'gate-recorded', {}))).toThrow(/expectedGoalEventsDigest/);
+      expect(() =>
+        journal.append(newEvent(spec.id, 'gate-recorded', { expectedGoalEventsDigest: 'a'.repeat(64) })),
+      ).toThrow(/history changed/);
       expect(
         journal
           .events(spec.id)

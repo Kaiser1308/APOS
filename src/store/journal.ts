@@ -14,6 +14,7 @@ import { assertTestInfraUnchanged } from './test-infra-guard.js';
 import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { parseGoalSpec } from '../domain/contracts.js';
 import { assertRiskApproval } from './risk-approval-guard.js';
+import { assertRiskGateAppend } from '../domain/risk-gate-append.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertCloseBinding } from './close-binding.js';
@@ -219,10 +220,7 @@ export class ProjectJournal implements GoalRepository {
       const data = event.data as Record<string, unknown> | undefined;
       const tests = event.type === 'tests-locked' || event.type === 'tests-revision-pending';
       const labels: Record<string, string> = { 'gate-recorded': 'integration', 'close-gate-recorded': 'close-stage' };
-      const prefix =
-        event.type === 'gate-recorded' && data?.phase === 'post-merge'
-          ? 'post-merge'
-          : (labels[event.type] ?? 'package');
+      const prefix = data?.phase === 'post-merge' ? 'post-merge' : (labels[event.type] ?? 'package');
       const gate = tests ? 'tests were being checked' : `${prefix} gate was running`;
       const retry =
         event.type === 'close-gate-recorded'
@@ -245,6 +243,7 @@ export class ProjectJournal implements GoalRepository {
             sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id))))
       )
         throw new UserError(`Goal history changed while the ${gate} for ${event.goalId}; ${retry}`);
+      assertRiskGateAppend(current, event, () => this.projectLog.history());
     }
     if (
       event.type === 'solo-how-candidate' ||

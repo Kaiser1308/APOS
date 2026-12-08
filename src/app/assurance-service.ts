@@ -1,3 +1,4 @@
+import type { GateSamples, Sample } from './gate-samples.js';
 import { prepareRiskRuntime, riskProblem, type RiskRuntimeInput } from './risk-runtime.js';
 import type { SetupApproved } from '../domain/setup-history.js';
 import { runAssuranceTests } from './assurance-test-runs.js';
@@ -5,17 +6,8 @@ import { PostMergeEvidence } from './post-merge-evidence.js';
 import { goLockProblems } from './go-lock-check.js';
 import { postMergeAssurance } from './post-merge-assurance.js';
 import { postMergeReview } from './post-merge-review.js';
-import {
-  infraCheck,
-  inventoryCheck,
-  lockedTestsCheck,
-  reviewTestsCheck,
-  scopeCheck,
-  INVENTORY_CHECK,
-  REVIEW_CHECK,
-  type TestSet,
-} from '../domain/assurance.js';
-import { reviewOverrideBy } from '../domain/review-tests.js';
+import { infraCheck, inventoryCheck, lockedTestsCheck, scopeCheck, INVENTORY_CHECK } from '../domain/assurance.js';
+import { reviewCheck } from './review-check.js';
 import { matchesAny, rootedGlobs } from '../domain/glob.js';
 import type { CheckResult } from '../domain/gate.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
@@ -114,12 +106,17 @@ export class AssuranceService {
     for (const review of reviews)
       for (const test of review.tests) wanted.set(`${test.part}.${test.layer}`, { part: test.part, layer: test.layer });
     const delivery = this.runTests(setup, wanted, input.head);
-    return { ...ran, checks: [...ran.checks, this.reviewCheck(state, reviews, input.head, delivery)] };
+    return { ...ran, checks: [...ran.checks, reviewCheck(this.deps.repo, state, reviews, input.head, delivery)] };
   }
   private integration(state: GoalState, input: LayerGateInput): CheckResult[] {
     const setup = this.deps.loadSetup(state);
     if (!setup) return [];
-    const runTests = (...args: Parameters<AssuranceService['runTests']>) => this.runTests(...args);
+    const runTests: Parameters<typeof integrationChecks>[0]['runTests'] = (setup, wanted, commit, side) =>
+      runAssuranceTests(this.deps.runner, setup, wanted, commit, undefined, undefined, {
+        gate: input.samples,
+        side,
+        independent: state.testLock?.map,
+      });
     return integrationChecks({ repo: this.deps.repo, setup, runTests, goals: this.deps.goals }, state, input);
   }
   /** What the tests declared removed owe at the close stage: a Goal without `removed` criteria is asked nothing here. */
@@ -134,7 +131,7 @@ export class AssuranceService {
       base: input.base,
       head: input.head,
       goals: this.deps.goals?.(),
-      runTests: (...args) => this.runTests(...args),
+      runTests: (setup, wanted, commit, side) => this.runTests(setup, wanted, commit, undefined, undefined, side),
     });
   }
 
@@ -213,7 +210,7 @@ export class AssuranceService {
       coverage,
       head,
       delivery: this.runTests(setup, wanted, head),
-      base: this.runTests(setup, wanted, at),
+      base: this.runTests(setup, wanted, at, undefined, undefined, 'base'),
     });
   }
 
@@ -224,32 +221,9 @@ export class AssuranceService {
     commit: string,
     lock?: TestLock,
     evidence?: PostMergeEvidence,
+    side: 'base' | 'delivery' = 'delivery',
   ) {
-    return runAssuranceTests(this.deps.runner, setup, wanted, commit, lock, evidence);
-  }
-
-  /** The reviewers' tests are untouched and pass on `head`, or the review was waived by an exception. */
-  private reviewCheck(
-    state: GoalState,
-    reviews: NonNullable<GoalState['reviewTests']>,
-    head: string,
-    delivery: { set: TestSet; problems: string[] },
-  ): CheckResult {
-    const { repo } = this.deps;
-    return delivery.problems.length
-      ? unverifiable(REVIEW_CHECK, `the layers did not run: ${delivery.problems.join('; ')}`)
-      : reviewTestsCheck({
-          reviews,
-          overriddenBy: review => reviewOverrideBy(state, review),
-          deliveryFiles: review =>
-            Object.fromEntries(
-              Object.keys(review.files).map(path => {
-                const content = fileAt(repo, head, path);
-                return [path, content ? sha256Of(content) : undefined];
-              }),
-            ),
-          delivery: delivery.set,
-        });
+    return runAssuranceTests(this.deps.runner, setup, wanted, commit, lock, evidence, { side });
   }
 
   /** The green packages this one builds on (transitively) whose delivery commit `head` contains. */
@@ -306,6 +280,7 @@ export class AssuranceService {
     base: string,
     changed: string[],
     setupSnapshot?: ProjectSetup,
+    samples?: GateSamples<Sample>,
   ): CheckResult[] {
     const setup = setupSnapshot ?? this.deps.loadSetup(state);
     if (!setup) return [];
@@ -326,9 +301,15 @@ export class AssuranceService {
       for (const test of review.tests) wanted.set(`${test.part}.${test.layer}`, { part: test.part, layer: test.layer });
 
     const coverage = state.spec.kind === 'refactor' ? this.capturedLayers(state, wanted) : undefined;
-    const run = (commit: string) => this.runTests(setup, wanted, commit);
-    const delivery = run(head);
-    const atBase = run(base);
+    const independent = [...(lock?.map ?? []), ...reviews.flatMap(review => review.tests)];
+    const run = (commit: string, side: 'base' | 'delivery') =>
+      runAssuranceTests(this.deps.runner, setup, wanted, commit, undefined, undefined, {
+        gate: samples,
+        side,
+        independent,
+      });
+    const delivery = run(head, 'delivery');
+    const atBase = run(base, 'base');
     const checks: CheckResult[] = [];
     if (coverage) checks.push(characterizedResult({ repo, coverage, head, delivery, base: atBase }));
     if (state.spec.kind === 'characterize') checks.push(characterizeScopeCheck({ repo, setup, base, head }));
@@ -352,7 +333,7 @@ export class AssuranceService {
         }),
       );
     }
-    if (reviews.length) checks.push(this.reviewCheck(state, reviews, head, delivery));
+    if (reviews.length) checks.push(reviewCheck(this.deps.repo, state, reviews, head, delivery));
     const problems = [...delivery.problems, ...atBase.problems];
     checks.push(
       problems.length
@@ -366,6 +347,14 @@ export class AssuranceService {
             lockedBy: lockedByOthers(this.deps.goals?.(), state.spec.id),
           }),
     );
+    for (const check of checks) {
+      if (check.checkId === 'APOS-LOCKED')
+        check.executions = delivery.executions.map(source => ({
+          ...source,
+          reason: 'delivery inventory used for locked proof',
+        }));
+      if (check.checkId === INVENTORY_CHECK) check.executions = [...delivery.executions, ...atBase.executions];
+    }
     const inherited = this.inherited(state, item, head, base);
     if (lock?.infra) {
       const globs = Object.values(setup.parts).flatMap(part => rootedGlobs(part.root, part.tests?.infra ?? []));

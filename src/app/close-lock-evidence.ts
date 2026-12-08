@@ -24,19 +24,37 @@ export function recordLockOwners(owners: Map<string, Set<string>>, part: string,
 }
 
 /** An ID absent from every lock-commit report has no proven owner and cannot be silently dropped. */
-export function closeLockOwnershipChecks(entries: TestMapEntry[], owners: Map<string, Set<string>>): CheckResult[] {
+export function closeLockOwnershipChecks(
+  entries: TestMapEntry[],
+  owners: Map<string, Set<string>>,
+  checks: CheckResult[],
+  setup: ProjectSetup,
+): CheckResult[] {
   return entries.flatMap(entry => {
     const key = `${entry.part}.${entry.layer}`;
-    return entry.testIds
-      .filter(id => !owners.get(key)?.has(id))
-      .map(id => ({
-        checkId: 'APOS-LOCKED',
-        status: 'unverifiable' as const,
-        reason: `${entry.acceptanceId} ${key} ${id}: locked test ownership could not be established from the lock commit`,
-        base: [],
-        delivery: [],
-        newFailures: [],
-      }));
+    const missing = entry.testIds.filter(id => !owners.get(key)?.has(id));
+    if (!missing.length) return [];
+    const tools = new Set((setup.parts[entry.part]?.layers[entry.layer] ?? []).map(tool => `${key}.${tool.id}`));
+    const executions = checks
+      .filter(check => tools.has(check.checkId))
+      .flatMap(check => {
+        const sources = check.executions ?? [];
+        const base = sources.filter(source => source.side === 'base');
+        // A failed delivery attempt can prevent the corresponding base from running.
+        return (base.length ? base : sources).map(source => ({
+          ...source,
+          reason: 'layer evidence for lock ownership',
+        }));
+      });
+    return missing.map(id => ({
+      checkId: 'APOS-LOCKED',
+      executions,
+      status: 'unverifiable' as const,
+      reason: `${entry.acceptanceId} ${key} ${id}: locked test ownership could not be established from the lock commit`,
+      base: [],
+      delivery: [],
+      newFailures: [],
+    }));
   });
 }
 

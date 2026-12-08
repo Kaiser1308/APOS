@@ -21,7 +21,16 @@ export type CheckRun = {
 };
 /** `needs-human` is a decision only a person (or an agent the Human lets) can make, such as a sensitive file changed. */
 export type CheckStatus = 'pass' | 'fail' | 'unverifiable' | 'manual-pending' | 'needs-human';
+export type ExecutionSource = {
+  runId: string;
+  tool: string;
+  commit: string;
+  side: 'base' | 'delivery';
+  slot: number;
+  reason: string;
+};
 export type CheckResult = {
+  executions?: ExecutionSource[];
   checkId: string;
   status: CheckStatus;
   reason: string;

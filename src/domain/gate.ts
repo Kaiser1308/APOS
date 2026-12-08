@@ -3,6 +3,7 @@ import type { CommandCheck, GoalCheck, GoalSpec } from './contracts.js';
 import type { GoalState } from './transitions.js';
 import type { LayerId } from './layers.js';
 import type { LayerWhy, Stage } from './layer-plan.js';
+import type { RiskEvidence } from './risk-evidence.js';
 
 /** One execution of one check on one commit, in a fresh workspace. */
 export type CheckRun = {
@@ -78,6 +79,7 @@ export type GateReport = {
   phase?: 'delivery' | 'post-merge' | 'close';
   /** The layers this gate planned (absent for a Goal without a setup, and for gates recorded before layers existed). */
   layers?: LayerPlanRecord;
+  riskAssessment?: RiskEvidence;
   environment: GateEnvironment;
   checks: CheckResult[];
   result: GateResult;

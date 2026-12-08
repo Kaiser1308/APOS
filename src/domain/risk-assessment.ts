@@ -11,6 +11,8 @@ export type RiskAssessmentInput = {
   kind: string;
   flags: string[];
   paths: string[];
+  /** Verified metadata exempt only from light allowlist matching. */
+  lightExemptPaths?: string[];
   proposal: { level: RiskTier; reason: string; tags?: string[] };
   prior?: { tier: RiskTier; tags: string[] };
 };
@@ -20,7 +22,7 @@ const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort
 const matches = (path: string, globs: string[]): boolean =>
   globs.some(glob => new RegExp(globToRegExp(glob).source, 's').test(path));
 const under = (path: string, root: string): boolean => root === '.' || path === root || path.startsWith(`${root}/`);
-const validPath = (path: string): boolean =>
+export const isRiskPath = (path: string): boolean =>
   !!path &&
   !path.startsWith('/') &&
   !/^[a-zA-Z]:/.test(path) &&
@@ -48,8 +50,9 @@ export function assessRisk(input: RiskAssessmentInput): {
   if (input.prior) promote(input.prior.tier);
   const touched = new Set<string>();
   const paths: string[] = [];
+  const lightExempt = new Set(input.lightExemptPaths ?? []);
   for (const path of input.paths) {
-    if (!validPath(path)) {
+    if (!isRiskPath(path)) {
       problems.push(`unclassifiable path ${JSON.stringify(path)}`);
       promote('normal');
       continue;
@@ -61,7 +64,7 @@ export function assessRisk(input: RiskAssessmentInput): {
       continue;
     }
     paths.push(path);
-    if (!matches(path, policy.lightPaths)) promote('normal');
+    if (!lightExempt.has(path) && !matches(path, policy.lightPaths)) promote('normal');
     const maxRoot = Math.max(-1, ...owners.map(([, part]) => (part.root === '.' ? 0 : part.root.length)));
     for (const [name, part] of owners) {
       if ((part.root === '.' ? 0 : part.root.length) === maxRoot) touched.add(name);

@@ -195,3 +195,40 @@ it('requires a declared high proposal tag with checks applicable at this stage',
     }).problems,
   ).not.toEqual([]);
 });
+
+it('exempts verified metadata only from light allowlisting, retaining rule and signal evaluation', () => {
+  const metadata = '.apos/goals/GOAL-001/spec.md';
+  const plain = assessRisk({
+    setup,
+    stage: 'submit',
+    kind: 'feature',
+    flags: [],
+    paths: [metadata],
+    lightExemptPaths: [metadata],
+    proposal: { level: 'light', reason: 'docs' },
+  });
+  expect(plain.tier).toBe('light');
+  const policy = { ...setup.riskPolicy, rules: [{ id: 'metadata', tags: ['auth'], when: { paths: ['.apos/**'] } }] };
+  const triggered = assessRisk({
+    setup: { ...setup, riskPolicy: policy },
+    stage: 'submit',
+    kind: 'feature',
+    flags: [],
+    paths: [metadata],
+    lightExemptPaths: [metadata],
+    proposal: { level: 'light', reason: 'docs' },
+  });
+  expect(triggered).toMatchObject({ tier: 'high', tags: ['auth'], ruleHits: ['metadata'] });
+  const signalSetup = { ...setup, parts: { ...setup.parts, app: { ...setup.parts.app!, needsHuman: ['.apos/**'] } } };
+  expect(
+    assessRisk({
+      setup: signalSetup,
+      stage: 'submit',
+      kind: 'feature',
+      flags: [],
+      paths: [metadata],
+      lightExemptPaths: [metadata],
+      proposal: { level: 'light', reason: 'docs' },
+    }),
+  ).toMatchObject({ tier: 'high', tags: ['auth'] });
+});

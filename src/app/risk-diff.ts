@@ -1,4 +1,5 @@
 import { protectedChanges } from '../domain/gate.js';
+import { isRiskPath } from '../domain/risk-assessment.js';
 import type { GoalState } from '../domain/transitions.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import { untrustedProtectedFiles } from './protected-milestones.js';
@@ -29,13 +30,6 @@ export type RiskDiff = {
   problems: RiskDiffProblem[];
 };
 const sha = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/i;
-const validPath = (path: string) =>
-  !!path &&
-  !path.startsWith('/') &&
-  !/^[a-zA-Z]:/.test(path) &&
-  !path.includes('\\') &&
-  !path.includes('\0') &&
-  !path.split('/').some(segment => !segment || segment === '.' || segment === '..');
 
 /** Gather raw Git diff paths against all bases required by the phase. Problems must block the gate. */
 export function collectRiskDiff(input: RiskDiffInput): RiskDiff {
@@ -75,7 +69,7 @@ export function collectRiskDiff(input: RiskDiffInput): RiskDiff {
     try {
       for (const path of input.inspector.files(input.repo, pair.head, pair.base)) {
         paths.add(path);
-        if (!validPath(path))
+        if (!isRiskPath(path))
           problems.push({ kind: 'invalid-path', detail: `unclassifiable path ${JSON.stringify(path)}` });
       }
     } catch (error) {

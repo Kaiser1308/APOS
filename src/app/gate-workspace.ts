@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -20,6 +21,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { assertGitRoot } from '../store/project-history.js';
 import { UserError } from '../domain/errors.js';
 import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
+import { copiedDependencies } from './dependency-fingerprint.js';
 
 export interface Workspace {
   readonly path: string;
@@ -27,6 +29,11 @@ export interface Workspace {
   readonly preparation?: string;
   /** Preparation read mutable inputs outside the commit (copied modules or ran npm ci). */
   readonly externalPreparation?: boolean;
+  /**
+   * Identity of the externally prepared dependencies this checkout received, computed on first call and before any
+   * tool runs in it. Undefined when the preparation cannot be attested (npm ci, or the tree could not be read).
+   */
+  dependencies?(): string | undefined;
   dispose(): void;
 }
 export interface WorkspaceFactory {
@@ -42,7 +49,7 @@ export type WorktreeOptions = {
 const INSTALL_COMMAND = 'npm ci --no-audit --no-fund';
 const DEFAULT_INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-type Preparation = { note?: string; external?: boolean };
+type Preparation = { note?: string; external?: boolean; copiedLockSha256?: string };
 
 function isDirectory(path: string): boolean {
   try {
@@ -168,9 +175,10 @@ export function prepareDependencies(
   if (committedDirectory) return { note: '# dependencies: node_modules is committed at this commit; left as is' };
   const mainModules = join(repo, 'node_modules');
   const mainLock = join(repo, 'package-lock.json');
+  const mainLockBytes = existsSync(mainLock) ? readFileSync(mainLock) : undefined;
   let reason: string;
   if (!isDirectory(mainModules)) reason = 'main checkout has no node_modules';
-  else if (!existsSync(mainLock) || !sameText(readFileSync(mainLock, 'utf8'), readFileSync(lockPath, 'utf8')))
+  else if (!mainLockBytes || !sameText(mainLockBytes.toString('utf8'), readFileSync(lockPath, 'utf8')))
     reason = 'package-lock.json differs from the main checkout';
   else if (hasLocalLinks(readFileSync(lockPath, 'utf8')))
     reason = 'package-lock.json has workspace or file: links into the checkout';
@@ -182,6 +190,7 @@ export function prepareDependencies(
       copyDependencies(sourceRoot, targetModules, sourceRoot, targetModules);
       return {
         external: true,
+        copiedLockSha256: createHash('sha256').update(mainLockBytes).digest('hex'),
         note: '# dependencies: copied node_modules from the main checkout (package-lock.json identical)',
       };
     } catch (error) {
@@ -253,7 +262,18 @@ export class GitWorktreeFactory implements WorkspaceFactory {
     }
     try {
       const prepared = prepareDependencies(repo, path, this.executor, this.installTimeoutMs);
-      return { path, preparation: prepared.note, externalPreparation: prepared.external, dispose };
+      const lock = prepared.copiedLockSha256;
+      let dependencies: { value: string | undefined } | undefined;
+      return {
+        path,
+        preparation: prepared.note,
+        externalPreparation: prepared.external,
+        dispose,
+        ...(lock && {
+          dependencies: () =>
+            (dependencies ??= { value: copiedDependencies(path, join(path, 'node_modules'), lock) }).value,
+        }),
+      };
     } catch (error) {
       dispose();
       throw error;

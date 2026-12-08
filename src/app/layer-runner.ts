@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { LayerSpec } from '../domain/project-setup.js';
 import type { ParsedReport, TestOutcome } from '../domain/results/index.js';
-import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
+import { GitWorktreeFactory, type Workspace, type WorkspaceFactory } from './gate-workspace.js';
 import { readToolReport } from './report-files.js';
 import { ShellExecutor, spawnAttested, type CommandExecutor, type ExecResult } from './shell-executor.js';
 
@@ -109,7 +109,9 @@ export class ToolRunner {
     tool: LayerSpec,
     command: string,
     root: string,
-    vars: { changed?: string[]; context?: string } = {},
+    vars: { changed?: string[]; context?: string; dependencies?: string } = {},
+    /** A checkout the caller already prepared, owned and disposed by the caller. */
+    prepared?: Workspace,
   ): { exec: ExecResult; report?: ParsedReport; reusable?: boolean; runId?: string } {
     const runId = randomUUID();
     // cmd.exe does not treat apostrophes as argument quotes. A single-quoted placeholder outside a
@@ -137,7 +139,7 @@ export class ToolRunner {
       })
     )
       return { runId, exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: quote {changed}' } };
-    const workspace = this.workspaces.checkout(this.repo, commit);
+    const workspace = prepared ?? this.workspaces.checkout(this.repo, commit);
     try {
       const dir = join(this.artifactRoot, 'runs', runId);
       mkdirSync(dir, { recursive: true });
@@ -174,10 +176,12 @@ export class ToolRunner {
         },
       );
       const cwd = join(workspace.path, root);
-      const prepared = !workspace.externalPreparation && fixedCheckoutInputs(workspace.path);
+      const attestable =
+        (!workspace.externalPreparation || (prepared !== undefined && vars.dependencies !== undefined)) &&
+        fixedCheckoutInputs(workspace.path);
       const exec = this.executor.run(final, cwd, {}, this.timeoutMs);
       // Declaring a context is not enough: ShellExecutor.run must attest that it spawned exactly this invocation.
-      const reusable = vars.context !== undefined && prepared && spawnAttested(exec, final, cwd, vars.context);
+      const reusable = vars.context !== undefined && attestable && spawnAttested(exec, final, cwd, vars.context);
       if (!tool.format || tool.format === 'exit' || notRunnable(exec)) return { exec, runId, reusable };
       const report = readToolReport({
         format: tool.format,
@@ -189,7 +193,7 @@ export class ToolRunner {
       });
       return { exec, report, runId, reusable };
     } finally {
-      workspace.dispose();
+      if (!prepared) workspace.dispose();
     }
   }
 
@@ -210,6 +214,28 @@ export class ToolRunner {
       /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
       fixedCommandInputs(tool.command, root);
     const context = eligible ? this.executor.executionContext?.({}) : undefined;
+    // Prepared dependencies are part of what a sample saw, so an eligible read checks out first and identifies the
+    // tree it received before any tool runs in it. Unattested preparation means an independent run in this checkout.
+    const workspace = context ? this.workspaces.checkout(this.repo, commit) : undefined;
+    try {
+      return this.obtain(commit, part, layer, root, tool, request, context, workspace);
+    } finally {
+      workspace?.dispose();
+    }
+  }
+
+  private obtain(
+    commit: string,
+    part: string,
+    layer: string,
+    root: string,
+    tool: LayerSpec,
+    request: SampleRequest,
+    eligibleContext: string | undefined,
+    workspace: Workspace | undefined,
+  ) {
+    const dependencies = workspace?.externalPreparation ? workspace.dependencies?.() : undefined;
+    const context = workspace?.externalPreparation && dependencies === undefined ? undefined : eligibleContext;
     const key =
       context &&
       JSON.stringify([
@@ -224,10 +250,9 @@ export class ToolRunner {
         tool,
         this.timeoutMs,
         context,
+        dependencies ?? null,
       ]);
-    const execute = () => {
-      return this.run(commit, tool, tool.command, root, { context });
-    };
+    const execute = () => this.run(commit, tool, tool.command, root, { context, dependencies }, workspace);
     const { sample, shared } = request.gate?.obtain(
       key || undefined,
       request.slot,

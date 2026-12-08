@@ -53,7 +53,10 @@ describe('apos goal approve of a Goal that removes tests', () => {
 
   it('refuses a Goal that removes tests when the project has no approved setup', async () => {
     const p = await removalCli(undefined, { setup: false });
-    await expect(p.approve()).rejects.toThrow(/removes tests.*approve a setup first/);
+    await expect(p.approve()).rejects.toThrow(/there is no approved setup to pin it to/);
+    await expect(p.approve('--no-setup', '--reason', 'test fixture without a setup')).rejects.toThrow(
+      /removes tests.*approve a setup first/,
+    );
     expect(p.state('GOAL-001')?.status).toBe('draft');
   }, 60_000);
 });

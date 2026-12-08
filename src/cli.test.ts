@@ -33,6 +33,9 @@ it('refuses approval when the source snapshot was edited after drafting, or a re
       'goal',
       'approve',
       spec.id,
+      '--no-setup',
+      '--reason',
+      'test fixture without a setup',
       '--size',
       'M',
       '--max-minutes',
@@ -59,6 +62,9 @@ it('refuses approval when the source snapshot was edited after drafting, or a re
       'goal',
       'approve',
       'GOAL-002',
+      '--no-setup',
+      '--reason',
+      'test fixture without a setup',
       '--size',
       'M',
       '--max-minutes',
@@ -77,7 +83,9 @@ it('refuses a Human command without a terminal or --on-behalf, and a mistyped id
   execFileSync('git', ['init', '-q', dir]);
   const home = mkdtempSync(join(tmpdir(), 'apos-cli-human-home-'));
   dirs.push(home);
-  const approve = ['goal', 'approve', spec.id, '--size', 'M', '--max-minutes', '240'].concat(['--max-attempts', '3']);
+  const approve = ['goal', 'approve', spec.id, '--size', 'M', '--max-minutes', '240']
+    .concat(['--max-attempts', '3'])
+    .concat(['--no-setup', '--reason', 'test fixture without a setup']);
   const run = (args: string[], io?: { isTTY: boolean; typed?: string }) =>
     runCli(['--repo', dir, ...args], {
       home,
@@ -115,6 +123,7 @@ it('approves a Goal without --max-spend and says the flag is gone when it is giv
   const log = () => readFileSync(join(home, 'events', `${spec.id}.jsonl`), 'utf8');
   const before = log();
   const flags = ['--size', 'M', '--max-minutes', '240', '--max-attempts', '3', '--on-behalf', 'test'];
+  flags.push('--no-setup', '--reason', 'test fixture without a setup');
   await expect(run('goal', 'approve', spec.id, ...flags, '--max-spend', '20')).rejects.toThrow(
     /--max-spend no longer exists/,
   );

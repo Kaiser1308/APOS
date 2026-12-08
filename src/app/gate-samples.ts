@@ -3,10 +3,11 @@ import type { ParsedReport } from '../domain/results/index.js';
 import type { ExecResult } from './shell-executor.js';
 
 /** A retained sample is seen by every later consumer, so none of them may change it. */
-function deepFreeze(value: unknown): void {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return;
+function deepFreeze(value: unknown, seen = new WeakSet<object>()): void {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return;
+  seen.add(value);
   Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
+  for (const child of Object.values(value)) deepFreeze(child, seen);
 }
 
 /** One synchronous gate owns one collection. A slot denotes an independent sample. */

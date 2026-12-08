@@ -4,7 +4,10 @@ import { spawnSync } from 'node:child_process';
 export type ExecResult = { exitCode: number | null; timedOut: boolean; output: string };
 export interface CommandExecutor {
   readonly shell: string;
-  /** Private identity of the effective subprocess inputs. Omit for opaque executors. */
+  /**
+   * Private identity of the effective subprocess inputs. Omit for opaque executors. Declaring it does not make a run
+   * shareable: only a result that ShellExecutor.run itself returned for exactly that invocation is (see spawnAttested).
+   */
   executionContext?(env: Record<string, string>): string | undefined;
   run(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): ExecResult;
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LayerSpec, ProjectSetup } from '../domain/project-setup.js';
 import { fixedCommandInputs } from './gate-command-inputs.js';
@@ -17,6 +17,7 @@ const dependencies: Record<DependencyPlan['kind'], string | undefined> = {
   committed: 'node_modules committed at the commit',
   copy: 'node_modules copied from the main checkout, shared only while that tree is unchanged',
   install: undefined,
+  unavailable: undefined,
 };
 
 function adviseTool(check: string, tool: LayerSpec, root: string, plan: DependencyPlan): ShareAdvice {
@@ -32,6 +33,7 @@ function adviseTool(check: string, tool: LayerSpec, root: string, plan: Dependen
       'the command is not a plain checkout-relative invocation (plain or quoted words and paths inside the checkout only; no &&, pipes, braces, $VARIABLES, absolute or ../ paths)',
     );
   const deps = dependencies[plan.kind];
+  if (plan.kind === 'unavailable') return no(`dependency prediction unavailable (${plan.reason})`);
   if (deps === undefined)
     return no(`dependencies are installed with npm ci (${plan.reason}), which APOS cannot identify between runs`);
   const why = `${tool.format} report, checkout-relative command, ${deps}`;
@@ -41,7 +43,7 @@ function adviseTool(check: string, tool: LayerSpec, root: string, plan: Dependen
     suggest: true,
     reason: tool.shareInGate
       ? `${check}: shareInGate is on: ${why}; ${OFF}`
-      : `${check}: shareInGate suggested: ${why}. One run then serves every read of this tool, commit and side in one gate; ${OFF}`,
+      : `${check}: shareInGate suggested: ${why}. Matching reads may share a sample; independent runs and the locked-delivery minimum still apply; ${OFF}`,
   };
 }
 
@@ -57,8 +59,21 @@ export function shareAdvice(setup: ProjectSetup, plan: DependencyPlan): ShareAdv
   return advice;
 }
 
-const isDirectory = (path: string) => existsSync(path) && statSync(path).isDirectory();
-const fileText = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
+const metadata = (path: string) => {
+  try {
+    return statSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+};
+const isDirectory = (path: string) => metadata(path)?.isDirectory() ?? false;
+const fileText = (path: string) => {
+  const info = metadata(path);
+  if (!info) return undefined;
+  if (!info.isFile()) throw new Error(`not a regular file: ${path}`);
+  return readFileSync(path, 'utf8');
+};
 function git(repo: string, args: string[]): string | undefined {
   try {
     return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -72,17 +87,22 @@ function git(repo: string, args: string[]): string | undefined {
  * is now. A prediction: the main checkout can change before a gate runs.
  */
 export function predictDependencies(repo: string, commit?: string): DependencyPlan {
-  const atCommit = (path: string) => (commit ? git(repo, ['show', `${commit}:${path}`]) : fileText(join(repo, path)));
-  const tracked = commit
-    ? git(repo, ['ls-tree', '--name-only', commit, 'node_modules'])
-    : git(repo, ['ls-files', '--', 'node_modules']);
-  const facts: DependencyFacts = {
-    packageJson: atCommit('package.json'),
-    lock: atCommit('package-lock.json'),
-    committedModules: Boolean(tracked?.trim()),
-    mainModules: isDirectory(join(repo, 'node_modules')),
-    mainLock: fileText(join(repo, 'package-lock.json')),
-    mainPackageJson: fileText(join(repo, 'package.json')),
-  };
-  return planDependencies(facts);
+  try {
+    const atCommit = (path: string) => (commit ? git(repo, ['show', `${commit}:${path}`]) : fileText(join(repo, path)));
+    const tracked = commit
+      ? git(repo, ['ls-tree', '--name-only', commit, 'node_modules'])
+      : git(repo, ['ls-files', '--', 'node_modules']);
+    if (tracked === undefined) throw new Error('cannot inspect tracked dependencies');
+    const facts: DependencyFacts = {
+      packageJson: atCommit('package.json'),
+      lock: atCommit('package-lock.json'),
+      committedModules: Boolean(tracked?.trim()),
+      mainModules: isDirectory(join(repo, 'node_modules')),
+      mainLock: fileText(join(repo, 'package-lock.json')),
+      mainPackageJson: fileText(join(repo, 'package.json')),
+    };
+    return planDependencies(facts);
+  } catch {
+    return { kind: 'unavailable', reason: 'metadata could not be read' };
+  }
 }

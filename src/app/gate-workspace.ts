@@ -149,6 +149,9 @@ function hasRootInstallScript(packageJson: string | undefined): boolean {
 
 /** What decides how a checkout's Node dependencies are prepared; texts are undefined when the file is absent. */
 export type DependencyFacts = {
+  /** Allows callers to check presence without reading a package.json until necessary. */
+  hasPackageJson?: boolean;
+  hasLock?: boolean;
   /** The checkout's root package.json and package-lock.json. */
   packageJson?: string;
   lock?: string;
@@ -160,17 +163,25 @@ export type DependencyFacts = {
   mainPackageJson?: string;
 };
 /** `absent`: no package.json; `none`: no lockfile, nothing prepared; `install`: npm ci. */
-export type DependencyPlan = { kind: 'absent' | 'none' | 'committed' | 'copy' | 'install'; reason: string };
+export type DependencyPlan = {
+  kind: 'absent' | 'none' | 'committed' | 'copy' | 'install' | 'unavailable';
+  reason: string;
+};
 
 /** How prepareDependencies treats a checkout, decided from the files alone. */
 export function planDependencies(facts: DependencyFacts): DependencyPlan {
-  if (facts.packageJson === undefined) return { kind: 'absent', reason: 'no root package.json' };
-  if (facts.lock === undefined) return { kind: 'none', reason: 'package.json without package-lock.json' };
+  if (!(facts.hasPackageJson ?? facts.packageJson !== undefined))
+    return { kind: 'absent', reason: 'no root package.json' };
+  if (!(facts.hasLock ?? facts.lock !== undefined))
+    return { kind: 'none', reason: 'package.json without package-lock.json' };
   if (facts.committedModules) return { kind: 'committed', reason: 'node_modules is committed' };
   if (!facts.mainModules) return { kind: 'install', reason: 'main checkout has no node_modules' };
-  if (facts.mainLock === undefined || !sameText(facts.mainLock, facts.lock))
+  const mainLock = facts.mainLock;
+  if (mainLock === undefined) return { kind: 'install', reason: 'package-lock.json differs from the main checkout' };
+  const lock = facts.lock;
+  if (lock === undefined || !sameText(mainLock, lock))
     return { kind: 'install', reason: 'package-lock.json differs from the main checkout' };
-  if (hasLocalLinks(facts.lock))
+  if (hasLocalLinks(lock))
     return { kind: 'install', reason: 'package-lock.json has workspace or file: links into the checkout' };
   if (hasRootInstallScript(facts.packageJson) || hasRootInstallScript(facts.mainPackageJson))
     return { kind: 'install', reason: 'package.json has a root install script that may generate into node_modules' };
@@ -201,15 +212,43 @@ export function prepareDependencies(
   }
   if (committedDirectory && isDirectory(targetModules)) assertIsolatedDependencies(realpathSync(targetModules));
   const mainModules = join(repo, 'node_modules');
-  const mainLock = join(repo, 'package-lock.json');
-  const mainLockBytes = existsSync(mainLock) ? readFileSync(mainLock) : undefined;
+  let mainLockBytes: Buffer | undefined;
   const plan = planDependencies({
-    packageJson: textOf(join(path, 'package.json')),
-    lock: textOf(join(path, 'package-lock.json')),
+    hasPackageJson: existsSync(join(path, 'package.json')),
+    hasLock: existsSync(join(path, 'package-lock.json')),
+    get packageJson() {
+      const file = join(path, 'package.json');
+      if (!existsSync(file)) return undefined;
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return '';
+      }
+    },
+    get lock() {
+      return textOf(join(path, 'package-lock.json'));
+    },
     committedModules: committedDirectory,
-    mainModules: isDirectory(mainModules),
-    mainLock: mainLockBytes?.toString('utf8'),
-    mainPackageJson: textOf(join(repo, 'package.json')),
+    get mainModules() {
+      return isDirectory(mainModules);
+    },
+    get mainLock() {
+      try {
+        mainLockBytes = readFileSync(join(repo, 'package-lock.json'));
+      } catch {
+        return undefined;
+      }
+      return mainLockBytes.toString('utf8');
+    },
+    get mainPackageJson() {
+      const file = join(repo, 'package.json');
+      if (!existsSync(file)) return undefined;
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return '';
+      }
+    },
   });
   if (plan.kind === 'absent') return {};
   if (plan.kind === 'none') return { note: '# dependencies: package.json without package-lock.json; nothing prepared' };

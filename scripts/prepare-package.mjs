@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { finishBuild } from './finish-build.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const temporary = mkdtempSync(join(tmpdir(), 'apos-build-'));
@@ -35,6 +36,7 @@ try {
     for (const name of readdirSync(output))
       cpSync(join(output, name), join(destination, name), { recursive: true, errorOnExist: true, force: false });
   }
+  finishBuild(destination);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

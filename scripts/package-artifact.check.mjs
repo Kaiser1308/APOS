@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -29,6 +39,11 @@ test('a clean build produces an installable package without repository state', {
       cpSync(from, to);
     }
     npm('ci', '--no-audit', '--no-fund');
+    // A rebuild behind an existing `npm link` must leave the bin runnable (#168).
+    npm('run', 'build');
+    if (process.platform !== 'win32')
+      assert.notEqual(statSync(join(source, 'dist', 'cli.js')).mode & 0o111, 0, 'dist/cli.js is not executable');
+    rmSync(join(source, 'dist'), { recursive: true, force: true });
     writeFileSync(join(source, '.env'), 'not for distribution');
     writeFileSync(join(source, 'scripts', 'secret-token.txt'), 'not for distribution');
     const packed = JSON.parse(npm('pack', '--json', '--pack-destination', temp))[0];

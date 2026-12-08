@@ -13,6 +13,8 @@ const STAGES = ['submit', 'integrate', 'close'] as const;
 
 const layerId = z.enum(LAYER_IDS);
 const layerSpec = catalogToolSchema.extend({
+  /** Allow consumers in one gate to use one sample when the execution inputs match. */
+  shareInGate: z.boolean().optional(),
   /**
    * How often a test layer runs on the delivery before it is judged (default 1), or a `metric` is measured (default 3).
    * Runs that disagree make the layer `unverifiable`.

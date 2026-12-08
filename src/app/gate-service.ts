@@ -25,7 +25,10 @@ import type { CommitInspector } from '../ports/commit-inspector.js';
 import { untrustedProtectedFiles } from './protected-milestones.js';
 import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
 import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
+import { packageAssurance } from './package-assurance.js';
+import { GateSamples, type Sample } from './gate-samples.js';
 import type { AssuranceService } from './assurance-service.js';
+import { committedSourceDigest } from './git-files.js';
 import { recordCloseGate } from './close-gate.js';
 import {
   capturePackageRisk,
@@ -36,24 +39,9 @@ import {
 import { finishRiskRuntime, riskProblem } from './risk-runtime.js';
 import { hotfixCheck } from '../domain/hotfix.js';
 
-export type { CommandExecutor, ExecResult } from './shell-executor.js';
-export { ShellExecutor } from './shell-executor.js';
-export type { Workspace, WorkspaceFactory } from './gate-workspace.js';
-export { GitWorktreeFactory } from './gate-workspace.js';
-
-/** sha256 of the committed source snapshot, or undefined when none is committed. */
-export function committedSourceDigest(repoPath: string, goalId: string): string | undefined {
-  try {
-    const text = execFileSync('git', ['-C', assertGitRoot(repoPath), 'show', `HEAD:.apos/goals/${goalId}/source.md`], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return sourceDigest(text);
-  } catch {
-    return undefined;
-  }
-}
-
+export { committedSourceDigest };
+export { ShellExecutor, type CommandExecutor, type ExecResult } from './shell-executor.js';
+export { GitWorktreeFactory, type Workspace, type WorkspaceFactory } from './gate-workspace.js';
 export type GateOptions = {
   inspector?: CommitInspector;
   workspaces?: WorkspaceFactory;
@@ -65,7 +53,6 @@ export type GateOptions = {
   assurance?: Pick<AssuranceService, 'checks' | 'layerChecks'> & Partial<Pick<AssuranceService, 'prepareRisk'>>;
   now?: () => string;
 };
-
 export class GateService {
   private readonly inspector: CommitInspector;
   private readonly commands: GateCommandRunner;
@@ -73,8 +60,7 @@ export class GateService {
   private readonly artifactRoot: string;
   private readonly digest: (repoPath: string, goalId: string) => string | undefined;
   private readonly now: () => string;
-  private readonly assurance?: Pick<AssuranceService, 'checks' | 'layerChecks'> &
-    Partial<Pick<AssuranceService, 'prepareRisk'>>;
+  private readonly assurance: GateOptions['assurance'];
 
   constructor(
     private readonly store: GoalRepository,
@@ -185,21 +171,18 @@ export class GateService {
       );
     const guard = protectedCheck(goalId, untrustedProtectedFiles(this.store, goalId, repoPath, head, changedFiles));
     if (guard) checks.push(guard);
-    if (!risk?.problem)
-      checks.push(
-        ...(this.assurance?.checks(state, item, head, base, changedFiles, risk?.prepared?.input.setup) ?? []),
-      );
-    const layered = risk?.problem
-      ? undefined
-      : this.assurance?.layerChecks(state, {
-          stage: 'submit',
-          scope: packageId,
-          head,
-          base,
-          changed: changedFiles,
-          riskTools: risk?.prepared?.assessment.tools,
-          setupSnapshot: risk?.prepared?.input.setup,
-        });
+    const layered =
+      risk?.problem || !assurance
+        ? undefined
+        : packageAssurance(assurance, state, item, {
+            stage: 'submit',
+            scope: packageId,
+            head,
+            base,
+            changed: changedFiles,
+            riskTools: risk?.prepared?.assessment.tools,
+            setupSnapshot: risk?.prepared?.input.setup,
+          });
     checks.push(...(layered?.checks ?? []));
     const finished = risk?.prepared && layered?.layers ? finishRiskRuntime(risk.prepared, layered.layers) : undefined;
     if (missingRisk) checks.push(missingRisk);
@@ -336,6 +319,7 @@ export class GateService {
       !risk?.problem && (phase === 'post-merge' || (phase === 'delivery' && state.proposal?.mode === 'multi-wp'))
         ? this.assurance?.layerChecks(state, {
             stage: phase === 'post-merge' ? 'close' : 'integrate',
+            samples: phase === 'delivery' ? new GateSamples<Sample>() : undefined,
             ...(phase === 'post-merge' && state.verifiedCommit ? { postMergeVerified: state.verifiedCommit } : {}),
             scope: goalId,
             head: input.deliveryCommit,

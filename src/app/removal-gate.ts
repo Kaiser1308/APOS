@@ -1,3 +1,4 @@
+import type { ExecutionSource } from '../domain/gate.js';
 import type { TestSet } from '../domain/assurance.js';
 import { LAYER_IDS, type LayerId } from '../domain/layers.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
@@ -6,7 +7,12 @@ import { lockedTestKeys, type TestLock } from '../domain/test-lock.js';
 import type { GoalState } from '../domain/transitions.js';
 
 export type Wanted = Map<string, { part: string; layer: LayerId }>;
-export type TestRun = (setup: ProjectSetup, wanted: Wanted, commit: string) => { set: TestSet; problems: string[] };
+export type TestRun = (
+  setup: ProjectSetup,
+  wanted: Wanted,
+  commit: string,
+  side?: ExecutionSource['side'],
+) => { set: TestSet; problems: string[]; executions?: ExecutionSource[] };
 
 /** The layers a gate runs to take the inventory: L1 of every part, the layers the lock's tests live in, and where declared tests are. */
 export function inventoryLayers(setup: ProjectSetup, lock: TestLock | undefined, removable: RemovedTest[]): Wanted {

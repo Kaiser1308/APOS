@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 export type ExecResult = { exitCode: number | null; timedOut: boolean; output: string };
 export interface CommandExecutor {
   readonly shell: string;
+  /** Private identity of the effective subprocess inputs. Omit for opaque executors. */
+  executionContext?(env: Record<string, string>): string | undefined;
   run(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): ExecResult;
 }
 
@@ -31,6 +34,20 @@ child.on('exit', code => {
 /** Runs through the platform's default shell; the shell is recorded so base and delivery provably match. */
 export class ShellExecutor implements CommandExecutor {
   readonly shell = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh';
+  executionContext(env: Record<string, string>): string {
+    const effective = { ...process.env, ...env };
+    const inputs = JSON.stringify([
+      process.execPath,
+      process.version,
+      process.platform,
+      process.arch,
+      process.platform === 'win32' ? (effective.ComSpec ?? 'cmd.exe') : '/bin/sh',
+      Object.keys(effective)
+        .sort()
+        .map(key => [key, effective[key]]),
+    ]);
+    return createHash('sha256').update(inputs).digest('hex');
+  }
   run(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): ExecResult {
     const result = spawnSync(process.execPath, ['-e', LAUNCHER, command, String(timeoutMs)], {
       cwd,

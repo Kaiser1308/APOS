@@ -1,6 +1,9 @@
+import { fixedCheckoutInputs, fixedCommandInputs } from './gate-command-inputs.js';
+import type { ExecutionSource } from '../domain/gate.js';
+import type { SampleRequest } from './gate-samples.js';
 import { duplicateLockedTestId } from './close-lock-evidence.js';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { LayerSpec } from '../domain/project-setup.js';
@@ -55,7 +58,12 @@ export function reportExitProblem(exitCode: number | null, accepted: number[] | 
 }
 
 /** Runs tool commands in a clean worktree of a commit. */
-export type LayerTestsResult = { tests: TestOutcome[]; problems: string[]; processFailures: string[] };
+export type LayerTestsResult = {
+  tests: TestOutcome[];
+  problems: string[];
+  processFailures: string[];
+  executions?: ExecutionSource[];
+};
 export type LayerTestsObservation = {
   commit: string;
   part: string;
@@ -78,6 +86,7 @@ export class ToolRunner {
     }
   }
 
+  private readonly defaultWorkspaces: boolean;
   private readonly executor: CommandExecutor;
   private readonly workspaces: WorkspaceFactory;
   private readonly timeoutMs: number;
@@ -87,6 +96,7 @@ export class ToolRunner {
     private readonly repo: string,
     deps: RunnerDeps,
   ) {
+    this.defaultWorkspaces = deps.workspaces === undefined;
     this.executor = deps.executor ?? new ShellExecutor();
     this.workspaces = deps.workspaces ?? new GitWorktreeFactory({ executor: this.executor });
     this.timeoutMs = deps.timeoutMs ?? 600_000;
@@ -99,19 +109,24 @@ export class ToolRunner {
     tool: LayerSpec,
     command: string,
     root: string,
-    vars: { changed?: string[] } = {},
-  ): { exec: ExecResult; report?: ParsedReport } {
+    vars: { changed?: string[]; context?: string } = {},
+  ): { exec: ExecResult; report?: ParsedReport; reusable?: boolean; runId?: string } {
+    const runId = randomUUID();
     // cmd.exe does not treat apostrophes as argument quotes. A single-quoted placeholder outside a
     // double-quoted script would reach the tool with literal apostrophes or split on spaces.
     if (
       process.platform === 'win32' &&
       [...command.matchAll(/\{(?:changed|report|apos)\}/g)].some(match => quoteAt(command, match.index) === 'single')
     )
-      return { exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: single quotes on Windows' } };
+      return {
+        runId,
+        exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: single quotes on Windows' },
+      };
     // The legacy template contract is a comma-delimited shell string, not an argv or manifest.
     // Reject characters that either the shell or that format cannot represent unambiguously.
     if (command.includes('{changed}') && (vars.changed ?? []).some(file => !/^[\p{L}\p{N}._/ -]+$/u.test(file)))
       return {
+        runId,
         exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: unsupported changed filename' },
       };
     if (
@@ -121,10 +136,10 @@ export class ToolRunner {
         return (quote !== '"' && quote !== "'") || command[index + match[0].length] !== quote;
       })
     )
-      return { exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: quote {changed}' } };
+      return { runId, exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: quote {changed}' } };
     const workspace = this.workspaces.checkout(this.repo, commit);
     try {
-      const dir = join(this.artifactRoot, 'runs', randomUUID());
+      const dir = join(this.artifactRoot, 'runs', runId);
       mkdirSync(dir, { recursive: true });
       const tempReport = join(dir, 'report').replaceAll('\\', '/');
       const apos = fileURLToPath(new URL('../../', import.meta.url)).replaceAll('\\', '/');
@@ -134,6 +149,7 @@ export class ToolRunner {
         (command.includes('{apos}') && !safePath.test(apos))
       )
         return {
+          runId,
           exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: unsupported substitution path' },
         };
       const shellValue = (value: string) =>
@@ -158,8 +174,13 @@ export class ToolRunner {
         },
       );
       const cwd = join(workspace.path, root);
+      const reusable =
+        vars.context !== undefined &&
+        !workspace.externalPreparation &&
+        fixedCheckoutInputs(workspace.path) &&
+        vars.context === this.executor.executionContext?.({});
       const exec = this.executor.run(final, cwd, {}, this.timeoutMs);
-      if (!tool.format || tool.format === 'exit' || notRunnable(exec)) return { exec };
+      if (!tool.format || tool.format === 'exit' || notRunnable(exec)) return { exec, runId, reusable };
       const report = readToolReport({
         format: tool.format,
         command,
@@ -168,10 +189,63 @@ export class ToolRunner {
         cwd,
         tempReport,
       });
-      return { exec, report };
+      return { exec, report, runId, reusable };
     } finally {
       workspace.dispose();
     }
+  }
+
+  private sample(commit: string, part: string, layer: string, root: string, tool: LayerSpec, request: SampleRequest) {
+    const eligible =
+      request.gate &&
+      tool.shareInGate &&
+      (tool.format === 'junit' || tool.format === 'apos-json') &&
+      this.defaultWorkspaces &&
+      this.executor.shell &&
+      Number.isSafeInteger(this.timeoutMs) &&
+      this.timeoutMs > 0 &&
+      request.setup &&
+      root &&
+      part &&
+      layer &&
+      this.repo &&
+      /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
+      fixedCommandInputs(tool.command, root);
+    const context = eligible ? this.executor.executionContext?.({}) : undefined;
+    const key =
+      context &&
+      JSON.stringify([
+        resolve(this.repo),
+        this.executor.shell,
+        request.setup,
+        request.side,
+        commit,
+        part,
+        root,
+        layer,
+        tool,
+        this.timeoutMs,
+        context,
+      ]);
+    const execute = () => {
+      return this.run(commit, tool, tool.command, root, { context });
+    };
+    const { sample, shared } = request.gate?.obtain(
+      key || undefined,
+      request.slot,
+      execute,
+      sample => sample.reusable === true,
+    ) ?? { sample: execute(), shared: false };
+    if (sample.runId)
+      request.evidence.push({
+        runId: sample.runId,
+        tool: `${part}.${layer}.${tool.id}`,
+        commit,
+        side: request.side,
+        slot: request.slot,
+        reason: shared ? 'same full-layer execution inputs and sample' : 'independent tool attempt',
+      });
+    return sample;
   }
 
   /**
@@ -185,12 +259,16 @@ export class ToolRunner {
     layer: string,
     tools: LayerSpec[],
     lockedIds?: ReadonlySet<string>,
+    request?: SampleRequest,
   ): LayerTestsResult {
     const tests: TestOutcome[] = [];
     const problems: string[] = [];
     const processFailures: string[] = [];
+    const from = request?.evidence.length ?? 0;
     for (const tool of tools) {
-      const { exec, report } = this.run(commit, tool, tool.command, root);
+      const { exec, report } = request
+        ? this.sample(commit, part, layer, root, tool, request)
+        : this.run(commit, tool, tool.command, root);
       const label = `${part}.${layer} ${tool.id}`;
       const unrunnable = notRunnable(exec);
       if (unrunnable) problems.push(`${label}: ${unrunnable}: ${tool.command}`);
@@ -209,7 +287,7 @@ export class ToolRunner {
         tests.push(...report.tests);
       }
     }
-    const result = { tests, problems, processFailures };
+    const result = { tests, problems, processFailures, ...(request && { executions: request.evidence.slice(from) }) };
     this.observer?.({ commit, part, layer, tools, result });
     return result;
   }

@@ -1,0 +1,59 @@
+[
+  {
+    "acceptanceId": "AC-1",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC1 package submit runs one process for each eligible tool and sample",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC1 two tools in one layer keep their own execution source and verdict",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC1 Multi WP integration shares inside the integration gate and completes"
+    ]
+  },
+  {
+    "acceptanceId": "AC-2",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 only a tool that opts in with shareInGate true is shared",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 parts that run the same command in different roots never share",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 a new gate takes new evidence for the same commit when the environment changed",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 a journal change during the gate rejects the report and the next gate runs again",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 close and post merge gates take new evidence after a shared integration gate",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 an undeclared external dependency that changes between consumers prevents sharing"
+    ]
+  },
+  {
+    "acceptanceId": "AC-3",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 a locked tool whose 'first' sample fails still blocks the package",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 a locked tool whose 'second' sample fails still blocks the package",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 a tool with runs 2 keeps that many independent samples and rejects disagreement",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 a tool with runs 3 keeps that many independent samples and rejects disagreement",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 maintenance keeps two independent samples on each side and no third one",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a new red test' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a locked test that is still red' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a skipped test' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a missing test' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a test that did not load' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a tool that timed out' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a tool that wrote no report' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a nonzero exit after a passing report' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'a locked test id lost from the report' green",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC3 sharing never turns 'an edited locked test' green"
+    ]
+  },
+  {
+    "acceptanceId": "AC-4",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC4 each consuming check names its execution per tool and sample with a reason when reused",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC4 execution evidence leaves out report paths and environment values",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC4 paired opt out and opt in on one commit with 'two layers green' keep plan and verdicts and drop processes",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC4 paired opt out and opt in on one commit with 'two layers with a new failure' keep plan and verdicts and drop processes",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC4 paired opt out and opt in on one commit with 'two tools in one layer' keep plan and verdicts and drop processes"
+    ]
+  }
+]

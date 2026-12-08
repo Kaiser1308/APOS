@@ -22,6 +22,7 @@ export type RiskDiffInput = {
   targetParent?: string;
   /** Canonical diff already obtained by the caller for exactly this pair. */
   knownDiff?: { base: string; head: string; paths: string[] };
+  knownDiffs?: { base: string; head: string; paths: string[] }[];
 };
 export type RiskDiff = {
   pairs: { base: string; head: string }[];
@@ -69,7 +70,9 @@ export function collectRiskDiff(input: RiskDiffInput): RiskDiff {
   const paths = new Set<string>();
   for (const pair of pairs) {
     try {
-      const known = input.knownDiff;
+      const known = [input.knownDiff, ...(input.knownDiffs ?? [])].find(
+        diff => diff?.base.toLowerCase() === pair.base && diff.head.toLowerCase() === pair.head,
+      );
       const pathsForPair =
         known && known.base.toLowerCase() === pair.base && known.head.toLowerCase() === pair.head
           ? known.paths

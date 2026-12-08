@@ -35,7 +35,6 @@ export type LayerGateDeps = {
   /** The setup the Goal is pinned to, or undefined when it has none (then no layer runs). */
   loadSetup: (state: GoalState) => ProjectSetup | undefined;
 };
-
 export type LayerGateInput = {
   stage: Stage;
   /** The verified delivery being merged; present only for the post-merge close policy. */
@@ -78,10 +77,11 @@ export class LayerGate {
     const merged = [...new Set(Object.values(packages).flatMap(item => item.spec.layers?.[stage] ?? []))];
     return merged.length ? { [stage]: merged } : undefined;
   }
-
   run(state: GoalState, input: LayerGateInput): { checks: CheckResult[]; layers?: LayerPlanRecord } {
     const setup = this.deps.loadSetup(state);
     if (!setup) return { checks: (input.riskTools ?? []).map(key => unverifiable(key, 'risk setup unavailable')) };
+    if (setup.schemaVersion === 3 && !state.risk)
+      return { checks: [unverifiable('APOS-RISK', 'v3 setup requires an approved risk proposal')] };
     const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
     const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
     const owners = new Map<string, Set<string>>();

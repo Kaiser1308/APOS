@@ -43,7 +43,7 @@ function fixture(format: 'exit' | 'sarif' = 'exit', result = 0) {
   const document = JSON.stringify({
     schemaVersion: 3,
     parts: { app: { root: '.', layers: {} } },
-    floor: { submit: [], close: [] },
+    floor: { submit: [], integrate: [], close: [] },
     system: {
       L4: [{ id: 'proof', command: `node proof.cjs {report} ${calls}`, format: 'sarif' }],
       L5: [
@@ -55,8 +55,14 @@ function fixture(format: 'exit' | 'sarif' = 'exit', result = 0) {
       lightPaths: ['docs/**'],
       minimums: {},
       tags: {
-        auth: { tier: 'high', checks: { submit: ['system.L5.auth'], close: ['system.L5.auth'] } },
-        migration: { tier: 'high', checks: { submit: ['system.L5.data'], close: ['system.L5.data'] } },
+        auth: {
+          tier: 'high',
+          checks: { submit: ['system.L5.auth'], integrate: ['system.L5.auth'], close: ['system.L5.auth'] },
+        },
+        migration: {
+          tier: 'high',
+          checks: { submit: ['system.L5.data'], integrate: ['system.L5.data'], close: ['system.L5.data'] },
+        },
       },
       rules: [
         { id: 'auth', tags: ['auth'], when: { paths: ['auth/**'] } },
@@ -140,7 +146,7 @@ function fixture(format: 'exit' | 'sarif' = 'exit', result = 0) {
       checks: () => [],
     },
   });
-  return { dir, put, commit, state, gate, events, calls, base, inspector, pin, store, artifacts };
+  return { dir, git, put, commit, state, gate, events, calls, base, inspector, pin, store, artifacts, assurance };
 }
 
 it('runs only matched scanner, retains red risk on narrowed retry, and closes with retained tag', () => {
@@ -252,4 +258,120 @@ it('returns a blocking close report when risk machinery is unavailable', () => {
   const report = gate.runClose(spec.id, p.dir);
   expect(report?.result).toBe('unverifiable');
   expect(report?.checks).toContainEqual(expect.objectContaining({ checkId: 'APOS-RISK', status: 'unverifiable' }));
+});
+
+it('integrates risk across package scopes and records the captured event digest', () => {
+  const p = fixture('exit', 1);
+  p.put('auth/key', 'a');
+  const firstHead = p.commit();
+  const packageReport = p.gate.runPackage(spec.id, 'WP-MAIN', p.dir, firstHead, p.base);
+  p.events.push({
+    id: 'prior-red',
+    goalId: spec.id,
+    type: 'package-gate-recorded',
+    at: 't',
+    data: { packageId: 'WP-MAIN', report: packageReport },
+  });
+  rmSync(join(p.dir, 'auth/key'));
+  p.put('docs/readme', 'changed');
+  const head = p.commit();
+  p.state.spec = { ...spec, checks: [] };
+  p.state.proposal = { ...p.state.proposal!, mode: 'multi-wp' };
+  const report = p.gate.run(spec.id, p.dir, { deliveryCommit: head, baseCommit: p.base });
+  expect(report.riskAssessment).toMatchObject({
+    phase: 'integrate',
+    tier: 'high',
+    tags: ['auth'],
+    priorEventIds: ['prior-red'],
+  });
+  expect(report.checks.find(check => check.checkId === 'system.L5.auth')?.status).toBe('fail');
+  expect(report.checks.some(check => check.checkId === 'APOS-INVENTORY')).toBe(true);
+  expect((p.events.at(-1)?.data as { expectedGoalEventsDigest?: string }).expectedGoalEventsDigest).toBe(
+    createHash('sha256')
+      .update(JSON.stringify(['prior-red']))
+      .digest('hex'),
+  );
+});
+
+it('assesses the first target parent, verified commit and plan base after a real merge', () => {
+  const p = fixture();
+  p.git('checkout', '-qb', 'feature');
+  p.put('auth/key', 'a');
+  const verified = p.commit();
+  p.git('checkout', '-q', '-b', 'target', p.base);
+  p.put('data/schema', 'b');
+  const target = p.commit();
+  p.git('merge', '--no-ff', '-qm', 'merge feature', 'feature');
+  const merged = p.git('rev-parse', 'HEAD');
+  p.state.status = 'verified';
+  p.state.verifiedCommit = verified;
+  p.state.merge = { sourceRef: 'feature', targetBranch: 'target', mergeCommit: merged };
+  p.state.spec = { ...spec, checks: [] };
+  const diffs = vi.spyOn(p.inspector, 'files');
+  const report = p.gate.runPostMerge(spec.id, p.dir);
+  expect(diffs).toHaveBeenCalledTimes(3);
+  expect(report.riskAssessment).toMatchObject({ phase: 'post-merge', tags: ['auth', 'migration'] });
+  expect(report.riskAssessment?.pairs).toEqual(
+    [
+      { base: p.base, head: merged },
+      { base: verified, head: merged },
+      { base: target, head: merged },
+    ].sort((a, b) => a.base.localeCompare(b.base)),
+  );
+  expect(readFileSync(p.calls, 'utf8').trim().split('\n')).toEqual(['auth', 'data']);
+  expect((p.events.at(-1)?.data as { expectedGoalEventsDigest?: string }).expectedGoalEventsDigest).toBe(
+    createHash('sha256').update('[]').digest('hex'),
+  );
+});
+
+it('rejects direct delivery gates for an opted-in solo Goal', () => {
+  const p = fixture();
+  p.state.spec = { ...spec, checks: [] };
+  p.put('docs/readme', 'x');
+  const head = p.commit();
+  expect(() => p.gate.run(spec.id, p.dir, { deliveryCommit: head, baseCommit: p.base })).toThrow(/package/i);
+});
+
+it('retains an unverifiable package assessment when integration reruns the required scanner', () => {
+  const p = fixture('sarif');
+  p.put('auth/key', 'a');
+  const first = p.commit();
+  const report = p.gate.runPackage(spec.id, 'WP-MAIN', p.dir, first, p.base);
+  expect(report.result).toBe('unverifiable');
+  p.events.push({
+    id: 'unverifiable',
+    goalId: spec.id,
+    type: 'package-gate-recorded',
+    at: 't',
+    data: { packageId: 'WP-MAIN', report },
+  });
+  rmSync(join(p.dir, 'auth/key'));
+  p.put('docs/readme', 'b');
+  const head = p.commit();
+  p.state.spec = { ...spec, checks: [] };
+  p.state.proposal = { ...p.state.proposal!, mode: 'multi-wp' };
+  const result = p.gate.run(spec.id, p.dir, { deliveryCommit: head, baseCommit: p.base });
+  expect(result.riskAssessment).toMatchObject({ tags: ['auth'], priorEventIds: ['unverifiable'] });
+  expect(result.checks.find(check => check.checkId === 'system.L5.auth')?.status).toBe('unverifiable');
+});
+
+it('does not pre-read risk setup for a legacy Goal and refuses v3 without activation', () => {
+  const p = fixture();
+  delete p.state.risk;
+  p.put('docs/readme', 'b');
+  const head = p.commit();
+  const prepare = vi.fn(p.assurance.prepareRisk.bind(p.assurance));
+  const gate = new GateService(p.store, {
+    inspector: p.inspector,
+    artifactRoot: p.artifacts,
+    sourceDigest: () => spec.source.sha256,
+    assurance: { prepareRisk: prepare, layerChecks: p.assurance.layerChecks.bind(p.assurance), checks: () => [] },
+  });
+  const report = gate.runPackage(spec.id, 'WP-MAIN', p.dir, head, p.base);
+  expect(prepare).not.toHaveBeenCalled();
+  expect(report.checks).toContainEqual(expect.objectContaining({ checkId: 'APOS-RISK', status: 'unverifiable' }));
+  p.state.status = 'verified';
+  p.state.verifiedCommit = head;
+  const close = gate.runClose(spec.id, p.dir);
+  expect(close?.checks).toContainEqual(expect.objectContaining({ checkId: 'APOS-RISK', status: 'unverifiable' }));
 });

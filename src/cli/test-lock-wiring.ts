@@ -7,6 +7,8 @@ import { ReviewBlockService } from '../app/review-block.js';
 import { TestLockService } from '../app/test-lock.js';
 import { UserError } from '../domain/errors.js';
 import { yamlCodec } from '../domain/setup-codec.js';
+import type { ProjectSetup } from '../domain/project-setup.js';
+import type { SetupApproved } from '../domain/setup-history.js';
 import type { ProjectJournal } from '../store/journal.js';
 import type { CliContext } from './context.js';
 
@@ -27,12 +29,25 @@ export const runnerFor = (ctx: CliContext, journal: ProjectJournal, goalId: stri
 
 /** The locked-tests, inventory and scope checks of a package gate, wired to the Goal's pinned setup. */
 export function assuranceService(ctx: CliContext, journal: ProjectJournal, goalId: string): AssuranceService {
+  const pins = new Map<number, { setup: ProjectSetup | undefined; pin: SetupApproved | undefined }>();
+  const pinned = (version: number | undefined) => {
+    if (version === undefined) return undefined;
+    const cached = pins.get(version);
+    if (cached) return cached;
+    const history = journal.setupHistory();
+    const value = {
+      setup: loadPinnedSetup(ctx.repo(), history, version, ctx.options.codec ?? yamlCodec),
+      pin: history.approvals.find(item => item.version === version),
+    };
+    pins.set(version, value);
+    return value;
+  };
   return new AssuranceService({
     repo: ctx.repo(),
     runner: runnerFor(ctx, journal, goalId, 'gate-runs'),
     inspector: ctx.options.inspector ?? new GitCommitInspector(),
-    loadSetup: state => pinnedSetupOf(ctx, journal, state.setupVersion),
-    loadRiskPin: state => journal.setupHistory().approvals.find(pin => pin.version === state.setupVersion),
+    loadSetup: state => pinned(state.setupVersion)?.setup,
+    loadRiskPin: state => pinned(state.setupVersion)?.pin,
     goals: () => journal.listGoals(),
   });
 }

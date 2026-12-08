@@ -47,14 +47,16 @@ export function recordCloseGate(
       if (!state.risk) throw error;
     }
   }
-  const risk = deps.assurance?.prepareRisk?.(state, {
-    events,
-    phase: 'close',
-    scope: goalId,
-    head,
-    ...(planBase && changedReadable ? { knownDiff: { base: planBase, head, paths: changedFiles } } : {}),
-    executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}`,
-  });
+  const risk = state.risk
+    ? deps.assurance?.prepareRisk?.(state, {
+        events,
+        phase: 'close',
+        scope: goalId,
+        head,
+        ...(planBase && changedReadable ? { knownDiff: { base: planBase, head, paths: changedFiles } } : {}),
+        executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}`,
+      })
+    : undefined;
   const layered =
     risk?.problem || !deps.assurance
       ? { checks: [], layers: { stage: 'close' as const, runs: [], skipped: [] } }
@@ -67,7 +69,13 @@ export function recordCloseGate(
           riskTools: risk?.prepared?.assessment.tools,
         });
   if (!layered.layers) {
-    if (!state.risk && !risk?.problem && !risk?.prepared) return undefined;
+    if (
+      !state.risk &&
+      !risk?.problem &&
+      !risk?.prepared &&
+      !layered.checks.some(check => check.checkId === 'APOS-RISK')
+    )
+      return undefined;
     layered.layers = { stage: 'close', runs: [], skipped: [] };
     layered.checks.push(riskProblem('risk layer plan unavailable'));
   }

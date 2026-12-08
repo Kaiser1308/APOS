@@ -23,10 +23,13 @@ export type RiskRuntimeInput = {
   pin: SetupApproved | undefined;
   repo: string;
   inspector: CommitInspector;
-  phase: 'submit' | 'close';
+  phase: 'submit' | 'integrate' | 'close' | 'post-merge';
   scope: string;
   head: string;
   effectiveBase?: string;
+  verified?: string;
+  targetParent?: string;
+  knownDiffs?: { base: string; head: string; paths: string[] }[];
   knownDiff?: { base: string; head: string; paths: string[] };
   executionIdentity: string;
 };
@@ -48,7 +51,10 @@ export function prepareRiskRuntime(input: RiskRuntimeInput): {
     head: input.head,
     planBase: state.proposal?.baseCommit,
     effectiveBase: input.effectiveBase,
+    verified: input.verified,
+    targetParent: input.targetParent,
     knownDiff: input.knownDiff,
+    knownDiffs: input.knownDiffs,
   });
   return {
     prepared: prepareRiskEvidence({

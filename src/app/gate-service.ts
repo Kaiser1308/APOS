@@ -92,10 +92,11 @@ export class GateService {
     this.now = options.now ?? (() => new Date().toISOString());
     this.assurance = options.assurance;
   }
-
   /** Reruns the Goal's checks on the merge commit, against the target head the merge was made on. */
   runPostMerge(goalId: string, repoPath: string): GateReport {
-    const state = this.store.getGoal(goalId);
+    const initial = this.store.getGoal(goalId);
+    const events = initial?.risk ? this.store.events(goalId) : [];
+    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
     if (state?.status !== 'verified' || !state.merge)
       throw new Error('Merged, verified Goal required for the post-merge gate');
     const parent = execFileSync('git', ['-C', assertGitRoot(repoPath), 'rev-parse', `${state.merge.mergeCommit}^1`], {
@@ -106,16 +107,18 @@ export class GateService {
       repoPath,
       { deliveryCommit: state.merge.mergeCommit, baseCommit: parent },
       'post-merge',
+      state,
+      events,
     );
   }
-
   /**
    * Runs the Goal checks a package's acceptance names, on the submitted commit against the package base. Pure: it
    * records nothing, so a gate that is interrupted leaves no trace and the package can simply be submitted again.
    */
   runPackage(goalId: string, packageId: string, repoPath: string, head: string, base: string): GateReport {
-    const events = this.store.events(goalId);
-    const state = this.store.getGoal(goalId);
+    const initial = this.store.getGoal(goalId);
+    const events = initial?.risk ? this.store.events(goalId) : [];
+    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
     const item = state?.packages?.[packageId];
     if (!state || !item) throw new UserError(`Unknown package ${packageId} of ${goalId}`);
     if (this.digest(repoPath, goalId) !== state.spec.source.sha256)
@@ -128,15 +131,17 @@ export class GateService {
     } catch (error) {
       if (!state.risk) throw error;
     }
-    const risk = this.assurance?.prepareRisk?.(state, {
-      events,
-      phase: 'submit',
-      scope: packageId,
-      head,
-      effectiveBase: base,
-      ...(changedReadable ? { knownDiff: { base, head, paths: changedFiles } } : {}),
-      executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}:${packageId}@${item.spec.version}`,
-    });
+    const risk = state.risk
+      ? this.assurance?.prepareRisk?.(state, {
+          events,
+          phase: 'submit',
+          scope: packageId,
+          head,
+          effectiveBase: base,
+          ...(changedReadable ? { knownDiff: { base, head, paths: changedFiles } } : {}),
+          executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}:${packageId}@${item.spec.version}`,
+        })
+      : undefined;
     const missingRisk = state.risk && !risk ? riskProblem('risk assessment machinery unavailable') : undefined;
     const wanted = new Set(item.spec.acceptance.flatMap(criterion => criterion.checkIds ?? []));
     const artifacts = join(this.artifactRoot, goalId, `${packageId}-${randomUUID()}`);
@@ -212,20 +217,23 @@ export class GateService {
     writeFileSync(join(artifacts, 'report.json'), JSON.stringify(report, null, 2));
     return report;
   }
-
   run(goalId: string, repoPath: string, input: { deliveryCommit: string; baseCommit?: string }): GateReport {
-    const state = this.store.getGoal(goalId);
+    const initial = this.store.getGoal(goalId);
+    const events = initial?.risk ? this.store.events(goalId) : [];
+    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
     if (!state || state.status !== 'executing') throw new Error('Executing Goal required for gate');
-    return this.execute(goalId, repoPath, input, 'delivery');
+    if (state.risk && state.proposal?.mode !== 'multi-wp')
+      throw new UserError('Risk solo delivery must use package submit');
+    return this.execute(goalId, repoPath, input, 'delivery', state, events);
   }
-
   private execute(
     goalId: string,
     repoPath: string,
     input: { deliveryCommit: string; baseCommit?: string },
     phase: 'delivery' | 'post-merge',
+    state: NonNullable<ReturnType<GoalRepository['getGoal']>>,
+    events: ReturnType<GoalRepository['events']>,
   ): GateReport {
-    const state = this.store.getGoal(goalId)!;
     const current = this.digest(repoPath, goalId);
     if (current !== state.spec.source.sha256)
       throw new Error('Source snapshot changed or missing since approval; revise the Goal before gating');
@@ -252,6 +260,45 @@ export class GateService {
     const gateId = `GATE-${randomUUID()}`;
     const artifacts = join(this.artifactRoot, goalId, gateId);
     mkdirSync(artifacts, { recursive: true });
+    let changedFiles: string[] = [];
+    let changedReadable = false;
+    try {
+      changedFiles = this.inspector.files(repoPath, input.deliveryCommit, baseCommit);
+      changedReadable = true;
+    } catch (error) {
+      if (!state.risk) throw error;
+    }
+    let layerChanged = changedFiles;
+    let planReadable = changedReadable;
+    const planBase = state.proposal?.baseCommit;
+    if (phase === 'post-merge' && planBase && planBase.toLowerCase() !== baseCommit.toLowerCase()) {
+      try {
+        layerChanged = this.inspector.files(repoPath, input.deliveryCommit, planBase);
+        planReadable = true;
+      } catch (error) {
+        if (!state.risk) throw error;
+        layerChanged = [];
+        planReadable = false;
+      }
+    }
+    const knownDiffs = [
+      ...(changedReadable ? [{ base: baseCommit, head: input.deliveryCommit, paths: changedFiles }] : []),
+      ...(phase === 'post-merge' && planBase && planReadable
+        ? [{ base: planBase, head: input.deliveryCommit, paths: layerChanged }]
+        : []),
+    ];
+    const risk = state.risk
+      ? this.assurance?.prepareRisk?.(state, {
+          events,
+          phase: phase === 'post-merge' ? 'post-merge' : 'integrate',
+          scope: goalId,
+          head: input.deliveryCommit,
+          verified: state.verifiedCommit,
+          targetParent: phase === 'post-merge' ? baseCommit : undefined,
+          knownDiffs,
+          executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}`,
+        })
+      : undefined;
     const checks: CheckResult[] = requiredChecks(state.spec).map(check => {
       if (check.kind === 'manual')
         return evaluateManualCheck(check, input.deliveryCommit, state.manualConfirmations ?? []);
@@ -259,8 +306,6 @@ export class GateService {
         check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
       return this.commands.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
     });
-    const changedFiles = this.inspector.files(repoPath, input.deliveryCommit, baseCommit);
-    // After a merge the target legitimately carries APOS milestone commits; the guard applies to deliveries.
     const guard =
       phase === 'delivery'
         ? protectedCheck(
@@ -272,24 +317,25 @@ export class GateService {
     if (phase === 'post-merge' && state.setupVersion !== undefined && (!this.assurance || !state.verifiedCommit))
       throw new UserError('Pinned setup assurance and verified commit are required for the post-merge gate');
     const layered =
-      phase === 'post-merge' || (phase === 'delivery' && state.proposal?.mode === 'multi-wp')
+      !risk?.problem && (phase === 'post-merge' || (phase === 'delivery' && state.proposal?.mode === 'multi-wp'))
         ? this.assurance?.layerChecks(state, {
             stage: phase === 'post-merge' ? 'close' : 'integrate',
             ...(phase === 'post-merge' && state.verifiedCommit ? { postMergeVerified: state.verifiedCommit } : {}),
             scope: goalId,
             head: input.deliveryCommit,
-            base:
-              state.testLock?.commit ??
-              (phase === 'post-merge' ? (state.proposal?.baseCommit ?? baseCommit) : baseCommit),
-            changed:
-              phase === 'post-merge' && state.proposal?.baseCommit
-                ? this.inspector.files(repoPath, input.deliveryCommit, state.proposal.baseCommit)
-                : changedFiles,
+            base: state.testLock?.commit ?? (phase === 'post-merge' ? (planBase ?? baseCommit) : baseCommit),
+            changed: layerChanged,
+            riskTools: risk?.prepared?.assessment.tools,
           })
         : undefined;
-    if (phase === 'post-merge' && state.setupVersion !== undefined && !layered?.layers)
+    if (phase === 'post-merge' && state.setupVersion !== undefined && !layered?.layers && !state.risk)
       throw new UserError('Pinned setup layers are unavailable for the post-merge gate');
     checks.push(...(layered?.checks ?? []));
+    const finished = risk?.prepared && layered?.layers ? finishRiskRuntime(risk.prepared, layered.layers) : undefined;
+    if (state.risk && !risk) checks.push(riskProblem('risk assessment machinery unavailable'));
+    if (risk?.problem) checks.push(risk.problem);
+    if (risk?.prepared && !finished) checks.push(riskProblem('risk layer plan unavailable'));
+    checks.push(...(finished?.checks ?? []));
     const report: GateReport = {
       gateId,
       goalId,
@@ -301,6 +347,7 @@ export class GateService {
       ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
       phase,
       ...(layered?.layers ? { layers: layered.layers } : {}),
+      ...(finished ? { riskAssessment: finished.evidence } : {}),
       changedFiles,
       warnings:
         phase === 'delivery'
@@ -317,10 +364,18 @@ export class GateService {
       at: this.now(),
     };
     writeFileSync(join(artifacts, 'report.json'), JSON.stringify(report, null, 2));
-    this.store.append(newEvent(goalId, 'gate-recorded', report, this.now()));
+    this.store.append(
+      newEvent(
+        goalId,
+        'gate-recorded',
+        state.risk
+          ? { ...report, expectedGoalEventsDigest: sourceDigest(JSON.stringify(events.map(event => event.id))) }
+          : report,
+        this.now(),
+      ),
+    );
     return report;
   }
-
   /** The close-stage layers on the verified commit, recorded as their own gate (see `recordCloseGate`). */
   runClose(goalId: string, repoPath: string, expectedGoalEventsDigest?: string): GateReport | undefined {
     return recordCloseGate(this.store, goalId, repoPath, {
@@ -332,7 +387,6 @@ export class GateService {
       now: this.now,
     });
   }
-
   confirmManual(
     goalId: string,
     input: { checkId: string; deliveryCommit: string; by: string; note: string; confirmation?: unknown },

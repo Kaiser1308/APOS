@@ -13,7 +13,8 @@ export type RiskAssessmentRow = {
   assessed?: {
     commit: string;
     result: GateReport['result'];
-    tier: RiskEvidence['tier'];
+    /** Absent when the persisted assessment does not parse: no tier is made up for it. */
+    tier?: RiskEvidence['tier'];
     ruleHits: string[];
     tags: string[];
     tools: string[];
@@ -33,19 +34,19 @@ function rowOf(phase: RiskPhase, scope: string, gate: GateReport | undefined): R
     return {
       phase,
       scope,
-      assessed: { ...base, tier: 'light', ruleHits: [], tags: [], tools: [], problems: ['assessment is invalid'] },
+      assessed: { ...base, ruleHits: [], tags: [], tools: [], problems: ['đánh giá không hợp lệ'] },
     };
   const risk = parsed.data;
   return {
     phase,
-    scope: risk.scope,
+    scope,
     assessed: {
       ...base,
       tier: risk.tier,
       ruleHits: risk.ruleHits,
       tags: risk.tags,
       tools: risk.tools,
-      problems: risk.problems,
+      problems: risk.scope === scope ? risk.problems : [...risk.problems, `phạm vi đánh giá là ${risk.scope}`],
     },
   };
 }
@@ -107,6 +108,10 @@ export function riskLines(summary: RiskEvidenceSummary, label: (text: string) =>
       continue;
     }
     const outcome = a.problems.length ? `vấn đề: ${a.problems.join('; ')}` : `công cụ: ${list(a.tools)}`;
+    if (!a.tier) {
+      lines.push(`${head}đánh giá không hợp lệ trên ${a.commit.slice(0, 7)} (${a.result})`);
+      continue;
+    }
     lines.push(
       `${head}${a.tier} trên ${a.commit.slice(0, 7)} (${a.result}) · luật ${list(a.ruleHits)} · tag ${list(a.tags)} · ${outcome}`,
     );

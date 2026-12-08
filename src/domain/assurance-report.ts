@@ -184,7 +184,8 @@ export function buildAssuranceReport(state: GoalState, setup?: ProjectSetup, now
     ),
   ];
 
-  if (setup && !state.closeGate && state.status !== 'closed' && state.status !== 'stopped') {
+  // A risk Goal's close tools come from its recorded assessment, never from this calculated floor.
+  if (setup && !state.risk && !state.closeGate && state.status !== 'closed' && state.status !== 'stopped') {
     const input: PlanInput = {
       setup,
       stage: 'close',

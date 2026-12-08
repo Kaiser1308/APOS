@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAssuranceReport, renderAssuranceText } from './assurance-report.js';
 import { BASE, DELIVERY, gateReport, proposal, spec } from './fixtures.test-support.js';
 import { riskEvidenceId, type RiskEvidence } from './risk-evidence.js';
+import { parseSetupObject } from './project-setup.js';
 import type { GoalState, PackageState } from './transitions.js';
 
 const MERGE = 'f'.repeat(40);
@@ -163,5 +164,50 @@ describe('risk evidence in the assurance report', () => {
     const report = buildAssuranceReport(legacy);
     expect(report).not.toHaveProperty('risk');
     expect(renderAssuranceText(report)).not.toContain('Rủi ro');
+  });
+});
+
+describe('risk report edges', () => {
+  it('a risk Goal with a setup lists no calculated close floor, only an unassessed close phase', () => {
+    const parsed = parseSetupObject({
+      schemaVersion: 2,
+      parts: { app: { root: '.', layers: { L1: [{ id: 'unit', command: 'x {report}', format: 'junit' }] } } },
+    });
+    if (parsed.version !== 2) throw new Error('fixture');
+    const state: GoalState = { ...base, status: 'executing', packages: { 'WP-A': pkg('WP-A') } };
+    const report = buildAssuranceReport(state, parsed.setup);
+    expect(report.layers.filter(row => row.stage === 'close')).toEqual([]);
+    expect(renderAssuranceText(report)).toContain('  Rủi ro đóng        GOAL-001: chưa đánh giá');
+    expect(buildAssuranceReport({ ...state, risk: undefined }, parsed.setup).layers).toHaveLength(1);
+  });
+
+  it('never invents a tier for an invalid assessment and flags a scope that is not the package', () => {
+    const invalid = { ...gateReport(DELIVERY), riskAssessment: { tier: 'high' } as unknown as RiskEvidence };
+    const other = { ...gateReport(DELIVERY), riskAssessment: evidence('submit', 'WP-X') };
+    const report = buildAssuranceReport({
+      ...base,
+      packages: { 'WP-A': pkg('WP-A', invalid), 'WP-B': pkg('WP-B', other) },
+    });
+    expect(report.risk?.assessments[0]).toEqual({
+      phase: 'submit',
+      scope: 'WP-A',
+      assessed: {
+        commit: DELIVERY,
+        result: 'green',
+        ruleHits: [],
+        tags: [],
+        tools: [],
+        problems: ['đánh giá không hợp lệ'],
+      },
+    });
+    expect(report.risk?.assessments[1]).toMatchObject({
+      scope: 'WP-B',
+      assessed: { problems: ['phạm vi đánh giá là WP-X'] },
+    });
+    const text = renderAssuranceText(report);
+    expect(text).toContain('  Rủi ro submit      WP-A: đánh giá không hợp lệ trên aaaaaaa (green)');
+    expect(text).toContain(
+      'WP-B: high trên aaaaaaa (green) · luật src/auth/** · tag auth · vấn đề: phạm vi đánh giá là WP-X',
+    );
   });
 });

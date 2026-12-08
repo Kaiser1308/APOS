@@ -4,7 +4,14 @@ import { goalApprovalBlockers, goalKind, parseAppetite } from '../domain/contrac
 import { UserError } from '../domain/errors.js';
 import type { GoalState } from '../domain/transitions.js';
 import type { ProjectJournal } from '../store/journal.js';
-import { approvalRisk, approvalSetupVersion, baselineMissingOf } from './goal-approval.js';
+import {
+  approvalRisk,
+  approvalSetupVersion,
+  baselineMissingOf,
+  noSetupReasonOf,
+  noSetupWarning,
+  type SetupOptOut,
+} from './goal-approval.js';
 import type { CliContext } from './context.js';
 import type { HumanConfirmation } from './human-confirm.js';
 
@@ -17,6 +24,8 @@ export type CombinedApproval = {
   appetite: { size: string; maxWallMinutes: number; maxAttempts: number; overrun: string };
   flags: string[];
   setupVersion?: string;
+  /** `--no-setup --reason`: approve with no setup on purpose; without it, a project with no setup is refused. */
+  noSetup?: SetupOptOut;
   onBehalf?: string;
   /** A confirmation the caller already has (`apos hotfix` asked once for the hotfix and this approval): not asked again. */
   confirmed?: HumanConfirmation;
@@ -49,7 +58,9 @@ export async function approveInOneGo(
   const registry = new GoalRegistryService(journal);
   const pending = registry.selectProblems(id);
   if (pending.length) throw new UserError(`${id} cannot be selected yet: ${pending.join('; ')}`);
-  const setupVersion = approvalSetupVersion(ctx, journal, id, input.setupVersion ?? 'latest', input.flags);
+  const requested = input.setupVersion ?? 'latest';
+  const noSetupReason = noSetupReasonOf(input.noSetup ?? {}, requested);
+  const setupVersion = approvalSetupVersion(ctx, journal, id, requested, input.flags, noSetupReason);
   const risk = approvalRisk(ctx, journal, id, setupVersion);
   if (risk)
     ctx.write(
@@ -68,6 +79,7 @@ export async function approveInOneGo(
     command,
     baselineMissingOf(journal, setupVersion),
     risk,
+    noSetupReason,
   );
   journal.append(
     newEvent(id, 'appetite-set', {
@@ -78,6 +90,7 @@ export async function approveInOneGo(
     }),
   );
   registry.select(id, confirmation, command);
+  if (setupVersion === undefined) ctx.writeError(noSetupWarning(id));
   return {
     setupVersion,
     message: `Approved and selected ${id}${setupVersion === undefined ? '' : ` on setup v${setupVersion}`} (${appetite.size}, ${appetite.maxWallMinutes} min, ${appetite.maxAttempts} attempts)`,

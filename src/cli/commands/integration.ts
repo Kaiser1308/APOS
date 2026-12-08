@@ -4,7 +4,7 @@ import { MergeService } from '../../app/merge.js';
 import { GateService } from '../../app/gate-service.js';
 import type { GateReport } from '../../domain/gate.js';
 import { newEvent } from '../../app/events.js';
-import { withGateLease } from '../../store/lease.js';
+import { gateLease } from '../gate-lease.js';
 import { UserError } from '../../domain/errors.js';
 import { integrationGateProblem } from '../../domain/integration-gate.js';
 import { assuranceService } from '../test-lock-wiring.js';
@@ -96,7 +96,7 @@ export function registerIntegration(ctx: CliContext): void {
     .requiredOption('--target <branch>')
     .action((goalId: string, { source, target }: { source: string; target: string }) =>
       withJournalAsync(async journal => {
-        const held = await withGateLease(ctx.home(), async () => {
+        const held = await gateLease(ctx, async () => {
           const mergeCommit = new MergeService(journal).merge(goalId, repo(), source, target);
           const report = new GateService(journal, {
             inspector: options.inspector,

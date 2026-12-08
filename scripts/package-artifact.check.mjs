@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -29,6 +39,11 @@ test('a clean build produces an installable package without repository state', {
       cpSync(from, to);
     }
     npm('ci', '--no-audit', '--no-fund');
+    // A rebuild behind an existing `npm link` must leave the bin runnable (#168).
+    npm('run', 'build');
+    if (process.platform !== 'win32')
+      assert.notEqual(statSync(join(source, 'dist', 'cli.js')).mode & 0o111, 0, 'dist/cli.js is not executable');
+    rmSync(join(source, 'dist'), { recursive: true, force: true });
     writeFileSync(join(source, '.env'), 'not for distribution');
     writeFileSync(join(source, 'scripts', 'secret-token.txt'), 'not for distribution');
     const packed = JSON.parse(npm('pack', '--json', '--pack-destination', temp))[0];
@@ -223,18 +238,21 @@ test('a clean build produces an installable package without repository state', {
       });
       assert.deepEqual(snapshot(home), controllerContents);
     };
+    // The installed package reports its build identity; packed outside a Git checkout, the commit is unknown.
+    const identity = v =>
+      new RegExp(`^${v.replace(/\./g, '\\.')} \\(commit unknown, built \\d{4}-\\d\\d-\\d\\dT[^)]+\\)$`);
     assert.equal(version(), originalVersion);
-    assert.equal(runShim(['--version']).trim(), originalVersion);
+    assert.match(runShim(['--version']).trim(), identity(originalVersion));
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, newer.filename));
     assert.equal(version(), '999.0.0');
-    assert.equal(runShim(['--version']).trim(), '999.0.0');
+    assert.match(runShim(['--version']).trim(), identity('999.0.0'));
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();
     assert.match(run(process.execPath, [cli, 'goal', 'show', 'GOAL-001'], project), /GOAL-001/);
     npm('install', '--no-audit', '--no-fund', '--prefix', prefix, join(temp, packed.filename));
     assert.equal(version(), originalVersion);
-    assert.equal(runShim(['--version']).trim(), originalVersion);
+    assert.match(runShim(['--version']).trim(), identity(originalVersion));
     assert.match(runShim(), /Usage: apos/);
     assert.match(run(process.execPath, [cli, 'skills-check'], project), /match/);
     assertDataUnchanged();

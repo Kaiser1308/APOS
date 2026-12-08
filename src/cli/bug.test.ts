@@ -197,12 +197,33 @@ describe('apos bug approve', () => {
     expect(p.events('GOAL-BUG-001')).toHaveLength(before);
   });
 
-  it('with no approved setup the Goal is approved without one and says so', async () => {
+  it('with no approved setup it refuses, and approves without one only on --no-setup --reason, saying what is off', async () => {
     const p = await project();
     await p.invoke('bug', 'open', 'x', ...bugArgs, '--check', 'npm test');
-    await p.invoke('bug', 'approve', 'GOAL-BUG-001', ...human);
+    const before = p.events('GOAL-BUG-001').length;
+    await expect(p.invoke('bug', 'approve', 'GOAL-BUG-001', ...human)).rejects.toThrow(
+      /there is no approved setup to pin it to.*--no-setup --reason/,
+    );
+    await expect(p.invoke('bug', 'approve', 'GOAL-BUG-001', ...human, '--no-setup')).rejects.toThrow(
+      /--no-setup needs --reason/,
+    );
+    expect(p.events('GOAL-BUG-001')).toHaveLength(before);
+    await p.invoke('bug', 'approve', 'GOAL-BUG-001', ...human, '--no-setup', '--reason', 'prototype repo');
     expect(p.state('GOAL-BUG-001')!.setupVersion).toBeUndefined();
-    expect(p.err.join('\n')).toMatch(/không có setup/);
+    expect(p.state('GOAL-BUG-001')!.status).toBe('selected');
+    expect(p.events('GOAL-BUG-001').find(event => event.type === 'goal-approved')?.data).toMatchObject({
+      noSetup: { reason: 'prototype repo' },
+      via: 'bug approve',
+    });
+    expect(p.err.join('\n')).toMatch(/GOAL-BUG-001 has no setup: locked acceptance tests, .* are off for it/);
+  });
+
+  it('refuses --no-setup when an approved setup can be pinned', async () => {
+    const p = await opened();
+    await expect(p.invoke('bug', 'approve', 'GOAL-BUG-001', ...human, '--no-setup', '--reason', 'x')).rejects.toThrow(
+      /approved setup v1 can be pinned: drop --no-setup/,
+    );
+    expect(p.state('GOAL-BUG-001')!.status).toBe('draft');
   });
 
   it('refuses a second approval', async () => {

@@ -1,3 +1,4 @@
+import type { Command } from 'commander';
 import { UserError } from '../domain/errors.js';
 import { FLAG_PATTERN, MUTATION_FLAG } from '../domain/goal-flags.js';
 import { proofToolProblems } from '../domain/proof-tools.js';
@@ -22,10 +23,40 @@ export function approvalRisk(ctx: CliContext, journal: ProjectJournal, id: strin
   return riskApproval(state.spec, setup);
 }
 
+/** What a Goal approved with no setup goes without; printed by every approval that opts out. */
+export const NO_SETUP_GUARANTEES =
+  'locked acceptance tests, the test inventory, the close floor, the layer tools and the risk policy';
+
+/** `--no-setup --reason <why>` on `goal approve`, `bug approve` and `maintenance approve`: commander sets `setup: false`. */
+export type SetupOptOut = { setup?: boolean; reason?: string };
+
+export const noSetupOptions = <T extends Command>(command: T): T =>
+  command
+    .option('--no-setup', 'approve with no approved setup on purpose (needs --reason); setup guarantees are off')
+    .option('--reason <text>', 'why the Goal runs with no setup (with --no-setup); recorded in the approval') as T;
+
+/** The opt-out reason, or undefined when the approval pins a setup; refuses a half-given or contradictory opt-out. */
+export function noSetupReasonOf(flags: SetupOptOut, requested: string): string | undefined {
+  if (flags.setup !== false) {
+    if (flags.reason !== undefined) throw new UserError('--reason goes with --no-setup');
+    return undefined;
+  }
+  if (requested !== 'latest') throw new UserError('--no-setup and --setup-version cannot be given together');
+  const reason = flags.reason?.trim();
+  if (!reason) throw new UserError('--no-setup needs --reason "<why the Goal runs with no setup>"');
+  return reason;
+}
+
+/** The line every approval with no setup prints: what is off, and how to turn it on. */
+export function noSetupWarning(id: string): string {
+  return `${id} has no setup: ${NO_SETUP_GUARANTEES} are off for it (draft, probe and approve a setup with apos setup draft|probe|approve to have them on later Goals)`;
+}
+
 /**
  * The checks `goal approve` and `bug approve` share, run before anything is written: which approved setup the Goal is
  * pinned to (`latest` or a version), that the flags are words, that a mutation flag has a tool, and that the tools the
- * criteria name exist in that setup. Returns the setup version, undefined when the project has no approved setup.
+ * criteria name exist in that setup. Returns the setup version. With no setup to pin, the approval is refused unless
+ * the Human opted out on purpose (`noSetupReason`); an opt-out is refused when a setup could be pinned.
  */
 export function approvalSetupVersion(
   ctx: CliContext,
@@ -33,6 +64,7 @@ export function approvalSetupVersion(
   id: string,
   requested: string,
   flagList: string[],
+  noSetupReason?: string,
 ): number | undefined {
   const approvals = journal.setupHistory().approvals;
   let setupVersion: number | undefined;
@@ -61,6 +93,18 @@ export function approvalSetupVersion(
         `Setup version ${requested} was never approved (approved: ${approvals.map(item => item.version).join(', ') || 'none'})`,
       );
   }
+  if (setupVersion !== undefined && noSetupReason !== undefined)
+    throw new UserError(
+      `${id}: --no-setup is for a Goal with no setup to pin, and approved setup v${setupVersion} can be pinned: drop --no-setup`,
+    );
+  if (setupVersion === undefined && noSetupReason === undefined)
+    throw new UserError(
+      `${id} cannot be approved: ${
+        approvals.length
+          ? `no approved setup can be pinned to it (approved: ${approvals.map(item => `v${item.version}`).join(', ')}, risk setups this Goal cannot use)`
+          : 'there is no approved setup to pin it to'
+      }, so ${NO_SETUP_GUARANTEES} would be off. Draft, probe and approve a setup first (apos setup draft, apos setup probe --commit <sha>, apos setup approve), or approve with no setup on purpose: --no-setup --reason "<why>"`,
+    );
   approvalRisk(ctx, journal, id, setupVersion);
   for (const flag of flagList)
     if (!FLAG_PATTERN.test(flag)) throw new UserError(`--flag ${flag}: a flag is a word (letters, digits, - and _)`);

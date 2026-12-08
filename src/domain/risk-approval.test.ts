@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { spec } from './fixtures.test-support.js';
 import { parseSetupObject } from './project-setup.js';
-import { riskApproval } from './risk-approval.js';
+import { riskApproval, riskStageProblems } from './risk-approval.js';
 
 const setup = () => {
   const parsed = parseSetupObject({
@@ -11,7 +11,12 @@ const setup = () => {
     riskPolicy: {
       lightPaths: [],
       minimums: {},
-      tags: { auth: { tier: 'high', checks: { close: ['system.L5.auth'] } } },
+      tags: {
+        auth: {
+          tier: 'high',
+          checks: { submit: ['system.L5.auth'], integrate: ['system.L5.auth'], close: ['system.L5.auth'] },
+        },
+      },
       rules: [],
       signals: {},
     },
@@ -51,4 +56,19 @@ it('rejects unsupported kinds and undefined proposed tags', () => {
   expect(() => riskApproval({ ...goal(), risk: { ...goal().risk, tags: ['missing'] } }, setup())).toThrow(
     /not defined/,
   );
+});
+
+it('refuses a high Goal whose high tags have no checks at a stage the Goal goes through', () => {
+  const noSubmit = setup();
+  delete noSubmit.riskPolicy.tags.auth!.checks.submit;
+  expect(() => riskApproval(goal(), noSubmit)).toThrow(/high risk needs a high tag with checks at submit/);
+  expect(() => riskApproval({ ...goal(), risk: { ...goal().risk, tags: ['auth'] } }, noSubmit)).toThrow(/at submit/);
+  const noIntegrate = setup();
+  delete noIntegrate.riskPolicy.tags.auth!.checks.integrate;
+  const approved = riskApproval(goal(), noIntegrate);
+  expect(riskStageProblems(approved, noIntegrate, ['integrate'])).toEqual([
+    'high risk needs a high tag with checks at integrate (tags: auth)',
+  ]);
+  expect(riskStageProblems(approved, setup(), ['submit', 'integrate', 'close'])).toEqual([]);
+  expect(riskStageProblems({ level: 'normal', reason: 'x' }, noSubmit, ['submit'])).toEqual([]);
 });

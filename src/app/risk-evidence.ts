@@ -24,20 +24,30 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 const tierRank = { light: 0, normal: 1, high: 2 } as const;
 
-/** Verify stored evidence before it can justify reusing a gate. */
-export function validRiskEvidence(value: unknown): RiskEvidence | undefined {
+/** Stored evidence whose identity and shape check out, problems or not: what it classified is fixed and can be carried forward. */
+function verifiedRiskEvidence(value: unknown): RiskEvidence | undefined {
   const parsed = riskEvidenceSchema.safeParse(value);
   if (!parsed.success) return undefined;
   const risk = parsed.data;
   const { id, ...rest } = risk;
   const stage = risk.phase === 'post-merge' ? 'close' : risk.phase;
   if (
-    risk.problems.length ||
     riskEvidenceId(rest) !== id ||
     risk.stage !== stage ||
     risk.plan.stage !== stage ||
+    risk.excluded.some(path => !risk.paths.includes(path))
+  )
+    return undefined;
+  return risk;
+}
+
+/** Verify stored evidence before it can justify reusing a gate. */
+export function validRiskEvidence(value: unknown): RiskEvidence | undefined {
+  const risk = verifiedRiskEvidence(value);
+  if (
+    !risk ||
+    risk.problems.length ||
     !risk.pairs.length ||
-    risk.excluded.some(path => !risk.paths.includes(path)) ||
     risk.tools.some(
       tool => !risk.plan.runs.some(run => `${run.part}.${run.layer}.${run.tool}` === tool && !run.reduced),
     )
@@ -46,7 +56,10 @@ export function validRiskEvidence(value: unknown): RiskEvidence | undefined {
   return risk;
 }
 
-/** Captures valid prior assessments independently of the tool verdict and package revision. */
+/**
+ * Captures prior assessments independently of the tool verdict and package revision. One with problems still counts:
+ * its tier and tags were determined, and a retry must not narrow them.
+ */
 export function prepareRiskEvidence(input: RiskEvidenceInput) {
   const stage: Stage = input.phase === 'post-merge' ? 'close' : input.phase;
   const baseline = assessRisk({
@@ -74,7 +87,7 @@ export function prepareRiskEvidence(input: RiskEvidenceInput) {
       report.sourceSha256 !== input.state.spec.source.sha256
     )
       continue;
-    const risk = validRiskEvidence(report.riskAssessment);
+    const risk = verifiedRiskEvidence(report.riskAssessment);
     if (
       !risk ||
       risk.goalId !== input.state.spec.id ||

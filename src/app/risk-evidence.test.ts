@@ -201,3 +201,23 @@ it('computes identity from field values independently of property insertion orde
   const reordered = { sha256: pin.sha256, commit: pin.commit, version: pin.version };
   expect(finalizeRiskEvidence(prepareRiskEvidence({ ...input, pin: reordered }), plan, []).id).toBe(first.id);
 });
+
+it('keeps the tier and tags of a verifiable assessment that had problems, so a retry cannot narrow them', () => {
+  const troubled = finalizeRiskEvidence(
+    prepareRiskEvidence({
+      ...input,
+      diff: { ...input.diff, problems: [{ kind: 'scope', detail: 'outside/x is outside the package' }] },
+    }),
+    plan,
+    [],
+  );
+  expect(troubled).toMatchObject({ tier: 'high', tags: ['auth'] });
+  expect(troubled.problems.length).toBeGreaterThan(0);
+  const narrowed = { ...input, diff: { ...input.diff, paths: ['docs/readme'] }, events: [redEvent(troubled)] };
+  const prepared = prepareRiskEvidence(narrowed);
+  expect(prepared.assessment).toMatchObject({ tier: 'high', tags: ['auth'] });
+  expect(prepared.priorEventIds).toEqual(['event-red']);
+  // A tampered assessment is still ignored: its identity no longer matches.
+  const tampered = { ...narrowed, events: [redEvent({ ...troubled, tags: ['auth', 'extra'] })] };
+  expect(prepareRiskEvidence(tampered).assessment).toMatchObject({ tier: 'light', tags: [] });
+});

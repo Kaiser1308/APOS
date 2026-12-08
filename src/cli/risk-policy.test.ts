@@ -47,7 +47,9 @@ else if (tool === 'session') {
 }
 `;
 
-async function fixture(options: { tested?: boolean; setupTests?: boolean } = {}) {
+async function fixture(
+  options: { tested?: boolean; setupTests?: boolean; integrateChecks?: boolean; risk?: object } = {},
+) {
   const setupTests = options.setupTests ?? options.tested;
   const root = mkdtempSync(join(tmpdir(), 'apos-risk-acceptance-'));
   roots.push(root);
@@ -115,7 +117,7 @@ async function fixture(options: { tested?: boolean; setupTests?: boolean } = {})
   };
   const checks = (tool: string) => ({
     submit: [`system.L5.${tool}`],
-    integrate: [`system.L5.${tool}`],
+    ...(options.integrateChecks === false ? {} : { integrate: [`system.L5.${tool}`] }),
     close: [`system.L5.${tool}`],
   });
   const configs = [
@@ -166,6 +168,7 @@ async function fixture(options: { tested?: boolean; setupTests?: boolean } = {})
   const base = git('rev-parse', 'HEAD');
   const goal = {
     ...spec,
+    ...(options.risk ? { risk: options.risk } : {}),
     acceptance: [
       options.tested
         ? { ...spec.acceptance[0], checkIds: ['CHK-1', 'CHK-MANUAL'] }
@@ -299,9 +302,28 @@ async function fixture(options: { tested?: boolean; setupTests?: boolean } = {})
   };
 }
 
-it('uses the legacy approved setup by default and opts into v3 only by explicit version', async () => {
+/** A Multi-WP package of the fixture Goal. */
+const pkg = (id: string, scope: string, acceptance: object) => ({
+  id,
+  goalId: spec.id,
+  goalVersion: spec.version,
+  version: 1,
+  owner: 'fixture-worker',
+  outcome: `change ${scope}`,
+  scope: [scope],
+  exclusions: [],
+  dependencies: [],
+  interfaces: [`${id}-api@v1`],
+  acceptance: [acceptance],
+  paths: [scope === 'auth' ? 'src/auth/**' : 'docs/**'],
+  integration: 'merge',
+});
+
+it('asks for an explicit setup version once a risk setup is newest, and opts into v3 only explicitly', async () => {
   const legacy = await fixture();
-  await legacy.approve();
+  await expect(legacy.approve()).rejects.toThrow(/choose --setup-version 2 to use the risk policy/);
+  expect(legacy.state()?.status).toBe('draft');
+  await legacy.approve('--setup-version', '1');
   expect(legacy.state()?.setupVersion).toBe(1);
   expect(legacy.events()).toContain('goal-approved');
   expect(legacy.events()).not.toContain('risk-goal-approved');
@@ -400,20 +422,6 @@ it('takes a risk Goal that needs tests through testing and the lock before a gre
 it('verifies a risk Multi-WP Goal only on its green integration assessment', async () => {
   const p = await fixture();
   await p.approve('--setup-version', '2');
-  const pkg = (id: string, scope: string, acceptance: object) => ({
-    id,
-    goalId: spec.id,
-    goalVersion: spec.version,
-    version: 1,
-    owner: 'fixture-worker',
-    outcome: `change ${scope}`,
-    scope: [scope],
-    exclusions: [],
-    dependencies: [],
-    interfaces: [`${id}-api@v1`],
-    acceptance: [acceptance],
-    integration: 'merge',
-  });
   const headA = p.delivery('src/auth/policy.txt', 'changed\n');
   const headB = p.delivery('docs/guide.md', 'changed\n');
   p.git('checkout', '-q', '--detach', headA);
@@ -544,4 +552,24 @@ it('locks risk tests through apos tests submit, then closes and post-merges on t
   });
   expect(post.calls).toEqual(['auth']);
   expect(p.state()?.postMergeGate?.deliveryCommit).toBe(post.mergeCommit);
+});
+
+it('refuses lead commit of a high Multi-WP plan whose high tag has no integrate checks', async () => {
+  const p = await fixture({
+    integrateChecks: false,
+    risk: { level: 'high', reason: 'auth impact', tags: ['auth'] },
+  });
+  await p.approve('--setup-version', '2');
+  expect(p.state()?.risk).toMatchObject({ level: 'high', tags: ['auth'] });
+  await p.session(async ({ journal }) => {
+    p.plan(journal, { mode: 'multi-wp' });
+    journal.append(
+      newEvent(spec.id, 'package-added', pkg('WP-A', 'auth', { id: 'A-1', text: 'auth', goalAcceptanceId: 'AC-1' })),
+    );
+    journal.append(newEvent(spec.id, 'package-added', pkg('WP-B', 'docs', { id: 'B-1', text: 'docs' })));
+  });
+  await expect(p.invoke('lead', 'commit', spec.id)).rejects.toThrow(
+    /high risk needs a high tag with checks at integrate \(tags: auth\)/,
+  );
+  expect(p.state()?.status).toBe('planned');
 });

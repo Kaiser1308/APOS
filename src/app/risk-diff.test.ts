@@ -32,6 +32,8 @@ function repo() {
   };
   return { dir, git, put, commit };
 }
+// Windows cannot name a file with a control character; there the path keeps only the doubled whitespace.
+const WHITESPACE_PATH = process.platform === 'win32' ? 'auth/White  file' : 'auth/White \nfile';
 const snapshot = (): GoalState => ({ spec, status: 'executing', selected: true, reviews: [] });
 
 it('collects rename edges, deleted and exact whitespace paths with unique pairs', () => {
@@ -41,7 +43,7 @@ it('collects rename edges, deleted and exact whitespace paths with unique pairs'
   const base = p.commit();
   renameSync(join(p.dir, 'auth/old'), join(p.dir, 'auth/new'));
   rmSync(join(p.dir, 'delete me'));
-  p.put('auth/White \nfile', 'new');
+  p.put(WHITESPACE_PATH, 'new');
   const head = p.commit();
   const inspector = new GitCommitInspector();
   const files = vi.spyOn(inspector, 'files');
@@ -57,7 +59,7 @@ it('collects rename edges, deleted and exact whitespace paths with unique pairs'
   expect(result.problems).toEqual([]);
   expect(result.pairs).toEqual([{ base, head }]);
   expect(files).toHaveBeenCalledTimes(1);
-  expect(result.paths).toEqual(['auth/White \nfile', 'auth/new', 'auth/old', 'delete me'].sort());
+  expect(result.paths).toEqual([WHITESPACE_PATH, 'auth/new', 'auth/old', 'delete me'].sort());
 });
 
 it('unions post-merge plan, verified and target parent diffs', () => {

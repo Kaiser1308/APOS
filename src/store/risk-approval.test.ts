@@ -13,6 +13,7 @@ import { ProjectJournal } from './journal.js';
 import { EventLog } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import { assertRiskApproval } from './risk-approval-guard.js';
+import { UserError } from '../domain/errors.js';
 import { GOAL_EVENT_TYPES } from '../domain/transitions.js';
 import { readFileSync } from 'node:fs';
 
@@ -196,6 +197,26 @@ it('does not read project history or a missing pinned blob for legacy bookkeepin
       reopened.journal.append(newEvent(spec.id, 'decision-logged', { note: 'record a decision' }));
       expect(history).not.toHaveBeenCalled();
       expect(reopened.journal.getGoal(spec.id)?.status).toBe('approved');
+      // The pin commit is not in this checkout: a legacy Goal's appends that do not need the pin still go through.
+      history.mockRestore();
+      reopened.journal.append(newEvent(spec.id, 'goal-selected'));
+      expect(reopened.journal.getGoal(spec.id)?.selected).toBe(true);
+      // An approval does need it, and says so plainly instead of failing inside git.
+      let refused: unknown;
+      try {
+        assertRiskApproval(
+          dir,
+          () => reopened.journal.setupHistory(),
+          undefined,
+          newEvent('GOAL-X', 'goal-approved', { setupVersion: 1 }),
+        );
+      } catch (error) {
+        refused = error;
+      }
+      expect(refused).toBeInstanceOf(UserError);
+      expect((refused as Error).message).toBe(
+        `Setup v1 cannot be read from its approved commit ${'b'.repeat(40)}: fetch that commit into this checkout, then retry`,
+      );
     } finally {
       history.mockRestore();
       reopened.close();

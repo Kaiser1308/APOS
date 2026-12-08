@@ -41,5 +41,29 @@ export function riskApproval(goal: GoalSpec, setup: Extract<ProjectSetup, { sche
       throw new UserError('High risk requires an explicit mapped high tag or an unambiguous proof mapping');
     tags.push(...inferred);
   }
-  return { ...risk, ...(tags.length ? { tags } : {}) };
+  const approved = { ...risk, ...(tags.length ? { tags } : {}) };
+  // Every Goal is submitted and closed; integrate is checked by `lead commit` once a Multi-WP plan is known.
+  const stuck = riskStageProblems(approved, setup, ['submit', 'close']);
+  if (stuck.length) throw new UserError(`${stuck.join('; ')}: the Goal could never pass that stage`);
+  return approved;
+}
+
+type RiskStage = 'submit' | 'integrate' | 'close';
+/** A high Goal is assessed at each stage against its high tags: one of them must name checks there, or the stage cannot pass. */
+export function riskStageProblems(
+  risk: RiskProposal,
+  setup: Extract<ProjectSetup, { schemaVersion: 3 }>,
+  stages: RiskStage[],
+): string[] {
+  if (risk.level !== 'high') return [];
+  const tags = risk.tags ?? [];
+  return stages
+    .filter(
+      stage =>
+        !tags.some(name => {
+          const tag = Object.hasOwn(setup.riskPolicy.tags, name) ? setup.riskPolicy.tags[name] : undefined;
+          return tag?.tier === 'high' && (tag.checks[stage]?.length ?? 0) > 0;
+        }),
+    )
+    .map(stage => `high risk needs a high tag with checks at ${stage} (tags: ${tags.join(', ') || 'none'})`);
 }

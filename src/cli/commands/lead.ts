@@ -12,6 +12,7 @@ import { maintenancePlan, maintenancePlanProblems } from '../maintenance-plan.js
 import { characterizePlan, refactorPlanProblems } from '../legacy-plan.js';
 import { pinnedSetupOf } from '../test-lock-wiring.js';
 import { planLayerProblems } from '../lead-layers.js';
+import { riskStageProblems } from '../../domain/risk-approval.js';
 import type { CliContext } from '../context.js';
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
@@ -288,6 +289,12 @@ export function registerLead(ctx: CliContext): void {
         // because replaying older logs must not change what they did.
         const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
         // The Lead only adds layers the approved setup has; a layer it invented would run nothing and look green.
+        // A Multi-WP risk Goal also passes the integration stage: a high tag without checks there would leave it stuck.
+        const stuck =
+          state.risk && state.proposal.mode === 'multi-wp' && setup?.schemaVersion === 3
+            ? riskStageProblems(state.risk, setup, ['integrate'])
+            : [];
+        if (stuck.length) throw new UserError(`The plan is not ready:\n- ${stuck.join('\n- ')}`);
         const layerProblems = planLayerProblems(state, setup);
         if (layerProblems.length) throw new UserError(`The plan is not ready:\n- ${layerProblems.join('\n- ')}`);
         const testing = Boolean(setup && setupLocksTests(setup) && goalNeedsTests(state.spec));

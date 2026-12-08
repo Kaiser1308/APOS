@@ -36,8 +36,25 @@ export function approvalSetupVersion(
 ): number | undefined {
   const approvals = journal.setupHistory().approvals;
   let setupVersion: number | undefined;
-  if (requested === 'latest') setupVersion = latestLegacySetupVersion(ctx, journal);
-  else {
+  if (requested === 'latest') {
+    // Risk policy is opt-in, but defaulting past a newer risk setup would pin an older policy, or none, without a word.
+    const newest = approvals.reduce<(typeof approvals)[number] | undefined>(
+      (top, item) => (!top || item.version > top.version ? item : top),
+      undefined,
+    );
+    setupVersion = latestLegacySetupVersion(ctx, journal);
+    // Only a Goal that can carry a risk policy is asked (hotfix and maintenance have no --setup-version and stay legacy).
+    const goal = journal.getGoal(id)?.spec;
+    const riskEligible = !!goal && (!goal.kind || goal.kind === 'feature' || goal.kind === 'bugfix') && !goal.hotfixOf;
+    if (riskEligible && newest && pinnedSetupOf(ctx, journal, newest.version)?.schemaVersion === 3)
+      throw new UserError(
+        `The newest approved setup v${newest.version} is a risk setup: choose --setup-version ${newest.version} to use the risk policy, or ${
+          setupVersion === undefined
+            ? 'approve a legacy setup to pin one'
+            : `--setup-version ${setupVersion} for the legacy setup`
+        }`,
+      );
+  } else {
     setupVersion = Number(requested);
     if (!approvals.some(item => item.version === setupVersion))
       throw new UserError(

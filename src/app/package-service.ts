@@ -182,7 +182,7 @@ export class PackageService {
     // A risk-active Goal accepts only approvals given for the assessment that is about to be reused.
     let approved = this.approvedReport(
       state.risk
-        ? { ...state, exceptions: exceptionsSeenUnder(events, packageId, item.gate?.riskAssessment?.id) }
+        ? { ...state, exceptions: exceptionsSeenUnder(state, events, packageId, item.gate?.riskAssessment?.id) }
         : state,
       packageId,
       commit,

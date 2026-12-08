@@ -63,24 +63,27 @@ export function packageRiskExecutionIdentity(state: GoalState, packageId: string
   return sourceDigest(JSON.stringify(canonicalRiskValue({ ...bound, exceptions, packages })));
 }
 /**
- * The exceptions approved while the latest gate of `packageId` carried this assessment: an approval does not carry
- * over to an assessment the approver never saw.
+ * The exceptions still in force that were approved while the latest gate of `packageId` carried this assessment. It
+ * only narrows `state.exceptions` (a reopened Solo Goal drops approvals the log still holds): an approval does not
+ * carry over to an assessment the approver never saw.
  */
 export function exceptionsSeenUnder(
+  state: GoalState,
   events: GoalEvent[],
   packageId: string,
   assessmentId: string | undefined,
 ): ExceptionRecord[] {
-  const seen: ExceptionRecord[] = [];
+  const key = (entry: ExceptionRecord) => JSON.stringify([entry.kind, entry.ref, entry.commit.toLowerCase(), entry.at]);
+  const seen = new Set<string>();
   let latest: string | undefined;
   for (const event of events) {
     if (event.type === 'package-gate-recorded') {
       const data = event.data as { packageId?: string; report?: GateReport };
       if (data.packageId === packageId) latest = data.report?.riskAssessment?.id;
     } else if (event.type === 'exception-approved' && assessmentId && latest === assessmentId)
-      seen.push({ ...parseException(event.data), at: event.at });
+      seen.add(key({ ...parseException(event.data), at: event.at }));
   }
-  return seen;
+  return (state.exceptions ?? []).filter(entry => seen.has(key(entry)));
 }
 type CaptureInput = {
   state: GoalState;

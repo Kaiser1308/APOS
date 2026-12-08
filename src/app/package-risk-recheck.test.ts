@@ -93,6 +93,30 @@ it('runs a changed plan and never lets the earlier approval turn it green', asyn
   expect(p.ran()).toHaveLength(before);
 });
 
+it('never revives from the log an approval the state has dropped', async () => {
+  const p = audited();
+  p.waitFor(SCOPE_CHECK);
+  const head = p.change('auth/key');
+  await p.submit(head);
+  p.approve('needs-human');
+  // What reopening a Solo Goal does: the approval leaves the state, its event stays in the log.
+  p.state.exceptions = [];
+  expect((await p.submit(head)).result).toBe('needs-human');
+  expect((await p.submit(head)).result).toBe('needs-human');
+  expect(p.ran()).toEqual(['auth', 'auth', 'auth']);
+});
+
+it('runs again rather than reuse a recorded gate without a risk assessment', async () => {
+  const p = audited();
+  p.waitFor(SCOPE_CHECK);
+  const head = p.change('auth/key');
+  await p.submit(head);
+  p.approve('needs-human');
+  delete p.item().gate!.riskAssessment;
+  expect((await p.submit(head)).result).toBe('needs-human');
+  expect(p.ran()).toEqual(['auth', 'auth']);
+});
+
 it('runs again after an effective floor reduction', async () => {
   const p = audited();
   p.waitFor(SCOPE_CHECK);

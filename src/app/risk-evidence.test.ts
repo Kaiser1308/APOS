@@ -195,3 +195,9 @@ it('marks missing pairs and absent selected tools as classification problems', (
   expect(evidence.problems).toContain('risk diff has no commit pairs');
   expect(evidence.problems).toContain('required risk tool system.L5.auth absent from executable plan');
 });
+
+it('computes identity from field values independently of property insertion order', () => {
+  const first = finalizeRiskEvidence(prepareRiskEvidence(input), plan, []);
+  const reordered = { sha256: pin.sha256, commit: pin.commit, version: pin.version };
+  expect(finalizeRiskEvidence(prepareRiskEvidence({ ...input, pin: reordered }), plan, []).id).toBe(first.id);
+});

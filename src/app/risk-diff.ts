@@ -20,6 +20,8 @@ export type RiskDiffInput = {
   effectiveBase?: string;
   verified?: string;
   targetParent?: string;
+  /** Canonical diff already obtained by the caller for exactly this pair. */
+  knownDiff?: { base: string; head: string; paths: string[] };
 };
 export type RiskDiff = {
   pairs: { base: string; head: string }[];
@@ -67,7 +69,12 @@ export function collectRiskDiff(input: RiskDiffInput): RiskDiff {
   const paths = new Set<string>();
   for (const pair of pairs) {
     try {
-      for (const path of input.inspector.files(input.repo, pair.head, pair.base)) {
+      const known = input.knownDiff;
+      const pathsForPair =
+        known && known.base.toLowerCase() === pair.base && known.head.toLowerCase() === pair.head
+          ? known.paths
+          : input.inspector.files(input.repo, pair.head, pair.base);
+      for (const path of pathsForPair) {
         paths.add(path);
         if (!isRiskPath(path))
           problems.push({ kind: 'invalid-path', detail: `unclassifiable path ${JSON.stringify(path)}` });

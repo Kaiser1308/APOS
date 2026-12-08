@@ -22,9 +22,19 @@ export type RiskEvidenceInput = {
 const unique = (items: string[]) => [...new Set(items)].sort();
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-const identity = (evidence: Omit<RiskEvidence, 'id'>): string => {
-  return sourceDigest(JSON.stringify({ ...evidence, priorEventIds: undefined }));
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  const object = record(value);
+  return object
+    ? Object.fromEntries(
+        Object.keys(object)
+          .sort()
+          .map(key => [key, canonical(object[key])]),
+      )
+    : value;
 };
+const identity = (evidence: Omit<RiskEvidence, 'id'>): string =>
+  sourceDigest(JSON.stringify(canonical({ ...evidence, priorEventIds: undefined })));
 const tierRank = { light: 0, normal: 1, high: 2 } as const;
 
 /** Captures valid prior assessments independently of the tool verdict and package revision. */

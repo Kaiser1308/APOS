@@ -32,6 +32,7 @@ export function assuranceService(ctx: CliContext, journal: ProjectJournal, goalI
     runner: runnerFor(ctx, journal, goalId, 'gate-runs'),
     inspector: ctx.options.inspector ?? new GitCommitInspector(),
     loadSetup: state => pinnedSetupOf(ctx, journal, state.setupVersion),
+    loadRiskPin: state => journal.setupHistory().approvals.find(pin => pin.version === state.setupVersion),
     goals: () => journal.listGoals(),
   });
 }

@@ -28,7 +28,6 @@ import { sourceFilesOf } from './source-files.js';
 import { notRunnable, reportExitProblem, type ToolRunner } from './layer-runner.js';
 import { maintenanceScan, sameProject } from './maintenance-gate.js';
 import { scanTools, securityCheck } from '../domain/maintenance.js';
-
 export type LayerGateDeps = {
   runner: ToolRunner;
   /** The repo, for a maintenance Goal to tell whether its recorded base scan still stands for the plan's base. */
@@ -49,10 +48,8 @@ export type LayerGateInput = {
   changed: string[];
   riskTools?: string[];
 };
-
 const DEFAULT_MIN_MUTATION_SCORE = 70;
 const MAX_MUTATION_SPREAD = 1;
-
 const result = (checkId: string, verdict: Verdict, extra: Partial<CheckResult> = {}): CheckResult => ({
   checkId,
   status: verdict.status,
@@ -73,7 +70,6 @@ const unverifiable = (checkId: string, reason: string): CheckResult =>
  */
 export class LayerGate {
   constructor(private readonly deps: LayerGateDeps) {}
-
   /** The layers the Lead added, for one package, or for all of them at the stages that look at the Goal as a whole. */
   private packageLayers(state: GoalState, stage: Stage, scope: string): PlanInput['packageLayers'] {
     const packages = state.packages ?? {};
@@ -168,7 +164,7 @@ export class LayerGate {
       case 'exit':
         return [this.exit(checkId, label, tool, root, input.head)];
       case 'sarif':
-        return [this.sarif(state, checkId, label, tool, root, input, demand)];
+        return [this.sarif(state, checkId, label, tool, root, input, demand, run.why)];
       case 'metric':
         return this.metric(checkId, label, tool, root, input, demand, setup, run.part);
       default:
@@ -191,10 +187,11 @@ export class LayerGate {
     root: string,
     input: LayerGateInput,
     demand: ProofDemand | undefined,
+    runWhy: LayerRun['why'],
   ): CheckResult {
     const head = input.head;
     // A maintenance Goal answers for what it adds: the findings the base already had are not its.
-    if (state.spec.kind === 'maintenance' && input.base) {
+    if (state.spec.kind === 'maintenance' && input.base && runWhy !== 'risk') {
       let failOn: FailOn = tool.failOn ?? 'error';
       if (demand?.failOn) failOn = stricter(failOn, demand.failOn);
       return maintenanceScan({
@@ -371,10 +368,12 @@ export class LayerGate {
     const verdict = judgeTests({
       label,
       head,
-      base: atBase && !atBase.problems.length ? atBase.tests : undefined,
+      base: run.why !== 'risk' && atBase && !atBase.problems.length ? atBase.tests : undefined,
       locked,
       loadErrorPatterns: setup.parts[run.part]?.tests?.loadErrorPatterns,
     });
+    if (run.why === 'risk' && verdict.status === 'pass' && head.some(run => run.some(test => test.status === 'skip')))
+      return unverifiable(checkId, `${label}: risk-required tests include skipped cases`);
     const baseFailing =
       maintenance && atBase && !atBase.problems.length
         ? atBase.tests.filter(test => test.status === 'fail' || test.status === 'error').length

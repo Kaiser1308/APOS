@@ -10,7 +10,7 @@ import type { LayerSpec } from '../domain/project-setup.js';
 import type { ParsedReport, TestOutcome } from '../domain/results/index.js';
 import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
 import { readToolReport } from './report-files.js';
-import { ShellExecutor, type CommandExecutor, type ExecResult } from './shell-executor.js';
+import { ShellExecutor, spawnAttested, type CommandExecutor, type ExecResult } from './shell-executor.js';
 
 export type RunnerDeps = {
   /** Reports and logs go here, outside the repo. */
@@ -174,12 +174,10 @@ export class ToolRunner {
         },
       );
       const cwd = join(workspace.path, root);
-      const reusable =
-        vars.context !== undefined &&
-        !workspace.externalPreparation &&
-        fixedCheckoutInputs(workspace.path) &&
-        vars.context === this.executor.executionContext?.({});
+      const prepared = !workspace.externalPreparation && fixedCheckoutInputs(workspace.path);
       const exec = this.executor.run(final, cwd, {}, this.timeoutMs);
+      // Declaring a context is not enough: ShellExecutor.run must attest that it spawned exactly this invocation.
+      const reusable = vars.context !== undefined && prepared && spawnAttested(exec, final, cwd, vars.context);
       if (!tool.format || tool.format === 'exit' || notRunnable(exec)) return { exec, runId, reusable };
       const report = readToolReport({
         format: tool.format,

@@ -11,6 +11,8 @@ import { GateService } from '../app/gate-service.js';
 import { GitCommitInspector, IntegrationService } from '../app/integration.js';
 import { ToolRunner } from '../app/layer-runner.js';
 import { PackageService } from '../app/package-service.js';
+import { MergeService } from '../app/merge.js';
+import { sourceDigest } from '../domain/gate.js';
 import { loadPinnedSetup } from '../app/pinned-setup.js';
 import { proposal, sourceText, spec } from '../domain/fixtures.test-support.js';
 import { yamlCodec } from '../domain/setup-codec.js';
@@ -18,6 +20,8 @@ import { ProjectJournal } from '../store/journal.js';
 import type { GoalState } from '../domain/transitions.js';
 
 const roots: string[] = [];
+const sourceDigestOf = (journal: ProjectJournal) =>
+  sourceDigest(JSON.stringify(journal.events(spec.id).map(event => event.id)));
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -28,7 +32,11 @@ const script = `const fs = require('node:fs');
 const [tool, report, log] = process.argv.slice(2);
 const junit = cases => '<testsuite name="fixture">' + cases + '</testsuite>';
 if (tool === 'unit') fs.writeFileSync(report, junit('<testcase classname="fixture" name="unit"/>'));
-else if (tool === 'acceptance') fs.writeFileSync(report, junit('<testcase classname="fixture" name="one"/>'));
+else if (tool === 'acceptance') {
+  // Red until the delivery changes the policy: a locked test that proves the criterion, not a constant.
+  const done = fs.readFileSync('src/auth/policy.txt', 'utf8').includes('changed');
+  fs.writeFileSync(report, junit('<testcase classname="fixture" file="tests/acceptance.txt" name="one">' + (done ? '' : '<failure message="not yet"/>') + '</testcase>'));
+}
 else if (tool === 'session') {
   fs.appendFileSync(log, tool + '\\n');
   if (fs.existsSync('src/session/skip')) fs.writeFileSync(report, junit('<testcase classname="session" name="s"><skipped/></testcase>'));
@@ -39,7 +47,8 @@ else if (tool === 'session') {
 }
 `;
 
-async function fixture(options: { tested?: boolean } = {}) {
+async function fixture(options: { tested?: boolean; setupTests?: boolean } = {}) {
+  const setupTests = options.setupTests ?? options.tested;
   const root = mkdtempSync(join(tmpdir(), 'apos-risk-acceptance-'));
   roots.push(root);
   const repo = join(root, 'repo');
@@ -65,10 +74,11 @@ async function fixture(options: { tested?: boolean } = {}) {
     git('commit', '-qm', message);
     return git('rev-parse', 'HEAD');
   };
+  const output: string[] = [];
   const invoke = (...args: string[]) =>
     runCli(['--repo', repo, ...args], {
       home,
-      write: () => {},
+      write: line => output.push(line),
       writeError: () => {},
       io: { isTTY: false, prompt: () => Promise.reject(new Error('fixture has no terminal')) },
     });
@@ -86,7 +96,7 @@ async function fixture(options: { tested?: boolean } = {}) {
   const acceptance = [{ id: 'acceptance', command: 'node tools.cjs acceptance {report}', format: 'junit' }];
   const common = {
     parts: {
-      app: options.tested
+      app: setupTests
         ? { root: '.', tests: { paths: ['tests/**'] }, layers: { L1: unit, L2: acceptance } }
         : { root: '.', layers: { L1: unit } },
     },
@@ -268,7 +278,25 @@ async function fixture(options: { tested?: boolean } = {}) {
       for (const head of heads) reports.push(await submit('WP-MAIN', head));
       return reports;
     });
-  return { root, repo, base, git, write, commit, approve, state, events, delivery, session, plan, execute };
+  return {
+    root,
+    repo,
+    home,
+    log,
+    output,
+    invoke,
+    base,
+    git,
+    write,
+    commit,
+    approve,
+    state,
+    events,
+    delivery,
+    session,
+    plan,
+    execute,
+  };
 }
 
 it('uses the legacy approved setup by default and opts into v3 only by explicit version', async () => {
@@ -422,4 +450,98 @@ it('verifies a risk Multi-WP Goal only on its green integration assessment', asy
   });
   expect(outcome.calls).toEqual(['auth']);
   expect(p.state()).toMatchObject({ status: 'verified', verifiedCommit: integration });
+});
+
+it('refuses lead commit for a risk Goal needing tests when its pinned setup cannot lock them', async () => {
+  // The approval below is appended as an older build would have; `goal approve` itself refuses such a pin.
+  const p = await fixture({ tested: true, setupTests: false });
+  await expect(p.approve('--setup-version', '2')).rejects.toThrow(/requires tests\.paths/);
+  await p.session(async ({ journal }) => {
+    journal.append(
+      newEvent(spec.id, 'risk-goal-approved', {
+        appetite: { size: 'M', maxWallMinutes: 240, maxAttempts: 3, overrun: 'ask' },
+        setupVersion: 2,
+        risk: { level: 'normal', reason: 'No risk proposal; normal is the default' },
+        by: 'human',
+      }),
+    );
+    p.plan(journal);
+  });
+  await expect(p.invoke('lead', 'commit', spec.id)).rejects.toThrow(
+    /GOAL-001 is a risk Goal with criteria that need locked tests, but its pinned setup v2 declares no tests/,
+  );
+  expect(p.state()?.status).toBe('planned');
+});
+
+it('locks risk tests through apos tests submit, then closes and post-merges on the exact commits', async () => {
+  const p = await fixture({ tested: true });
+  await p.approve('--setup-version', '2');
+  await p.session(async ({ journal }) => p.plan(journal));
+  await p.invoke('lead', 'commit', spec.id);
+  expect(p.state()?.status).toBe('testing');
+
+  // The tester's commit: the locked test, red on the base, and its map.
+  p.git('checkout', '-q', '--detach', p.base);
+  p.write('tests/acceptance.txt', 'expects one\n');
+  p.write(
+    `.apos/goals/${spec.id}/tests.json`,
+    JSON.stringify([{ acceptanceId: 'AC-1', part: 'app', layer: 'L2', testIds: ['fixture::one'] }]),
+  );
+  const lockCommit = p.commit('acceptance tests');
+  await p.invoke('tests', 'submit', spec.id, '--commit', lockCommit, '--by', 'fixture-tester');
+  expect(p.output.filter(line => /refused|^  /.test(line))).toEqual([]);
+  expect(process.exitCode ?? 0).toBe(0);
+  expect(p.state()).toMatchObject({
+    status: 'executing',
+    testLock: { commit: lockCommit, map: [{ acceptanceId: 'AC-1', testIds: ['fixture::one'] }] },
+  });
+
+  const head = p.delivery('src/auth/policy.txt', 'changed\n', lockCommit);
+  const submitted = await p.session(({ submit }) => submit('WP-MAIN', head));
+  expect(submitted.gate?.result).toBe('green');
+  expect(p.state()).toMatchObject({ status: 'verified', verifiedCommit: head });
+
+  // Close: only the tool the diff asks for, and the locked proof runs again on the verified commit.
+  const close = await p.session(async ({ journal, gate }) => {
+    writeFileSync(p.log, '');
+    const report = gate.runClose(spec.id, p.repo, sourceDigestOf(journal));
+    return { report, calls: readFileSync(p.log, 'utf8').trim().split('\n').filter(Boolean) };
+  });
+  expect(close.report?.result).toBe('green');
+  expect(close.calls).toEqual(['auth']);
+  expect(close.report).toMatchObject({
+    phase: 'close',
+    deliveryCommit: head,
+    baseCommit: lockCommit,
+    riskAssessment: { phase: 'close', tags: ['auth'], tools: ['system.L5.auth'] },
+  });
+  expect(close.report?.layers?.runs).toContainEqual(expect.objectContaining({ part: 'app', layer: 'L2' }));
+  expect(close.report?.checks).toContainEqual(
+    expect.objectContaining({ checkId: 'app.L2.acceptance', status: 'pass' }),
+  );
+
+  // Post-merge: the merge commit, judged against its first parent (the target head the merge was made on).
+  p.git('checkout', '-q', 'main');
+  p.write('docs/other.md', 'target moved\n');
+  const targetHead = p.commit('target moves on');
+  const post = await p.session(async ({ journal, gate, confirm }) => {
+    const merges = new MergeService(journal);
+    merges.authorize(spec.id, 'main', 'fixture-human', journal.getGoal(spec.id)?.closeGate?.gateId);
+    const mergeCommit = merges.merge(spec.id, p.repo, head, 'main');
+    // The post-merge gate reruns every check, the manual one included, on the merge commit.
+    confirm(mergeCommit);
+    writeFileSync(p.log, '');
+    const report = gate.runPostMerge(spec.id, p.repo);
+    return { mergeCommit, report, calls: readFileSync(p.log, 'utf8').trim().split('\n').filter(Boolean) };
+  });
+  expect(p.git('rev-parse', `${post.mergeCommit}^1`)).toBe(targetHead);
+  expect(post.report).toMatchObject({
+    phase: 'post-merge',
+    deliveryCommit: post.mergeCommit,
+    baseCommit: targetHead,
+    result: 'green',
+    riskAssessment: { phase: 'post-merge', tags: ['auth'], tools: ['system.L5.auth'] },
+  });
+  expect(post.calls).toEqual(['auth']);
+  expect(p.state()?.postMergeGate?.deliveryCommit).toBe(post.mergeCommit);
 });

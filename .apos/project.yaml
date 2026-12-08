@@ -1,1 +1,267 @@
-schemaVersion: 1
+# APOS setup of the APOS repo itself. Schema and workflow: docs/setup.md and docs/catalog.md.
+# One part (the repo root, TypeScript). Layers:
+#   L0 static checks (tsc, eslint, prettier, dependency-cruiser, skills copy)
+#   L1 unit tests: every vitest file except src/e2e/**, *.acceptance.test.ts and the Chromium UI tests
+#   L2 acceptance: the fast end-to-end CLI flows in src/e2e/** plus every *.acceptance.test.ts a Tester locks
+#   L3 slow end-to-end flows, the packaged artifact and the benchmark harness tests
+#   L4 Chromium UI tests (src/ui); they need APOS_UI_CHROME (or CHROME_PATH) in the environment that runs APOS
+# The UI tests run only when a diff touches src/ui/** (triggers below), never by default.
+schemaVersion: 3
+parts:
+  apos:
+    root: .
+    stack: typescript
+    layers:
+      L0:
+        - id: tsc
+          command: npx tsc --noEmit
+          format: exit
+        - id: eslint
+          command: npx eslint .
+          format: exit
+        - id: prettier
+          command: npx prettier --check .
+          format: exit
+        - id: depcruise
+          command: npx depcruise src --config .dependency-cruiser.cjs
+          format: exit
+        - id: skills
+          command: node scripts/promote-skills.mjs --check
+          format: exit
+      L1:
+        - id: vitest
+          command: npx vitest run --reporter=default --reporter=junit --outputFile.junit={report} --exclude "src/e2e/**" --exclude "**/*.acceptance.test.ts" --exclude "src/ui/*-browser.test.ts" --exclude "src/ui/*-review-regressions.test.ts" --exclude "src/ui/layout-return-review.test.ts"
+          format: junit
+          runOne: npx vitest run "{classname}" --reporter=junit --outputFile={report} -t "^{name|spaced|regex}$"
+      L2:
+        - id: acceptance
+          command: npx vitest run src/e2e acceptance.test --reporter=default --reporter=junit --outputFile.junit={report} --exclude "src/e2e/demo.test.ts" --exclude "src/e2e/layers-multi.test.ts" --exclude "src/e2e/locked-flow.test.ts" --exclude "src/e2e/review-flow.test.ts" --exclude "src/e2e/mutation-flow.test.ts" --exclude "src/e2e/layers-flow.test.ts"
+          format: junit
+          runOne: npx vitest run "{classname}" --reporter=junit --outputFile={report} -t "^{name|spaced|regex}$"
+      L3:
+        - id: flows
+          command: npx vitest run src/e2e/layers-multi.test.ts src/e2e/locked-flow.test.ts src/e2e/review-flow.test.ts src/e2e/mutation-flow.test.ts src/e2e/layers-flow.test.ts --reporter=default --reporter=junit --outputFile.junit={report}
+          format: junit
+          runOne: npx vitest run "{classname}" --reporter=junit --outputFile={report} -t "^{name|spaced|regex}$"
+        - id: demo
+          command: npx vitest run src/e2e/demo.test.ts --reporter=default --reporter=junit --outputFile.junit={report}
+          format: junit
+          runOne: npx vitest run "{classname}" --reporter=junit --outputFile={report} -t "^{name|spaced|regex}$"
+        - id: package
+          command: npm run test:package
+          format: exit
+        - id: bench
+          command: npm run build && node --test --test-reporter=junit --test-reporter-destination={report} benchmark/*.test.mjs
+          format: junit
+      L4:
+        - id: chromium
+          command: npx vitest run browser.test review-regressions.test layout-return-review.test --reporter=default --reporter=junit --outputFile.junit={report}
+          format: junit
+          runOne: npx vitest run "{classname}" --reporter=junit --outputFile={report} -t "^{name|spaced|regex}$"
+    needsHuman:
+      - package.json
+      - package-lock.json
+      - tsconfig*.json
+      - eslint.config.*
+      - vitest.config.*
+      - .dependency-cruiser.cjs
+      - .prettierrc.json
+      - .prettierignore
+      - .gitattributes
+      - .github/**
+    forbid:
+      - \b(?:it|test|describe)\.(?:skip|only|todo|fails)\b
+      - \b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(
+      - '@ts-(?:ignore|nocheck)'
+      - eslint-disable
+    tests:
+      paths:
+        - '**/*.test.ts'
+        - '**/*.test-support.ts'
+        - '**/__snapshots__/**'
+        - src/e2e/**
+      infra:
+        - vitest.config.*
+        - src/test-setup.ts
+        - tsconfig*.json
+      assertPatterns:
+        - \bexpect\s*\(
+        - \bassert(?:\.\w+)?\s*\(
+        - \bexpectTypeOf\s*\(
+      notImplementedPatterns:
+        - '[Nn]ot implemented'
+        - NotImplemented
+        - 'TODO: implement'
+      loadErrorPatterns:
+        - Failed to load
+        - Cannot find module
+        - Failed to resolve import
+        - SyntaxError
+        - Transform failed
+        - Unhandled Error
+      noTestsExitCodes: []
+      noTestsPatterns:
+        - No test files found
+      entryRule:
+        importPatterns:
+          - ^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+['"]([^'"]+)['"]
+          - ^\s*\}\s*from\s+['"]([^'"]+)['"]
+          - ^\s*import\s+['"]([^'"]+)['"]
+        allowImports:
+          - ^vitest$
+          - '^node:'
+          - ^@vitest/
+        moduleSeparator: /
+        moduleFiles:
+          - '{path}.ts'
+          - '{path}.tsx'
+          - '{path}/index.ts'
+        stripExtension: \.(?:js|jsx|ts|tsx|mjs|cjs)$
+    manifests:
+      - package.json
+      - package-lock.json
+floor:
+  submit: [L0, L1, L2]
+  integrate: [L1, L2, L3]
+  close: [L0, L1, L2, L3]
+triggers:
+  - when:
+      changed: ['src/ui/**']
+    at: submit
+    run: [apos.L4]
+  - when:
+      changed: ['src/ui/**']
+    at: integrate
+    run: [apos.L4]
+  - when:
+      changed: ['src/ui/**']
+    at: close
+    run: [apos.L4]
+riskPolicy:
+  # A diff made only of these is light; anything else is at least normal.
+  lightPaths:
+    - docs/**
+    - README.md
+    - bugs.md
+    - report.md
+  # Tier minimums on top of the floor. The slow flows run at integrate and close, never at submit: submit stays at
+  # the floor (L0 L1 L2), which already holds every unit test of the sensitive areas.
+  minimums:
+    high:
+      integrate: [apos.L3.flows]
+      close: [apos.L3.flows, apos.L3.package]
+  # A high tag must name a check at submit. It names a cheap exit-code tool on purpose: a test tool named here is judged
+  # without the base (a failing locked test of another package, or one skipped test, would block a Multi-WP submit).
+  tags:
+    journal-state:
+      tier: high
+      checks:
+        submit: [apos.L0.tsc]
+        integrate: [apos.L3.flows]
+        close: [apos.L3.flows, apos.L3.package]
+    gate-rules:
+      tier: high
+      checks:
+        submit: [apos.L0.tsc]
+        integrate: [apos.L3.flows]
+        close: [apos.L3.flows]
+    human-approval:
+      tier: high
+      checks:
+        submit: [apos.L0.tsc]
+        integrate: [apos.L3.flows]
+        close: [apos.L3.flows, apos.L3.package]
+    setup-schema:
+      tier: normal
+      checks:
+        integrate: [apos.L3.flows, apos.L3.package]
+        close: [apos.L3.flows, apos.L3.package]
+    # build-config and test-infra stay high: the schema requires the tag of the needsHuman and testInfra signals to be high.
+    build-config:
+      tier: high
+      checks:
+        submit: [apos.L3.package]
+        integrate: [apos.L3.package, apos.L3.bench]
+        close: [apos.L3.package, apos.L3.bench]
+    test-infra:
+      tier: high
+      checks:
+        submit: [apos.L0.tsc]
+        integrate: [apos.L3.flows]
+        close: [apos.L3.flows]
+  rules:
+    - id: journal-state
+      tags: [journal-state]
+      when:
+        paths:
+          - src/store/**
+          - src/domain/event-stream.ts
+          - src/domain/legacy-events.ts
+          - src/domain/unknown-events.ts
+          - schemas/events-v1.schema.json
+    - id: gate-rules
+      tags: [gate-rules]
+      when:
+        paths:
+          - src/domain/transitions.ts
+          - src/domain/transition-policy.ts
+          - src/domain/gate.ts
+          - src/domain/gate-logs.ts
+          - src/domain/layer-plan.ts
+          - src/domain/layer-verdict.ts
+          - src/domain/layers.ts
+          - src/domain/close-gate.ts
+          - src/domain/integration-gate.ts
+          - src/domain/test-lock.ts
+          - src/domain/risk-*.ts
+          - src/app/gate-*.ts
+          - src/app/layer-gate*.ts
+          - src/app/layer-runner.ts
+          - src/app/*-gate.ts
+          - src/app/test-lock*.ts
+          - src/app/risk-*.ts
+          - src/app/close-*.ts
+          - src/app/integration*.ts
+          - src/app/merge.ts
+          - src/app/package-service.ts
+          - src/app/post-merge-*.ts
+          - src/app/shell-executor.ts
+          - src/app/verification.ts
+          - src/domain/exceptions.ts
+          - src/domain/results/**
+    - id: human-approval
+      tags: [human-approval]
+      when:
+        paths:
+          - src/cli/**/*approval*
+          - src/cli/human-confirm.ts
+          - src/cli/context.ts
+          - src/cli/commands/goal.ts
+          - src/cli/commands/outcome.ts
+          - src/cli/commands/package.ts
+          - src/cli/commands/bug.ts
+          - src/cli/commands/hotfix.ts
+          - src/cli/commands/maintenance.ts
+          - src/cli/commands/setup-flow.ts
+          - src/cli/commands/checks.ts
+          - src/app/exceptions.ts
+          - src/app/setup-approve.ts
+    - id: setup-schema
+      tags: [setup-schema]
+      when:
+        paths:
+          - src/domain/project-setup.ts
+          - src/domain/setup-*.ts
+          - src/domain/risk-policy.ts
+          - src/domain/catalog.ts
+          - src/domain/entry-rule.ts
+          - src/app/setup-*.ts
+          - src/app/pinned-setup.ts
+          - src/app/catalog-loader.ts
+          - src/cli/setup-draft-guard.ts
+          - src/cli/commands/setup.ts
+          - catalog/**
+          - schemas/**
+  signals:
+    needsHuman: build-config
+    testInfra: test-infra

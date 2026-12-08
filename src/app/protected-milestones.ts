@@ -11,6 +11,7 @@ export function untrustedProtectedFiles(
   repo: string,
   head: string,
   changed: string[],
+  options?: { verifyLockedMapMode?: boolean },
 ): string[] {
   const milestones = store.getGoal(goalId)?.publishedDocuments ?? [];
   const lock = store.getGoal(goalId)?.testLock;
@@ -20,19 +21,29 @@ export function untrustedProtectedFiles(
       try {
         const same = (commit: string) =>
           execFileSync('git', ['-C', repo, 'rev-parse', `${commit}:${path}`], { encoding: 'utf8' });
-        return same(head) !== same(lock.commit);
+        if (same(head) !== same(lock.commit)) return true;
+        if (!options?.verifyLockedMapMode) return false;
+        const mode = (commit: string) =>
+          execFileSync('git', ['-C', repo, '--literal-pathspecs', 'ls-tree', commit, '--', path], {
+            encoding: 'utf8',
+          }).split(' ')[0];
+        const headMode = mode(head);
+        return !headMode || headMode !== mode(lock.commit);
       } catch {
         return true;
       }
     }
-    const milestone = [...milestones].reverse().find(item => item.files[path]);
+    const milestone = [...milestones].reverse().find(item => Object.hasOwn(item.files, path));
     if (!milestone) return true;
     try {
       const blob = execFileSync('git', ['-C', repo, 'show', `${head}:${path}`]);
       const hash = createHash('sha256').update(blob).digest('hex');
       const mode = (commit: string) =>
-        execFileSync('git', ['-C', repo, 'ls-tree', commit, '--', path], { encoding: 'utf8' }).split(' ')[0];
-      return hash !== milestone.files[path] || mode(head) !== mode(milestone.commit);
+        execFileSync('git', ['-C', repo, '--literal-pathspecs', 'ls-tree', commit, '--', path], {
+          encoding: 'utf8',
+        }).split(' ')[0];
+      const headMode = mode(head);
+      return hash !== milestone.files[path] || !headMode || headMode !== mode(milestone.commit);
     } catch {
       return true;
     }

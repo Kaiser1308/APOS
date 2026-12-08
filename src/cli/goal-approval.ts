@@ -4,6 +4,23 @@ import { proofToolProblems } from '../domain/proof-tools.js';
 import type { ProjectJournal } from '../store/journal.js';
 import type { CliContext } from './context.js';
 import { pinnedSetupOf } from './test-lock-wiring.js';
+import { riskApproval } from '../domain/risk-approval.js';
+
+export function latestLegacySetupVersion(ctx: CliContext, journal: ProjectJournal): number | undefined {
+  for (const approval of [...journal.setupHistory().approvals].reverse()) {
+    const setup = pinnedSetupOf(ctx, journal, approval.version);
+    if (setup?.schemaVersion === 2) return approval.version;
+  }
+  return undefined;
+}
+
+export function approvalRisk(ctx: CliContext, journal: ProjectJournal, id: string, version: number | undefined) {
+  const setup = pinnedSetupOf(ctx, journal, version);
+  if (setup?.schemaVersion !== 3) return undefined;
+  const state = journal.getGoal(id);
+  if (!state) throw new UserError(`Goal not found: ${id}`);
+  return riskApproval(state.spec, setup);
+}
 
 /**
  * The checks `goal approve` and `bug approve` share, run before anything is written: which approved setup the Goal is
@@ -19,14 +36,32 @@ export function approvalSetupVersion(
 ): number | undefined {
   const approvals = journal.setupHistory().approvals;
   let setupVersion: number | undefined;
-  if (requested === 'latest') setupVersion = approvals.at(-1)?.version;
-  else {
+  if (requested === 'latest') {
+    // Risk policy is opt-in, but defaulting past a newer risk setup would pin an older policy, or none, without a word.
+    const newest = approvals.reduce<(typeof approvals)[number] | undefined>(
+      (top, item) => (!top || item.version > top.version ? item : top),
+      undefined,
+    );
+    setupVersion = latestLegacySetupVersion(ctx, journal);
+    // Only a Goal that can carry a risk policy is asked (hotfix and maintenance have no --setup-version and stay legacy).
+    const goal = journal.getGoal(id)?.spec;
+    const riskEligible = !!goal && (!goal.kind || goal.kind === 'feature' || goal.kind === 'bugfix') && !goal.hotfixOf;
+    if (riskEligible && newest && pinnedSetupOf(ctx, journal, newest.version)?.schemaVersion === 3)
+      throw new UserError(
+        `The newest approved setup v${newest.version} is a risk setup: choose --setup-version ${newest.version} to use the risk policy, or ${
+          setupVersion === undefined
+            ? 'approve a legacy setup to pin one'
+            : `--setup-version ${setupVersion} for the legacy setup`
+        }`,
+      );
+  } else {
     setupVersion = Number(requested);
     if (!approvals.some(item => item.version === setupVersion))
       throw new UserError(
         `Setup version ${requested} was never approved (approved: ${approvals.map(item => item.version).join(', ') || 'none'})`,
       );
   }
+  approvalRisk(ctx, journal, id, setupVersion);
   for (const flag of flagList)
     if (!FLAG_PATTERN.test(flag)) throw new UserError(`--flag ${flag}: a flag is a word (letters, digits, - and _)`);
   // Mutation needs a tool: a flag that switches nothing on would look like a guarantee that is not there.

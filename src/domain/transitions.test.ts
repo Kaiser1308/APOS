@@ -306,3 +306,12 @@ describe('a bugfix Goal revision', () => {
     expect(() => applyEvent(drafted(), event('goal-revised', more))).toThrow(/exactly one/);
   });
 });
+
+it('folds one risk activation atomically and retains its approved proposal and pin', () => {
+  const risk = { level: 'high', reason: 'authorization impact', tags: ['auth'] };
+  const draft = applyEvent(undefined, event('goal-drafted', { ...spec, risk }));
+  const activated = applyEvent(draft, event('risk-goal-approved', { ...approval, setupVersion: 2, risk }));
+  expect(activated).toMatchObject({ status: 'approved', setupVersion: 2, risk, approvedGoalVersion: 1 });
+  expect(activated.spec.risk).toEqual(risk);
+  expect(() => applyEvent(start(), event('risk-goal-approved', { ...approval, risk }))).toThrow(/setupVersion/);
+});

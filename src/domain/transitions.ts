@@ -7,9 +7,11 @@ import {
   parseAppetite,
   parseExecutionProposal,
   parseGoalSpec,
+  riskProposalSchema,
   type Appetite,
   type ExecutionProposal,
   type GoalSpec,
+  type RiskProposal,
 } from './contracts.js';
 import { BUG_APPROVE_VIA } from './bugfix.js';
 import { MAINT_APPROVE_VIA } from './maintenance.js';
@@ -31,12 +33,14 @@ import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './t
 import { applySoloHowActivation } from './solo-how-activation.js';
 import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
+import { assertRiskIntegrationEvidence, assertRiskTestingPhase } from './risk-invariants.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
 export const GOAL_EVENT_TYPES = [
   'goal-drafted',
   'documents-published',
   'goal-approved',
+  'risk-goal-approved',
   'goal-selected',
   'goal-revised',
   'proposal-drafted',
@@ -143,6 +147,7 @@ export type GoalState = {
   approvedGoalVersion?: number;
   /** The approved setup version this Goal was pinned to at `goal approve`; absent = no setup, guarantees that depend on one are off. */
   setupVersion?: number;
+  risk?: RiskProposal;
   /** Flags the Human added at `goal approve --flag` (`mutation`): they come on top of the ones in the Goal document. */
   flags?: string[];
   /** The layers the setup this Goal is pinned to had no tests in (it was approved with `--baseline-missing`): the Goal is low assurance. */
@@ -342,7 +347,8 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
   }
   requireThat(state.status !== 'closed' && state.status !== 'stopped', 'Goal is terminal');
   switch (event.type) {
-    case 'goal-approved': {
+    case 'goal-approved':
+    case 'risk-goal-approved': {
       requireThat(state.status === 'draft', 'Goal not awaiting approval');
       const blockers = goalApprovalBlockers(state.spec);
       requireThat(!blockers.length, `Goal not approvable: ${blockers.join('; ')}`);
@@ -354,10 +360,14 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
             via?: unknown;
             confirmation?: unknown;
             baselineMissing?: unknown;
+            risk?: unknown;
           }
         | undefined;
       requireThat(data?.appetite, 'Goal approval must include the Human-approved appetite');
       const setupVersion = data?.setupVersion;
+      if (event.type === 'risk-goal-approved')
+        requireThat(setupVersion !== undefined, 'Risk Goal approval requires setupVersion');
+      const risk = event.type === 'risk-goal-approved' ? riskProposalSchema.parse(data?.risk) : undefined;
       requireThat(
         setupVersion === undefined || (Number.isInteger(setupVersion) && (setupVersion as number) > 0),
         'Goal approval setupVersion must be a positive integer',
@@ -385,6 +395,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
           : {}),
         ...(data?.via === MAINT_APPROVE_VIA ? { maintenanceApproval: confirmationOf(data.confirmation) } : {}),
         approvedGoalVersion: state.spec.version,
+        ...(risk ? { risk } : {}),
         appetite: parseAppetite(data?.appetite),
         ...(setupVersion === undefined ? {} : { setupVersion: setupVersion as number }),
       };
@@ -512,6 +523,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         );
       // The Lead's commit decides whether a tester goes first; old logs carry no such flag and replay as executing.
       const testing = (event.data as { testing?: unknown } | undefined)?.testing === true;
+      assertRiskTestingPhase(state, testing);
       return {
         ...state,
         proposalApprovedVersion: state.proposal.version,
@@ -618,6 +630,7 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
       requireThat(!multi || state.integration, 'Integrated Multi-WP evidence required');
       requireThat(multi || allGreen(state), 'The Solo package must be green');
       const commit = (event.data as { deliveryCommit?: string } | undefined)?.deliveryCommit;
+      assertRiskIntegrationEvidence(state, commit);
       return { ...state, status: 'verified', ...(commit ? { verifiedCommit: commit } : {}) };
     }
     case 'merge-authorized': {

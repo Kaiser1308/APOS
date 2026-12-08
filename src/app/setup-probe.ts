@@ -54,7 +54,7 @@ const signature = (tests: TestOutcome[]) =>
  */
 export async function probeSetup(repo: string, commit: string, deps: ProbeDeps): Promise<ProbeReport> {
   const parsed = parseProjectSetup(setupTextAt(repo, commit), deps.codec);
-  if (parsed.version !== 2) throw new UserError(`${SETUP_FILE} at ${commit} is not a v2 setup: nothing to probe`);
+  if (parsed.version === 1) throw new UserError(`${SETUP_FILE} at ${commit} is not a v2 setup: nothing to probe`);
   const executor = deps.executor ?? new ShellExecutor();
   const workspaces = deps.workspaces ?? new GitWorktreeFactory({ executor });
   const timeoutMs = deps.timeoutMs ?? 600_000;

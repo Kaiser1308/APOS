@@ -9,6 +9,7 @@ import { GitCommitInspector } from '../app/integration.js';
 import type { ProjectJournal } from '../store/journal.js';
 import type { CliContext } from './context.js';
 import { pinnedSetupOf } from './test-lock-wiring.js';
+import { latestLegacySetupVersion } from './goal-approval.js';
 
 /** The sample Solo plan of `lead propose --characterize --goal <id>`: read from the Goal and its pinned setup, nothing invented. */
 export function characterizePlan(
@@ -37,7 +38,7 @@ export function characterizePlan(
 export function refactorApprovalProblems(ctx: CliContext, journal: ProjectJournal, state: GoalState): string[] {
   if (goalKind(state.spec) !== 'refactor') return [];
   const problems: string[] = [];
-  if (!journal.setupHistory().approvals.length)
+  if (latestLegacySetupVersion(ctx, journal) === undefined)
     problems.push(
       'a refactor is held to the tests a characterize Goal locked through the setup: approve a setup first',
     );

@@ -20,6 +20,7 @@ import type { ProjectSetup } from '../../domain/project-setup.js';
 import type { ProjectJournal } from '../../store/journal.js';
 import { withGateLease } from '../../store/lease.js';
 import { bugCheckOf } from '../bug-check.js';
+import { latestLegacySetupVersion } from '../goal-approval.js';
 import { approveInOneGo } from '../combined-approval.js';
 import { hotfixRange } from '../hotfix-commit.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
@@ -80,7 +81,7 @@ export function registerHotfix(ctx: CliContext): void {
         const range = hotfixRange(repo(), flags.commit, flags.before);
         const twin = journal.listGoals().find(item => item.spec.hotfixOf?.commit === range.commit);
         if (twin) throw new UserError(`hotfix ${range.commit} is already accepted: ${twin.spec.id}`);
-        const setup = pinnedSetupOf(ctx, journal, journal.setupHistory().approvals.at(-1)?.version);
+        const setup = pinnedSetupOf(ctx, journal, latestLegacySetupVersion(ctx, journal));
         const full = said === 3;
         const placed = full
           ? bugCheckOf(ctx, journal, flags)

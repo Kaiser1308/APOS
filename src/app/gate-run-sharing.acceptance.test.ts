@@ -197,6 +197,40 @@ describe('gate run sharing', () => {
   );
 
   it(
+    'AC2 an undeclared external dependency that changes between consumers prevents sharing',
+    async () => {
+      const p = await soloProject({ faults: true });
+      const head = p.commit(implementation);
+      const steady = p.gateOnly(head);
+      p.seam.changeDependencyAfterEveryRun();
+      const changing = p.gateOnly(head);
+      for (const gate of [steady, changing]) {
+        expect(gate.report.result).toBe('green');
+        expect(statuses(gate.report)).toMatchObject({ ...green, 'app.L1.unit': 'pass', 'app.L2.acceptance': 'pass' });
+      }
+      for (const tool of ['unit', 'acceptance'])
+        for (const commit of [head, p.lockCommit])
+          expect(count(changing.runs, tool, commit), `${tool} processes while the dependency changes`).toBe(2);
+      expect(new Set(changing.runs.map(run => run.dependency)).size, 'each process saw another value').toBe(
+        changing.runs.length,
+      );
+      expect(count(steady.runs, 'unit', head), 'unit processes while nothing changes').toBe(1);
+      expect(count(steady.runs, 'unit', p.lockCommit), 'unit processes on the base while nothing changes').toBe(1);
+      expect(count(steady.runs, 'acceptance', p.lockCommit)).toBe(1);
+      for (const commit of [head, p.lockCommit]) {
+        const samples = idsOf(changing.runs, 'unit', commit);
+        const inventory = sourcesOf(changing.report, 'APOS-INVENTORY', changing.runs).filter(id =>
+          samples.includes(id),
+        );
+        const layer = sourcesOf(changing.report, 'app.L1.unit', changing.runs).filter(id => samples.includes(id));
+        expect([inventory.length, layer.length], 'each consumer names its own sample').toEqual([1, 1]);
+        expect(disjoint(inventory, layer)).toBe(true);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     'AC2 a journal change during the gate rejects the report and the next gate runs again',
     async () => {
       const p = await soloProject();
@@ -260,9 +294,11 @@ describe('gate run sharing', () => {
   ])(
     'AC3 a locked tool whose $label sample fails still blocks the package',
     async ({ nth }) => {
-      const p = await soloProject();
-      const head = p.commit({ ...implementation, 'flaky.txt': `acceptance:${nth}\n` });
+      const p = await soloProject({ faults: true });
+      const head = p.commit(implementation);
+      p.seam.failSample('acceptance', head, nth);
       const got = await p.submit(head);
+      expect(p.seam.injected, 'one sample was failed').toHaveLength(1);
       expect(got.result).not.toBe('green');
       expect(statuses(got.report)).toMatchObject(inScope);
       expect(count(got.runs, 'acceptance', head), 'two independent samples').toBeGreaterThanOrEqual(2);
@@ -276,13 +312,16 @@ describe('gate run sharing', () => {
     'AC3 a tool with runs $runs keeps that many independent samples and rejects disagreement',
     async ({ runs }) => {
       const p = await soloProject({
+        faults: true,
         layers: trace => ({
           L1: [trace.tool('unit', 'tests/unit', { shareInGate: true, runs })],
           L2: [trace.tool('acceptance', 'tests/acceptance', { shareInGate: true })],
         }),
       });
-      const head = p.commit({ ...implementation, 'flaky.txt': 'unit:2\n' });
+      const head = p.commit(implementation);
+      p.seam.failSample('unit', head, 2);
       const got = await p.submit(head);
+      expect(p.seam.injected, 'one sample was failed').toHaveLength(1);
       expect(got.result).toBe('unverifiable');
       expect(statuses(got.report)).toMatchObject(inScope);
       expect(checkOf(got.report, 'app.L1.unit')?.status).toBe('unverifiable');
@@ -303,12 +342,16 @@ describe('gate run sharing', () => {
       const head = stable.commit({ 'deps.json': '{"fmt":"2.0.0"}\n' });
       const got = await stable.submit(head);
       expect(got.result).toBe('green');
-      const flaky = await maintenanceProject();
-      const flipped = flaky.commit({ 'deps.json': '{"fmt":"2.0.0"}\n', 'flaky.txt': 'unit:2\n' });
-      const bad = await flaky.submit(flipped);
-      expect(bad.result).toBe('unverifiable');
-      expect(statuses(bad.report)).toMatchObject(inScope);
-      expect(checkOf(bad.report, 'app.L1.unit')?.status).toBe('unverifiable');
+      for (const side of ['delivery', 'base'] as const) {
+        const flaky = await maintenanceProject({ faults: true });
+        const flipped = flaky.commit({ 'deps.json': '{"fmt":"2.0.0"}\n' });
+        flaky.seam.failSample('unit', side === 'base' ? flaky.base : flipped, 2);
+        const bad = await flaky.submit(flipped);
+        expect(flaky.seam.injected, `one ${side} sample was failed`).toHaveLength(1);
+        expect(bad.result, `a ${side} sample that differs`).toBe('unverifiable');
+        expect(statuses(bad.report)).toMatchObject(inScope);
+        expect(checkOf(bad.report, 'app.L1.unit')?.status).toBe('unverifiable');
+      }
       expect(count(got.runs, 'unit', head), 'samples on the delivery').toBe(2);
       expect(count(got.runs, 'unit', stable.base), 'samples on the base').toBe(2);
       for (const commit of [head, stable.base]) {
@@ -467,7 +510,7 @@ describe('gate run sharing', () => {
         expect(side.report.layers).toEqual(before.report.layers);
         expect(statuses(side.report)).toEqual(statuses(before.report));
       }
-      const tools = [...new Set(before.runs.map(run => run.tool))];
+      const tools = [...new Set(before.runs.map(run => run.tool))].sort();
       for (const side of [before, beforeAgain])
         for (const tool of tools)
           expect([count(side.runs, tool, head), count(side.runs, tool, base)], `${tool} without opt in`).toEqual([

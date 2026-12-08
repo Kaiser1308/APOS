@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { runCli } from '../cli.js';
 import { newEvent } from './events.js';
 import { initProject } from './init-project.js';
 import { ToolRunner } from './layer-runner.js';
+import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
 import { AssuranceService } from './assurance-service.js';
 import { GateService } from './gate-service.js';
 import { GitCommitInspector, IntegrationService } from './integration.js';
@@ -20,34 +21,35 @@ import type { GoalState } from '../domain/transitions.js';
 import { ProjectJournal } from '../store/journal.js';
 
 /**
- * Synthetic projects for gate run sharing (GOAL-PERF-001). Every tool is the fake runner of the lock fixtures with one
- * addition: it appends one line per process to a trace file outside the repo, so a test counts real executions. Nothing
- * here reads the setup or the journal of the APOS repo.
+ * Synthetic projects for gate run sharing (GOAL-PERF-001). Nothing here reads the setup or the journal of the APOS repo.
  *
- * A delivery commit steers a tool with a one-line file in the directory the tool runs in:
- * `flaky.txt` = `<tool>:<n>` (the n-th process of that tool on that commit fails), `drop.txt` = `<tool>` (its report
- * loses every test), `hang.txt` = `<tool>` (it never ends), `noreport.txt` = `<tool>` (it writes no report),
- * `exit.txt` = `<tool>` (its report passes but the process exits 1). APOS_SHARING_FAIL=<tool>@<commit> in the environment fails
- * that tool on that commit. These files are inside the paths of every fixture, so APOS-SCOPE stays green.
+ * Every tool is the fake runner of the lock fixtures. Its command names no file outside the checkout and is the same in
+ * every project. To be counted, each process writes `trace.json` next to its own report, in the `runs/<uuid>` directory
+ * the controller made for that execution. The tool only writes that file; it never reads it or any other trace, so the
+ * instrumentation is not an input of the command and decides no verdict.
+ *
+ * What a tool reports follows from the commit and the environment. A delivery commit steers it with a one-line file in
+ * the directory it runs in: `drop.txt` = `<tool>` (its report loses every test), `hang.txt` = `<tool>` (it never ends),
+ * `noreport.txt` = `<tool>` (it writes no report), `exit.txt` = `<tool>` (its report passes but the process exits 1).
+ * These files are inside the paths of every fixture, so APOS-SCOPE stays green. APOS_SHARING_FAIL=<tool>@<commit> fails
+ * that tool on that commit. One independent sample that fails is injected by the harness, not by the tool: see `harness`.
  */
 const PRELUDE = `
 const sharing = (() => {
   const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-  const [report, , tool, trace] = process.argv.slice(2);
+  const [report, , tool, mode] = process.argv.slice(2);
   const says = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '');
   const git = arg => execFileSync('git', ['rev-parse', arg], { encoding: 'utf8' }).trim();
-  let nth = 0;
-  if (trace !== '-') {
-    const commit = git('HEAD'), prefix = git('--show-prefix');
-    fs.appendFileSync(trace, JSON.stringify({ tool, commit, prefix, id: path.basename(path.dirname(report)) }) + '\\n');
-    nth = fs.readFileSync(trace, 'utf8').split('\\n').filter(Boolean).map(line => JSON.parse(line))
-      .filter(run => run.tool === tool && run.commit === commit && run.prefix === prefix).length;
+  if (mode !== 'untraced') {
+    const run = { tool, commit: git('HEAD'), prefix: git('--show-prefix'), id: path.basename(path.dirname(report)) };
+    const dependency = process.env.APOS_SHARING_DEPENDENCY;
+    fs.writeFileSync(path.join(path.dirname(report), 'trace.json'), JSON.stringify({ ...run, dependency }));
   }
   if (says('hang.txt') === tool) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
   return () => {
     let xml = fs.readFileSync(report, 'utf8');
     if (says('drop.txt') === tool) xml = '<testsuite name="s"><testcase classname="other" name="kept"></testcase></testsuite>';
-    if (says('flaky.txt') === tool + ':' + nth || (process.env.APOS_SHARING_FAIL && process.env.APOS_SHARING_FAIL === tool + '@' + git('HEAD')))
+    if (process.env.APOS_SHARING_FAIL && process.env.APOS_SHARING_FAIL === tool + '@' + git('HEAD'))
       xml = xml.replace('"></testcase>', '"><failure message="AssertionError: this sample fails"/></testcase>');
     fs.writeFileSync(report, xml);
     if (says('noreport.txt') === tool) fs.rmSync(report);
@@ -57,7 +59,7 @@ const sharing = (() => {
 `;
 const TRACED_RUNNER = `${PRELUDE}\n${RUNNER}\nsharing();\n`;
 
-export type Run = { tool: string; commit: string; prefix: string; id: string };
+export type Run = { tool: string; commit: string; prefix: string; id: string; dependency?: string };
 type ToolOptions = { shareInGate?: boolean; runs?: number; up?: string };
 type Layers = Record<string, object[]>;
 
@@ -71,6 +73,7 @@ const temp = (prefix: string) => {
 export function cleanSharing(): void {
   delete process.env.APOS_SHARING_FAIL;
   delete process.env.APOS_SHARING_SECRET;
+  delete process.env.APOS_SHARING_DEPENDENCY;
   for (const close of closers.splice(0))
     try {
       close();
@@ -81,32 +84,89 @@ export function cleanSharing(): void {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
-/** The trace of one project. `traced: false` writes no trace at all, for wall measurements without instrumentation. */
-function tracer(traced = true) {
-  const file = traced ? join(temp('apos-share-trace-'), 'runs.jsonl').replaceAll('\\', '/') : '-';
-  if (traced) writeFileSync(file, '');
+const readRun = (dir: string): Run | undefined => {
+  const file = join(dir, 'trace.json');
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Run) : undefined;
+};
+
+/**
+ * The processes of one project, read from outside the tools: what each left in its own run directory. The search is
+ * recursive because the CLI keeps the runs of a gate under `<artifacts>/<goal>/<stage>/runs`.
+ */
+function observer(artifacts: string) {
   const all = (): Run[] =>
-    traced
-      ? readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map(line => JSON.parse(line) as Run)
-      : [];
+    readdirSync(artifacts, { recursive: true, encoding: 'utf8' })
+      .filter(file => basename(file) === 'trace.json')
+      .flatMap(file => readRun(dirname(join(artifacts, file))) ?? []);
+  const mark = () => new Set(all().map(run => run.id));
+  return { all, mark, since: (seen: Set<string>) => all().filter(run => !seen.has(run.id)) };
+}
+
+/** The tool definitions of a setup. `traced: false` leaves no trace at all, for uninstrumented wall measurements. */
+function toolbox(traced = true) {
   const tool = (id: string, tests: string, options: ToolOptions = {}) => {
     const { up = '', ...rest } = options;
-    return { id, command: `node ${up}runner.js {report} ${tests} ${id} "${file}"`, format: 'junit', ...rest };
+    const command = `node ${up}runner.js {report} ${tests} ${id}${traced ? '' : ' untraced'}`;
+    return { id, command, format: 'junit', ...rest };
   };
-  return { tool, all, mark: () => all().length, since: (mark: number) => all().slice(mark) };
+  return { tool };
 }
-type Tracer = ReturnType<typeof tracer>;
+type Toolbox = ReturnType<typeof toolbox>;
+
+/**
+ * The test seam for what one execution sees: the `executor` of a ToolRunner. It starts the real subprocess with the real
+ * shell, then, from outside the tool, may fail the report of one chosen sample (the n-th process of a tool on a commit,
+ * counted in memory here) or change an environment variable that the setup never declared.
+ */
+function harness() {
+  const real = new ShellExecutor();
+  let fault: { tool: string; commit: string; nth: number; seen: number } | undefined;
+  let changing = 0;
+  const injected: string[] = [];
+  const executor: CommandExecutor = {
+    shell: real.shell,
+    run(command, cwd, env, timeoutMs) {
+      const result = real.run(command, cwd, env, timeoutMs);
+      const report = /"([^"]+\/report)"/.exec(command)?.[1];
+      const run = report ? readRun(dirname(report)) : undefined;
+      if (report && run && fault && run.tool === fault.tool && run.commit === fault.commit) {
+        if (++fault.seen === fault.nth) {
+          const xml = readFileSync(report, 'utf8');
+          const failed = xml.replace(
+            '"></testcase>',
+            '"><failure message="AssertionError: this sample fails"/></testcase>',
+          );
+          if (failed === xml) throw new Error(`no passing test to fail in the report of ${run.tool}`);
+          writeFileSync(report, failed);
+          injected.push(run.id);
+        }
+      }
+      if (changing) process.env.APOS_SHARING_DEPENDENCY = `revision-${++changing}`;
+      return result;
+    },
+  };
+  return {
+    executor,
+    /** The ids of the executions whose report was failed. */
+    injected,
+    failSample: (tool: string, commit: string, nth: number) => {
+      fault = { tool, commit, nth, seen: 0 };
+    },
+    changeDependencyAfterEveryRun: () => {
+      changing = 1;
+      process.env.APOS_SHARING_DEPENDENCY = 'revision-1';
+    },
+  };
+}
+type Harness = ReturnType<typeof harness>;
 
 const app = (layers: Layers) => ({ ...setupDocument.parts.app, layers });
 const document = (layers: Layers, parts: Record<string, object> = {}) => ({
   ...setupDocument,
   parts: { app: app(layers), ...parts },
 });
-const STEERING = ['flaky.txt', 'drop.txt', 'hang.txt', 'noreport.txt', 'exit.txt'];
-const eligible = (trace: Tracer, options: ToolOptions = { shareInGate: true }): Layers => ({
+const STEERING = ['drop.txt', 'hang.txt', 'noreport.txt', 'exit.txt'];
+const eligible = (trace: Toolbox, options: ToolOptions = { shareInGate: true }): Layers => ({
   L1: [trace.tool('unit', 'tests/unit', options)],
   L2: [trace.tool('acceptance', 'tests/acceptance', options)],
 });
@@ -151,10 +211,14 @@ export const namesTool = (entry: Record<string, unknown>, tool: string) =>
 export const hasReason = (entry: Record<string, unknown>) =>
   typeof entry.reason === 'string' && entry.reason.trim().length > 0;
 
-type Services = { timeoutMs?: number; loadSetup?: (state: GoalState) => ProjectSetup };
+type Services = { timeoutMs?: number; harness?: Harness; loadSetup?: (state: GoalState) => ProjectSetup };
 type Base = Awaited<ReturnType<typeof testingProject>>;
 function services(p: Pick<Base, 'dir' | 'artifacts' | 'journal' | 'loadSetup'>, options: Services = {}) {
-  const runner = new ToolRunner(p.dir, { artifactRoot: p.artifacts, timeoutMs: options.timeoutMs });
+  const runner = new ToolRunner(p.dir, {
+    artifactRoot: p.artifacts,
+    timeoutMs: options.timeoutMs,
+    ...(options.harness ? { executor: options.harness.executor } : {}),
+  });
   const assurance = new AssuranceService({
     repo: p.dir,
     runner,
@@ -187,34 +251,45 @@ function touchJournal(p: Pick<Base, 'dir' | 'home' | 'goalId'>): void {
 /** A Solo Goal with locked tests, ready for `package submit` through the real services. */
 export async function soloProject(
   options: {
-    layers?: (trace: Tracer) => Layers;
-    parts?: (trace: Tracer) => Record<string, object>;
+    layers?: (trace: Toolbox) => Layers;
+    parts?: (trace: Toolbox) => Record<string, object>;
     files?: Record<string, string>;
     paths?: string[];
     timeoutMs?: number;
     traced?: boolean;
+    /** Run the tools through the test seam, to fail one sample or change a dependency. */
+    faults?: boolean;
   } = {},
 ) {
-  const trace = tracer(options.traced);
+  const trace = toolbox(options.traced);
   const p = await lockedProject({
     setup: document(options.layers?.(trace) ?? eligible(trace), options.parts?.(trace)),
     files: { 'runner.js': TRACED_RUNNER, ...options.files },
     paths: [...(options.paths ?? ['src/**', 'tests/unit/**']), ...STEERING],
   });
-  const { gate, packages } = services(p, { timeoutMs: options.timeoutMs });
+  const seam = options.faults ? harness() : undefined;
+  const { gate, packages } = services(p, { timeoutMs: options.timeoutMs, harness: seam });
+  const observed = observer(p.artifacts);
   const gateOf = () => p.state().packages?.['WP-MAIN']?.gate;
   /** One `package submit`, with the processes it started. */
   const submit = async (head: string) => {
-    const mark = trace.mark();
+    const mark = observed.mark();
     const outcome = await packages.submit(p.goalId, 'WP-MAIN', head, 'worker');
-    return { ...outcome, report: gateOf(), runs: trace.since(mark) };
+    return { ...outcome, report: gateOf(), runs: observed.since(mark) };
   };
-  return { ...p, trace, gate, packages, gateOf, submit, touchJournal: () => touchJournal(p) };
+  /** The same gate without recording it, so one commit can be gated again. */
+  const gateOnly = (head: string) => {
+    const mark = observed.mark();
+    const report = gate.runPackage(p.goalId, 'WP-MAIN', p.dir, head, p.lockCommit);
+    return { report, runs: observed.since(mark) };
+  };
+  const touch = () => touchJournal(p);
+  return { ...p, trace: observed, seam: seam!, gate, packages, gateOf, submit, gateOnly, touchJournal: touch };
 }
 
 /** A maintenance Goal: no tests of its own, and each side of the comparison needs two independent samples. */
-export async function maintenanceProject() {
-  const trace = tracer();
+export async function maintenanceProject(options: { faults?: boolean } = {}) {
+  const trace = toolbox();
   const dir = temp('apos-share-maint-');
   const home = temp('apos-share-home-');
   const artifacts = temp('apos-share-art-');
@@ -284,13 +359,15 @@ export async function maintenanceProject() {
   );
   journal.append(newEvent(goal.id, 'proposal-approved', { by: 'lead' }));
   const loadSetup = (state: GoalState) => loadPinnedSetup(dir, journal.setupHistory(), state.setupVersion, jsonCodec)!;
-  const { packages } = services({ dir, artifacts, journal, loadSetup });
+  const seam = options.faults ? harness() : undefined;
+  const { packages } = services({ dir, artifacts, journal, loadSetup }, { harness: seam });
+  const observed = observer(artifacts);
   const submit = async (head: string) => {
-    const mark = trace.mark();
+    const mark = observed.mark();
     const outcome = await packages.submit(goal.id, 'WP-MAIN', head, 'worker');
-    return { ...outcome, report: journal.getGoal(goal.id)!.packages?.['WP-MAIN']?.gate, runs: trace.since(mark) };
+    return { ...outcome, report: journal.getGoal(goal.id)!.packages?.['WP-MAIN']?.gate, runs: observed.since(mark) };
   };
-  return { base, commit, submit };
+  return { base, commit, submit, seam: seam! };
 }
 
 const second = { ...spec.acceptance[0]!, id: 'AC-2', text: 'subtract works' };
@@ -312,7 +389,7 @@ const workPackage = (id: string, criterion: string, dependencies: string[]) => (
 
 /** A Multi-WP Goal with both packages green through `package submit`, ready for the real integration gate. */
 export async function multiProject() {
-  const trace = tracer();
+  const trace = toolbox();
   const goal = {
     ...spec,
     acceptance: [spec.acceptance[0]!, second],
@@ -339,6 +416,7 @@ export async function multiProject() {
   const locked = await p.service.submit(p.goalId, lockCommit, 'tester');
   if (!locked.ok) throw new Error(`fixture tests were refused: ${locked.problems.join('; ')}`);
   const { gate, packages } = services(p);
+  const observed = observer(p.artifacts);
   p.git('checkout', '-qb', 'worker');
   const first = p.commit({ 'src/impl.txt': 'add\n' }, 'WP-A');
   const deliveredA = await packages.submit(p.goalId, 'WP-A', first, 'a');
@@ -348,9 +426,9 @@ export async function multiProject() {
     throw new Error(`fixture packages are not green: ${[...deliveredA.reasons, ...deliveredB.reasons].join('; ')}`);
 
   const integrate = () => {
-    const mark = trace.mark();
+    const mark = observed.mark();
     const report = gate.run(p.goalId, p.dir, { deliveryCommit: head });
-    return { report, runs: trace.since(mark) };
+    return { report, runs: observed.since(mark) };
   };
   const complete = () =>
     new IntegrationService(p.journal).complete(p.goalId, p.dir, {
@@ -363,7 +441,7 @@ export async function multiProject() {
     p.git('checkout', '-q', 'main');
     p.git('merge', '-q', '--ff-only', lockCommit);
     p.commit({ 'notes.txt': 'the target moved\n' }, 'target change');
-    const mark = trace.mark();
+    const mark = observed.mark();
     const output: string[] = [];
     await runCli(
       ['--repo', p.dir, 'outcome', 'close', p.goalId, '--merge-to', 'main', '--on-behalf', 'fixture', '--json'],
@@ -378,12 +456,12 @@ export async function multiProject() {
     const opened = ProjectJournal.open(p.dir, p.home, newEvent);
     try {
       const state = opened.journal.getGoal(p.goalId)!;
-      return { state, output, runs: trace.since(mark), verified: head };
+      return { state, output, runs: observed.since(mark), verified: head };
     } finally {
       opened.close();
     }
   };
-  return { ...p, lockCommit, head, trace, integrate, complete, closeAndMerge };
+  return { ...p, lockCommit, head, integrate, complete, closeAndMerge };
 }
 
 /**

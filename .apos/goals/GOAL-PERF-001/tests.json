@@ -18,7 +18,8 @@
       "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 parts that run the same command in different roots never share",
       "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 a new gate takes new evidence for the same commit when the environment changed",
       "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 a journal change during the gate rejects the report and the next gate runs again",
-      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 close and post merge gates take new evidence after a shared integration gate"
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 close and post merge gates take new evidence after a shared integration gate",
+      "src/app/gate-run-sharing.acceptance.test.ts::gate run sharing > AC2 an undeclared external dependency that changes between consumers prevents sharing"
     ]
   },
   {

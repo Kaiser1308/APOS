@@ -1,6 +1,6 @@
 # GOAL-PERF-001 v1: Giảm lượt thực thi test trùng trong một gate APOS, giữ kết luận và số lần kiểm tra độc lập cần thiết
 
-Status: approved
+Status: testing
 
 ```json
 {

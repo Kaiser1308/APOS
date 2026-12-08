@@ -107,3 +107,15 @@ it('rejects drive-qualified risk paths', () => {
   invalid.riskPolicy.lightPaths = ['C:/docs/**'];
   expect(() => parseSetupObject(invalid)).toThrow(/repo-relative/);
 });
+
+it('round-trips explicit system paths and rejects malformed repo-relative globs', () => {
+  const value = setup();
+  const valid = { ...value, riskPolicy: { ...value.riskPolicy, systemPaths: ['.apos/**', 'config/*.json'] } };
+  const parsed = parseSetupObject(valid);
+  expect(parsed.version).toBe(3);
+  if (parsed.version !== 3) throw new Error('fixture');
+  expect(parsed.setup.riskPolicy.systemPaths).toEqual(['.apos/**', 'config/*.json']);
+  expect(parseSetupObject(JSON.parse(JSON.stringify(parsed.setup)))).toEqual(parsed);
+  for (const pattern of ['/absolute/**', '../outside/**', 'C:/config/**', 'config\\x', 'config/[ab]'])
+    expect(() => parseSetupObject({ ...valid, riskPolicy: { ...valid.riskPolicy, systemPaths: [pattern] } })).toThrow();
+});

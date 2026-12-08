@@ -13,10 +13,6 @@ export type RiskAssessmentInput = {
   paths: string[];
   proposal: { level: RiskTier; reason: string; tags?: string[] };
   prior?: { tier: RiskTier; tags: string[] };
-  /** Explicit repo-relative glob scopes for shared files outside part roots. */
-  systemPaths?: string[];
-  /** Approved proof references that cover this impact, supplied by the caller. */
-  approvedProofTools?: string[];
 };
 
 const tiers: RiskTier[] = ['light', 'normal', 'high'];
@@ -59,7 +55,7 @@ export function assessRisk(input: RiskAssessmentInput): {
       continue;
     }
     const owners = Object.entries(setup.parts).filter(([, part]) => under(path, part.root));
-    if (!owners.length && !matches(path, input.systemPaths ?? [])) {
+    if (!owners.length && !matches(path, policy.systemPaths ?? [])) {
       problems.push(`path outside configured scopes ${JSON.stringify(path)}`);
       promote('normal');
       continue;
@@ -106,11 +102,10 @@ export function assessRisk(input: RiskAssessmentInput): {
     proposal.level === 'high' &&
     !(proposal.tags ?? []).some(name => {
       const tag = Object.hasOwn(policy.tags, name) ? policy.tags[name] : undefined;
-      return tag && Object.values(tag.checks).some(refs => refs && refs.length > 0);
-    }) &&
-    !input.approvedProofTools?.length
+      return tag?.tier === 'high' && (tag.checks[stage]?.length ?? 0) > 0;
+    })
   )
-    problems.push('high proposal needs a mapped tag or approved proof');
+    problems.push('high proposal needs a high tag with checks at this stage');
   for (const ref of tools) {
     const [scope, layer, ...id] = ref.split('.');
     const layers =

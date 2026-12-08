@@ -40,6 +40,7 @@ const rule = z
 export const riskPolicySchema = z
   .object({
     lightPaths: z.array(glob),
+    systemPaths: z.array(glob).optional(),
     minimums: z.partialRecord(tier, checks),
     tags: z.record(id, z.object({ tier, checks }).strict()),
     rules: z.array(rule),

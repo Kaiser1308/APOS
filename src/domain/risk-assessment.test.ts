@@ -50,7 +50,27 @@ it.each([
     ['system.L2.accept', 'system.L3.integration', 'system.L5.auth.scan', 'system.L5.data'],
   ],
 ])('selects exact checks for %j', (paths, tags, tools) => {
-  expect(assess(paths)).toMatchObject({ tier: 'high', tags, tools, problems: [] });
+  const result = assess(paths);
+  expect(result).toMatchObject({ tier: 'high', tags, tools, problems: [] });
+  const runs = planLayers({
+    setup: { ...setup, floor: { submit: ['L2'] } },
+    stage: 'submit',
+    changed: paths,
+    goalFlags: [],
+    reductions: [],
+    riskTools: result.tools,
+  });
+  expect(
+    runs
+      .filter(run => run.layer === 'L5' && !run.reduced)
+      .map(run => run.tool.id)
+      .sort(),
+  ).toEqual(
+    tools
+      .filter(ref => ref.startsWith('system.L5.'))
+      .map(ref => ref.slice('system.L5.'.length))
+      .sort(),
+  );
 });
 it('keeps risk tool despite a floor reduction while reducing an independent floor tool', () => {
   const runs = planLayers({
@@ -127,7 +147,13 @@ it('preserves raw case, whitespace and newline while rejecting ambiguous paths a
     proposal: { level: 'light' as const, reason: 'test' },
   };
   expect(assessRisk(input).problems).toHaveLength(1);
-  expect(assessRisk({ ...input, systemPaths: ['config/**'] }).problems).toEqual([]);
+  const configured = parseSetupObject({
+    ...isolated,
+    riskPolicy: { ...isolated.riskPolicy, systemPaths: ['config/**'] },
+  });
+  if (configured.version !== 3) throw new Error('fixture');
+  expect(assessRisk({ ...input, setup: configured.setup }).problems).toEqual([]);
+  expect(assessRisk({ ...input, setup: configured.setup, paths: ['elsewhere/file'] }).problems).toHaveLength(1);
 });
 it('reports unknown tags and tools, including prototype-looking tag names', () => {
   const bad = {
@@ -146,4 +172,26 @@ it('reports unknown tags and tools, including prototype-looking tag names', () =
     'risk tag constructor is not defined',
     'risk tool system.L5.missing is not defined',
   ]);
+});
+
+it('requires a declared high proposal tag with checks applicable at this stage', () => {
+  const base = { setup, stage: 'submit' as const, kind: 'feature', flags: [], paths: ['docs/a'] };
+  expect(assessRisk({ ...base, proposal: { level: 'high', reason: 'test', tags: ['auth'] } }).problems).toEqual([]);
+  const low = {
+    ...setup,
+    riskPolicy: {
+      ...setup.riskPolicy,
+      tags: { ...setup.riskPolicy.tags, low: { tier: 'normal' as const, checks: { submit: ['system.L2.accept'] } } },
+    },
+  };
+  expect(
+    assessRisk({ ...base, setup: low, proposal: { level: 'high', reason: 'test', tags: ['low'] } }).problems,
+  ).not.toEqual([]);
+  expect(
+    assessRisk({
+      ...base,
+      proposal: { level: 'high', reason: 'test' },
+      ...{ approvedProofTools: ['system.L5.auth.scan'] },
+    }).problems,
+  ).not.toEqual([]);
 });

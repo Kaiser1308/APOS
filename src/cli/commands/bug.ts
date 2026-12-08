@@ -51,11 +51,22 @@ export function registerBug(ctx: CliContext): void {
     .option('--appetite <S|M|L>', 'size of the work', BUG_APPETITE.size)
     .option('--minutes <n>', 'wall minutes from select to verified', String(BUG_APPETITE.maxWallMinutes))
     .option('--attempts <n>', 'red gates one package may have', String(BUG_APPETITE.maxAttempts))
+    .option('--setup-version <n|latest>', 'approved setup version', 'latest')
     .option('--flag <name>', 'switch a setup tool on for this Goal (mutation, perf); repeatable', collect, [])
     .option(ON_BEHALF_FLAGS, ON_BEHALF_HELP)
     .description('Human: gate A, the appetite and gate B in one go (small, 60 minutes, 3 attempts unless said)')
     .action(
-      (id: string, flags: { appetite: string; minutes: string; attempts: string; flag: string[]; onBehalf?: string }) =>
+      (
+        id: string,
+        flags: {
+          appetite: string;
+          minutes: string;
+          attempts: string;
+          flag: string[];
+          onBehalf?: string;
+          setupVersion: string;
+        },
+      ) =>
         withJournalAsync(async journal => {
           const { setupVersion, message } = await approveInOneGo(ctx, journal, {
             id,
@@ -68,6 +79,7 @@ export function registerBug(ctx: CliContext): void {
               overrun: BUG_APPETITE.overrun,
             },
             flags: flags.flag,
+            setupVersion: flags.setupVersion,
             onBehalf: flags.onBehalf,
           });
           write(message);

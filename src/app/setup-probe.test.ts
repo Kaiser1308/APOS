@@ -582,7 +582,35 @@ describe('approving a probed setup', () => {
 it('probes and approves v3 at the exact commit and loads its pinned YAML after checkout changes', async () => {
   const { dir, git } = await repoWith({ L0: [{ id: 'lint', command: 'true', format: 'exit' }] });
   const markerDir = temp('apos-risk-markers-');
-  const yaml = `schemaVersion: 3\r\nparts:\r\n  app:\r\n    root: .\r\n    layers: {}\r\nsystem:\r\n  L5:\r\n    - { id: auth-scan, command: 'printf auth > ${markerDir}/auth', format: exit }\r\n    - { id: data-scan, command: 'printf data > ${markerDir}/data', format: exit }\r\nriskPolicy:\r\n  lightPaths: [docs/**]\r\n  minimums: {}\r\n  tags:\r\n    auth: { tier: high, checks: { submit: [system.L5.auth-scan] } }\r\n    migration: { tier: high, checks: { close: [system.L5.data-scan] } }\r\n  rules:\r\n    - { id: auth, tags: [auth], when: { paths: [src/auth/**] } }\r\n    - { id: migration, tags: [migration], when: { paths: [migrations/**] } }\r\n  signals: {}\r\n`;
+  writeFileSync(
+    join(dir, 'risk-markers.cjs'),
+    `require('node:fs').writeFileSync(require('node:path').join(${JSON.stringify(markerDir)}, process.argv[2]), process.argv[2]);\n`,
+  );
+  const yaml = yamlCodec
+    .stringify({
+      schemaVersion: 3,
+      parts: { app: { root: '.', layers: {} } },
+      system: {
+        L5: [
+          { id: 'auth-scan', command: 'node risk-markers.cjs auth', format: 'exit' },
+          { id: 'data-scan', command: 'node risk-markers.cjs data', format: 'exit' },
+        ],
+      },
+      riskPolicy: {
+        lightPaths: ['docs/**'],
+        minimums: {},
+        tags: {
+          auth: { tier: 'high', checks: { submit: ['system.L5.auth-scan'] } },
+          migration: { tier: 'high', checks: { close: ['system.L5.data-scan'] } },
+        },
+        rules: [
+          { id: 'auth', tags: ['auth'], when: { paths: ['src/auth/**'] } },
+          { id: 'migration', tags: ['migration'], when: { paths: ['migrations/**'] } },
+        ],
+        signals: {},
+      },
+    })
+    .replace(/\n/g, '\r\n');
   git('config', 'core.autocrlf', 'false');
   writeFileSync(join(dir, '.apos', 'project.yaml'), yaml);
   git('add', '-A');

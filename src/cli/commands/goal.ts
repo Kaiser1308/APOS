@@ -13,7 +13,7 @@ import { lockSummary } from '../lock-summary.js';
 import { buildAssuranceReport, renderAssuranceText } from '../../domain/assurance-report.js';
 import { hotfixRows, unprovenCount, unprovenLine } from '../../domain/hotfix.js';
 import { pinnedSetupOf } from '../test-lock-wiring.js';
-import { approvalSetupVersion, baselineMissingOf } from '../goal-approval.js';
+import { approvalRisk, approvalSetupVersion, baselineMissingOf } from '../goal-approval.js';
 import { maintenanceApprovalProblems } from '../../domain/maintenance.js';
 import { refactorApprovalProblems } from '../legacy-plan.js';
 import { removalApproval } from '../removal-approval.js';
@@ -202,6 +202,11 @@ export function registerGoal(ctx: CliContext): void {
           write(`${id} will remove these tests, and only these (the rest must stay):`);
           for (const line of removal.lines) write(line);
         }
+        const risk = approvalRisk(ctx, journal, id, setupVersion);
+        if (risk)
+          write(
+            `Risk ${risk.level}: ${risk.reason}${risk.tags?.length ? ` (tags: ${risk.tags.join(', ')})` : ''}; policy setup v${setupVersion}`,
+          );
         const confirmation = await assertHuman('goal approve', id, flags.onBehalf);
         new GoalRegistryService(journal).approve(
           id,
@@ -212,6 +217,7 @@ export function registerGoal(ctx: CliContext): void {
           flags.flag,
           undefined,
           baselineMissingOf(journal, setupVersion),
+          risk,
         );
         write(
           `Approved ${id}${setupVersion === undefined ? '' : ` on setup v${setupVersion}`}${flags.flag.length ? ` with flag ${flags.flag.join(', ')}` : ''}`,

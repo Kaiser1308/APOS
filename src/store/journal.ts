@@ -13,6 +13,7 @@ import { assertCurrentActivationHistory, assertMergeAuthorizationHistory } from 
 import { assertTestInfraUnchanged } from './test-infra-guard.js';
 import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { parseGoalSpec } from '../domain/contracts.js';
+import { assertRiskApproval } from './risk-approval-guard.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertCloseBinding } from './close-binding.js';
@@ -27,6 +28,7 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 /** Events after which the readable Goal record in the repo is refreshed and committed. */
 export const MILESTONES: ReadonlySet<string> = new Set<GoalEventType>([
   'goal-approved',
+  'risk-goal-approved',
   'proposal-approved',
   'verified',
   'merge-completed',
@@ -324,11 +326,7 @@ export class ProjectJournal implements GoalRepository {
       );
     if (MILESTONES.has(event.type) && !this.createEvent)
       throw new Error('Controller event factory required to publish milestones');
-    if (event.type === 'goal-approved') {
-      const pinned = (event.data as { setupVersion?: number } | undefined)?.setupVersion;
-      if (pinned !== undefined && !this.projectLog.history().approvals.some(item => item.version === pinned))
-        throw new UserError(`Setup version ${pinned} was never approved: a Goal can only pin an approved setup`);
-    }
+    assertRiskApproval(this.repoPath, this.projectLog.history(), current, event);
     return applyEvent(current, event);
   }
 

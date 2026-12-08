@@ -1,6 +1,7 @@
 import { newEvent } from './events.js';
 import { effectiveStatus } from '../domain/transitions.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
+import type { RiskProposal } from '../domain/contracts.js';
 
 export class GoalRegistryService {
   constructor(private readonly store: GoalRepository) {}
@@ -33,14 +34,16 @@ export class GoalRegistryService {
     flags: string[] = [],
     via?: string,
     baselineMissing: string[] = [],
+    risk?: RiskProposal,
   ): void {
     this.assertAcyclic();
     const state = this.store.getGoal(goalId);
     if (currentSourceDigest && state && currentSourceDigest(goalId) !== state.spec.source.sha256)
       throw new Error(`Source snapshot for ${goalId} is missing or differs from the Goal sha256`);
     this.store.append(
-      newEvent(goalId, 'goal-approved', {
+      newEvent(goalId, risk ? 'risk-goal-approved' : 'goal-approved', {
         appetite,
+        ...(risk ? { risk } : {}),
         confirmation,
         ...(setupVersion === undefined ? {} : { setupVersion }),
         ...(flags.length ? { flags } : {}),

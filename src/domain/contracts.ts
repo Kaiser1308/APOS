@@ -11,6 +11,14 @@ import { UserError } from './errors.js';
 import { THRESHOLD_OPS } from './threshold.js';
 
 const namedText = z.string().trim().min(1);
+export const riskProposalSchema = z
+  .object({
+    level: z.enum(['light', 'normal', 'high']),
+    reason: namedText,
+    tags: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)).optional(),
+  })
+  .strict();
+export type RiskProposal = z.infer<typeof riskProposalSchema>;
 const id = z
   .string()
   .trim()
@@ -132,6 +140,7 @@ const goalSchema = z
     checks: z.array(checkSchema).default([]),
     dependencies: z.array(id).default([]),
     priority: z.number().int().nonnegative().default(1),
+    risk: riskProposalSchema.optional(),
     /** Switches the Human approves with the Goal (`mutation`, `perf`): a setup tool that says `when: flag:x` runs only with `x`. */
     flags: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]*$/, 'a flag is a word')).optional(),
     /** Absent means `feature`: Goals written before `apos bug` replay unchanged. A `bugfix` has one red-green criterion. */

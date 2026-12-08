@@ -4,7 +4,7 @@ import { goalApprovalBlockers, goalKind, parseAppetite } from '../domain/contrac
 import { UserError } from '../domain/errors.js';
 import type { GoalState } from '../domain/transitions.js';
 import type { ProjectJournal } from '../store/journal.js';
-import { approvalSetupVersion, baselineMissingOf } from './goal-approval.js';
+import { approvalRisk, approvalSetupVersion, baselineMissingOf } from './goal-approval.js';
 import type { CliContext } from './context.js';
 import type { HumanConfirmation } from './human-confirm.js';
 
@@ -16,6 +16,7 @@ export type CombinedApproval = {
   command: string;
   appetite: { size: string; maxWallMinutes: number; maxAttempts: number; overrun: string };
   flags: string[];
+  setupVersion?: string;
   onBehalf?: string;
   /** A confirmation the caller already has (`apos hotfix` asked once for the hotfix and this approval): not asked again. */
   confirmed?: HumanConfirmation;
@@ -48,7 +49,12 @@ export async function approveInOneGo(
   const registry = new GoalRegistryService(journal);
   const pending = registry.selectProblems(id);
   if (pending.length) throw new UserError(`${id} cannot be selected yet: ${pending.join('; ')}`);
-  const setupVersion = approvalSetupVersion(ctx, journal, id, 'latest', input.flags);
+  const setupVersion = approvalSetupVersion(ctx, journal, id, input.setupVersion ?? 'latest', input.flags);
+  const risk = approvalRisk(ctx, journal, id, setupVersion);
+  if (risk)
+    ctx.write(
+      `Risk ${risk.level}: ${risk.reason}${risk.tags?.length ? ` (tags: ${risk.tags.join(', ')})` : ''}; policy setup v${setupVersion}`,
+    );
   const extra = input.problems?.(state, setupVersion) ?? [];
   if (extra.length) throw new UserError(`${id} cannot be approved:\n- ${extra.join('\n- ')}`);
   const confirmation = input.confirmed ?? (await ctx.assertHuman(command, id, input.onBehalf));
@@ -61,6 +67,7 @@ export async function approveInOneGo(
     input.flags,
     command,
     baselineMissingOf(journal, setupVersion),
+    risk,
   );
   journal.append(
     newEvent(id, 'appetite-set', {

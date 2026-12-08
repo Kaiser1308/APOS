@@ -83,7 +83,15 @@ async function project() {
       't',
       ...extra,
     );
-  return { invoke, out, err, approveSetup, state, approve };
+  const eventsOf = () => {
+    const { journal, close } = ProjectJournal.open(dir, home, newEvent);
+    try {
+      return journal.events(spec.id);
+    } finally {
+      close();
+    }
+  };
+  return { invoke, out, err, approveSetup, state, approve, eventsOf };
 }
 
 it('pins the latest approved setup at goal approve, and a later setup does not move a running Goal', async () => {
@@ -99,14 +107,44 @@ it('pins the latest approved setup at goal approve, and a later setup does not m
   expect(out[0]).toMatch(/setup v1$/);
 });
 
-it('warns and pins nothing when no setup was approved; the list says "không có setup"', async () => {
-  const { invoke, out, err, state, approve } = await project();
-  await approve();
+it('refuses to approve with no approved setup, and writes nothing', async () => {
+  const { err, state, approve } = await project();
+  await expect(approve()).rejects.toThrow(
+    /cannot be approved: there is no approved setup to pin it to, so locked acceptance tests, the test inventory, the close floor, the layer tools and the risk policy would be off\. Draft, probe and approve a setup first .* --no-setup --reason "<why>"/,
+  );
+  expect(state()?.status).toBe('draft');
+  expect(err).toEqual([]);
+});
+
+it('approves with no setup only on an explicit opt-out, records the reason and says what is off', async () => {
+  const { invoke, out, err, state, approve, eventsOf } = await project();
+  await expect(approve('--no-setup')).rejects.toThrow(/--no-setup needs --reason/);
+  await expect(approve('--no-setup', '--reason', '  ')).rejects.toThrow(/--no-setup needs --reason/);
+  await expect(approve('--reason', 'spike')).rejects.toThrow(/--reason goes with --no-setup/);
+  await expect(approve('--no-setup', '--reason', 'spike', '--setup-version', '1')).rejects.toThrow(
+    /--no-setup and --setup-version cannot be given together/,
+  );
+  expect(state()?.status).toBe('draft');
+  await approve('--no-setup', '--reason', 'throwaway spike, no checks yet');
   expect(state()?.setupVersion).toBeUndefined();
-  expect(err.join('\n')).toMatch(/Goal không có setup: bảo đảm theo setup tắt/);
+  expect(state()?.status).toBe('approved');
+  const approval = eventsOf().find(event => event.type === 'goal-approved');
+  expect(approval?.data).toMatchObject({ noSetup: { reason: 'throwaway spike, no checks yet' } });
+  expect(err).toEqual([
+    `${spec.id} has no setup: locked acceptance tests, the test inventory, the close floor, the layer tools and the risk policy are off for it (draft, probe and approve a setup with apos setup draft|probe|approve to have them on later Goals)`,
+  ]);
   out.length = 0;
   await invoke('goal', 'list');
   expect(out[0]).toMatch(/không có setup$/);
+});
+
+it('refuses the opt-out when an approved setup can be pinned', async () => {
+  const { approveSetup, state, approve } = await project();
+  approveSetup(1, 'a');
+  await expect(approve('--no-setup', '--reason', 'spike')).rejects.toThrow(
+    /--no-setup is for a Goal with no setup to pin, and approved setup v1 can be pinned: drop --no-setup/,
+  );
+  expect(state()?.status).toBe('draft');
 });
 
 it('lets the Human pin an older approved version, and refuses one that was never approved', async () => {
@@ -133,7 +171,7 @@ it('the journal itself refuses a pin to a version that was never approved', asyn
 
 it('goal show says "không có khoá test" for a Goal that pinned no setup, and shows the pin otherwise', async () => {
   const { invoke, out, approveSetup, approve } = await project();
-  await approve();
+  await approve('--no-setup', '--reason', 'test fixture without a setup');
   out.length = 0;
   await invoke('goal', 'show', spec.id);
   expect(out.slice(0, 3)).toEqual([

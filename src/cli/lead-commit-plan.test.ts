@@ -43,7 +43,20 @@ async function plannedGoal(pinSetup: boolean) {
   }
   const human = ['--on-behalf', 't'];
   await invoke('goal', 'create', '--file', join(dir, 'goal.json'), '--source', join(dir, 'brief.md'));
-  await invoke('goal', 'approve', spec.id, '--size', 'M', '--max-minutes', '240', '--max-attempts', '3', ...human);
+  const noSetup = pinSetup ? [] : ['--no-setup', '--reason', 'test fixture without a setup'];
+  await invoke(
+    'goal',
+    'approve',
+    spec.id,
+    '--size',
+    'M',
+    '--max-minutes',
+    '240',
+    '--max-attempts',
+    '3',
+    ...human,
+    ...noSetup,
+  );
   await invoke('goal', 'select', spec.id, ...human);
   const base = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const propose = (extra: object) => {

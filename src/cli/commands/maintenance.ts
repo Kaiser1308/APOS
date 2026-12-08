@@ -12,6 +12,7 @@ import {
   type MaintenanceRequest,
 } from '../../domain/maintenance.js';
 import { approveInOneGo } from '../combined-approval.js';
+import { noSetupOptions, type SetupOptOut } from '../goal-approval.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import { resolveSecurity, scanBaseline } from '../maintenance-open.js';
 import { pinnedSetupOf } from '../test-lock-wiring.js';
@@ -108,9 +109,7 @@ export function registerMaintenance(ctx: CliContext): void {
         }),
     );
 
-  maintenance
-    .command('approve')
-    .argument('<id>')
+  noSetupOptions(maintenance.command('approve').argument('<id>'))
     .option('--appetite <S|M|L>', 'size of the work', MAINT_APPETITE.size)
     .option('--minutes <n>', 'wall minutes from select to verified', String(MAINT_APPETITE.maxWallMinutes))
     .option('--attempts <n>', 'red gates one package may have', String(MAINT_APPETITE.maxAttempts))
@@ -118,9 +117,12 @@ export function registerMaintenance(ctx: CliContext): void {
     .option(ON_BEHALF_FLAGS, ON_BEHALF_HELP)
     .description('Human: gate A, the appetite and gate B in one go (small, 60 minutes, 3 attempts unless said)')
     .action(
-      (id: string, flags: { appetite: string; minutes: string; attempts: string; flag: string[]; onBehalf?: string }) =>
+      (
+        id: string,
+        flags: { appetite: string; minutes: string; attempts: string; flag: string[]; onBehalf?: string } & SetupOptOut,
+      ) =>
         withJournalAsync(async journal => {
-          const { setupVersion, message } = await approveInOneGo(ctx, journal, {
+          const { message } = await approveInOneGo(ctx, journal, {
             id,
             kind: 'maintenance',
             command: MAINT_APPROVE_VIA,
@@ -131,12 +133,12 @@ export function registerMaintenance(ctx: CliContext): void {
               overrun: MAINT_APPETITE.overrun,
             },
             flags: flags.flag,
+            noSetup: flags,
             onBehalf: flags.onBehalf,
             problems: (state, version) => maintenanceApprovalProblems(state.spec, pinnedSetupOf(ctx, journal, version)),
           });
           write(message);
           write(`Next: the Lead plans it with \`apos lead propose --maintenance --goal ${id}\``);
-          if (setupVersion === undefined) writeError('Goal không có setup: bảo đảm theo setup tắt');
         }),
     );
 }

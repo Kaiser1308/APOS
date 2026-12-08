@@ -1,7 +1,7 @@
 import { exitFor, jsonResult, verdictOf } from '../json-result.js';
 import { UserError } from '../../domain/errors.js';
 import { commitToSubmit } from '../submit-commit.js';
-import { withGateLease } from '../../store/lease.js';
+import { gateLease } from '../gate-lease.js';
 import { GateService } from '../../app/gate-service.js';
 import { PackageService } from '../../app/package-service.js';
 import { parseWorkPackage } from '../../domain/packages.js';
@@ -71,7 +71,7 @@ export function registerPackage(ctx: CliContext): void {
             assurance: assuranceService(ctx, journal, goalId),
           });
           const service = new PackageService(journal, { gate, repoPath: repo(), inspector: options.inspector });
-          const held = await withGateLease(ctx.home(), () => service.submit(goalId, packageId, commit, flags.by));
+          const held = await gateLease(ctx, () => service.submit(goalId, packageId, commit, flags.by));
           if (!held.ran)
             throw new UserError(
               `Another gate is running for this project (pid ${held.holder}): wait for it, then submit again`,

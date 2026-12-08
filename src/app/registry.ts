@@ -35,6 +35,8 @@ export class GoalRegistryService {
     via?: string,
     baselineMissing: string[] = [],
     risk?: RiskProposal,
+    /** Why the Human approved this Goal with no setup on purpose (`--no-setup --reason`). */
+    noSetupReason?: string,
   ): void {
     this.assertAcyclic();
     const state = this.store.getGoal(goalId);
@@ -49,6 +51,7 @@ export class GoalRegistryService {
         ...(flags.length ? { flags } : {}),
         ...(via ? { via } : {}),
         ...(baselineMissing.length ? { baselineMissing } : {}),
+        ...(noSetupReason === undefined ? {} : { noSetup: { reason: noSetupReason } }),
       }),
     );
   }

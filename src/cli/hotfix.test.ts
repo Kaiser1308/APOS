@@ -142,26 +142,49 @@ describe('apos hotfix', () => {
     await expect(p.invoke(...base)).rejects.toThrow(/already accepted: GOAL-BUG-001/);
   });
 
-  it('takes the check from --check when the project has no setup, and says no layer ran', async () => {
+  it('with no setup, refuses before writing anything unless --no-setup --reason, then takes the check from --check', async () => {
     const p = await hotfixProject({ withSetup: false });
-    await expect(
-      p.invoke('hotfix', 'on fire', '--commit', p.hotfix, ...hotfixArgs, '--on-behalf', 'demo'),
-    ).rejects.toThrow(/--check/);
-    await p.invoke(
-      'hotfix',
-      'on fire',
-      '--commit',
-      p.hotfix,
-      ...hotfixArgs,
-      '--check',
-      'npm test',
-      '--on-behalf',
-      'demo',
+    const fire = ['hotfix', 'on fire', '--commit', p.hotfix, ...hotfixArgs, '--on-behalf', 'demo'];
+    await expect(p.invoke(...fire)).rejects.toThrow(/--check/);
+    await expect(p.invoke(...fire, '--check', 'npm test')).rejects.toThrow(
+      /cannot be approved: there is no approved setup to pin it to.*--no-setup --reason/,
     );
+    await expect(p.invoke(...fire, '--check', 'npm test', '--no-setup')).rejects.toThrow(/--no-setup needs --reason/);
+    // A refusal leaves no hotfix behind: nothing recorded, no Goal drafted.
+    expect(p.state('GOAL-BUG-001')).toBeUndefined();
+    await expect(
+      p.invoke('hotfix', 'on fire', '--commit', p.hotfix, '--on-behalf', 'demo', '--no-setup', '--reason', 'x'),
+    ).rejects.toThrow(/--no-setup goes with --given, --when and --then/);
+    expect(p.state('GOAL-BUG-001')).toBeUndefined();
+    await p.invoke(...fire, '--check', 'npm test', '--no-setup', '--reason', 'outage, no setup yet');
     const goal = p.state('GOAL-BUG-001')!;
+    expect(goal.status).toBe('selected');
     expect(goal.spec.checks[0]).toMatchObject({ command: 'npm test' });
     expect(goal.hotfix?.layers).toEqual([]);
+    expect(p.events('GOAL-BUG-001').find(event => event.type === 'goal-approved')?.data).toMatchObject({
+      noSetup: { reason: 'outage, no setup yet' },
+    });
     expect(p.out.join('\n')).toContain('no approved setup');
+    expect(p.err.join('\n')).toMatch(/GOAL-BUG-001 has no setup: locked acceptance tests, .* are off for it/);
+  });
+
+  it('refuses --no-setup on a project whose setup can be pinned, before writing anything', async () => {
+    const p = await hotfixProject();
+    await expect(
+      p.invoke(
+        'hotfix',
+        'on fire',
+        '--commit',
+        p.hotfix,
+        ...hotfixArgs,
+        '--on-behalf',
+        'demo',
+        '--no-setup',
+        '--reason',
+        'x',
+      ),
+    ).rejects.toThrow(/approved setup v1 can be pinned: drop --no-setup/);
+    expect(p.state('GOAL-BUG-001')).toBeUndefined();
   });
 });
 

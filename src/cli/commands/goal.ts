@@ -13,7 +13,15 @@ import { lockSummary } from '../lock-summary.js';
 import { buildAssuranceReport, renderAssuranceText } from '../../domain/assurance-report.js';
 import { hotfixRows, unprovenCount, unprovenLine } from '../../domain/hotfix.js';
 import { pinnedSetupOf } from '../test-lock-wiring.js';
-import { approvalRisk, approvalSetupVersion, baselineMissingOf } from '../goal-approval.js';
+import {
+  approvalRisk,
+  approvalSetupVersion,
+  baselineMissingOf,
+  noSetupOptions,
+  noSetupReasonOf,
+  noSetupWarning,
+  type SetupOptOut,
+} from '../goal-approval.js';
 import { maintenanceApprovalProblems } from '../../domain/maintenance.js';
 import { refactorApprovalProblems } from '../legacy-plan.js';
 import { removalApproval } from '../removal-approval.js';
@@ -177,13 +185,14 @@ export function registerGoal(ctx: CliContext): void {
       overrun: flags.overrun,
     };
   };
-  appetiteOptions(goal.command('approve').argument('<id>'))
+  noSetupOptions(appetiteOptions(goal.command('approve').argument('<id>')))
     .option('--setup-version <n|latest>', 'approved setup version to pin the Goal to', 'latest')
     .option('--flag <name>', 'switch a setup tool on for this Goal (mutation, perf); repeatable', collect, [])
-    .action((id: string, flags: AppetiteFlags & { setupVersion: string; flag: string[] }) =>
+    .action((id: string, flags: AppetiteFlags & SetupOptOut & { setupVersion: string; flag: string[] }) =>
       withJournalAsync(async journal => {
         const appetite = parseAppetite(appetiteOf(flags));
-        const setupVersion = approvalSetupVersion(ctx, journal, id, flags.setupVersion, flags.flag);
+        const noSetupReason = noSetupReasonOf(flags, flags.setupVersion);
+        const setupVersion = approvalSetupVersion(ctx, journal, id, flags.setupVersion, flags.flag, noSetupReason);
         // A refactor is approved only on code a closed characterize Goal covers; looked at before anything is written.
         const state = journal.getGoal(id);
         const uncovered = state ? refactorApprovalProblems(ctx, journal, state) : [];
@@ -218,14 +227,12 @@ export function registerGoal(ctx: CliContext): void {
           undefined,
           baselineMissingOf(journal, setupVersion),
           risk,
+          noSetupReason,
         );
         write(
           `Approved ${id}${setupVersion === undefined ? '' : ` on setup v${setupVersion}`}${flags.flag.length ? ` with flag ${flags.flag.join(', ')}` : ''}`,
         );
-        if (setupVersion === undefined)
-          writeError(
-            'Goal không có setup: bảo đảm theo setup tắt (approve một setup bằng apos setup approve rồi duyệt lại)',
-          );
+        if (setupVersion === undefined) writeError(noSetupWarning(id));
       }),
     );
   appetiteOptions(goal.command('appetite').argument('<id>'))

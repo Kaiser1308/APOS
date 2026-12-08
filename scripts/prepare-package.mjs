@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { BUILD_INFO, finishBuild } from './finish-build.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const temporary = mkdtempSync(join(tmpdir(), 'apos-build-'));
@@ -14,8 +15,11 @@ function matches(left, right) {
   if (a.isSymbolicLink() || b.isSymbolicLink()) return false;
   if (a.isFile() && b.isFile()) return readFileSync(left).equals(readFileSync(right));
   if (!a.isDirectory() || !b.isDirectory()) return false;
+  // The build identity is not tsc output: it is written again below, for the commit being packed.
   const names = readdirSync(left).sort();
-  const other = readdirSync(right).sort();
+  const other = readdirSync(right)
+    .filter(name => right !== destination || name !== BUILD_INFO)
+    .sort();
   return (
     names.length === other.length &&
     names.every((name, index) => name === other[index] && matches(join(left, name), join(right, name)))
@@ -35,6 +39,7 @@ try {
     for (const name of readdirSync(output))
       cpSync(join(output, name), join(destination, name), { recursive: true, errorOnExist: true, force: false });
   }
+  finishBuild(destination);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

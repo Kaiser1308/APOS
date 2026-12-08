@@ -2,6 +2,7 @@ import { newEvent } from '../../app/events.js';
 import { BUG_APPETITE, BUG_APPROVE_VIA, bugGoalSpec, bugSourceText, nextBugId } from '../../domain/bugfix.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import { approveInOneGo } from '../combined-approval.js';
+import { noSetupOptions, type SetupOptOut } from '../goal-approval.js';
 import { bugCheckOf } from '../bug-check.js';
 import type { CliContext } from '../context.js';
 
@@ -9,7 +10,7 @@ const collect = (value: string, previous: string[]): string[] => [...previous, v
 
 /** apos bug open | approve: fixing a bug as one small Goal. The gates are the ordinary ones; only creating and approving are shorter. */
 export function registerBug(ctx: CliContext): void {
-  const { program, write, writeError, withJournal, withJournalAsync } = ctx;
+  const { program, write, withJournal, withJournalAsync } = ctx;
   const bug = program.command('bug').description('fix a bug with one small Goal: open it, the Human approves it');
 
   bug
@@ -45,9 +46,7 @@ export function registerBug(ctx: CliContext): void {
         }),
     );
 
-  bug
-    .command('approve')
-    .argument('<id>')
+  noSetupOptions(bug.command('approve').argument('<id>'))
     .option('--appetite <S|M|L>', 'size of the work', BUG_APPETITE.size)
     .option('--minutes <n>', 'wall minutes from select to verified', String(BUG_APPETITE.maxWallMinutes))
     .option('--attempts <n>', 'red gates one package may have', String(BUG_APPETITE.maxAttempts))
@@ -65,10 +64,10 @@ export function registerBug(ctx: CliContext): void {
           flag: string[];
           onBehalf?: string;
           setupVersion: string;
-        },
+        } & SetupOptOut,
       ) =>
         withJournalAsync(async journal => {
-          const { setupVersion, message } = await approveInOneGo(ctx, journal, {
+          const { message } = await approveInOneGo(ctx, journal, {
             id,
             kind: 'bugfix',
             command: BUG_APPROVE_VIA,
@@ -80,11 +79,11 @@ export function registerBug(ctx: CliContext): void {
             },
             flags: flags.flag,
             setupVersion: flags.setupVersion,
+            noSetup: flags,
             onBehalf: flags.onBehalf,
           });
           write(message);
           write(`Next: the Lead plans it with \`apos lead propose --bugfix --goal ${id}\``);
-          if (setupVersion === undefined) writeError('Goal không có setup: bảo đảm theo setup tắt');
         }),
     );
 }

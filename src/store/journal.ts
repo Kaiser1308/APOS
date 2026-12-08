@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -24,6 +24,7 @@ import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
 import { SqliteStore } from './sqlite.js';
 import { closeAfterFailure } from './close-after-failure.js';
+import { syncSourceSnapshot } from './source-sync.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 
 /** Events after which the readable Goal record in the repo is refreshed and committed. */
@@ -54,6 +55,8 @@ export class ProjectJournal implements GoalRepository {
     private readonly store: SqliteStore,
     home?: string,
     private readonly createEvent?: (goalId: string, type: GoalEventType, data: unknown) => GoalEvent,
+    /** Runs before anything is written; throws to refuse every write (a stale APOS build). */
+    private readonly guardWrite: () => void = () => {},
   ) {
     assertGitRoot(repoPath);
     this.home = home ?? controllerHome(repoPath);
@@ -67,12 +70,13 @@ export class ProjectJournal implements GoalRepository {
     repoPath: string,
     home?: string,
     createEvent?: (goalId: string, type: GoalEventType, data: unknown) => GoalEvent,
+    guardWrite?: () => void,
   ): { journal: ProjectJournal; close(): void } {
     const dir = home ?? controllerHome(repoPath);
     mkdirSync(dir, { recursive: true });
     const store = SqliteStore.open(join(dir, 'state.sqlite'));
     try {
-      return { journal: new ProjectJournal(repoPath, store, dir, createEvent), close: () => store.close() };
+      return { journal: new ProjectJournal(repoPath, store, dir, createEvent, guardWrite), close: () => store.close() };
     } catch (error) {
       // The index rebuild failed: release the database, which otherwise stays open (and undeletable on Windows).
       throw closeAfterFailure(error, () => store.close());
@@ -110,6 +114,7 @@ export class ProjectJournal implements GoalRepository {
 
   append(event: GoalEvent): void {
     if (event.type === 'documents-published') throw new Error('Document milestones are controller-only');
+    this.guardWrite();
     this.lock.run(() => this.appendLocked(event));
   }
 
@@ -117,6 +122,7 @@ export class ProjectJournal implements GoalRepository {
   appendWithSource(event: GoalEvent, sourceText: string): void {
     if (event.type !== 'goal-drafted' && event.type !== 'goal-revised')
       throw new Error('Source snapshots attach only to Goal drafts and revisions');
+    this.guardWrite();
     const spec = parseGoalSpec(event.data);
     if (sourceDigest(sourceText) !== spec.source.sha256)
       throw new Error('Source text does not match the Goal source sha256');
@@ -133,27 +139,9 @@ export class ProjectJournal implements GoalRepository {
         mkdirSync(join(path, '..'), { recursive: true });
         writeFileSync(path, sourceText, { encoding: 'utf8', flag: 'wx', flush: true });
       }
-      this.syncSource(path, spec.id);
+      syncSourceSnapshot(this.home, path, spec.id);
       this.appendLocked(event);
     });
-  }
-
-  /** Make the source durable before its event; Windows cannot fsync directory handles through Node. */
-  private syncSource(path: string, goalId: string): void {
-    const sync = (target: string, mode: 'r' | 'r+') => {
-      const fd = openSync(target, mode);
-      try {
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-    };
-    sync(path, 'r+');
-    if (process.platform !== 'win32') {
-      sync(join(this.home, 'sources', goalId), 'r');
-      sync(join(this.home, 'sources'), 'r');
-      sync(this.home, 'r');
-    }
   }
 
   private sourcePath(goalId: string, version: number): string {
@@ -180,6 +168,7 @@ export class ProjectJournal implements GoalRepository {
 
   /** Appends a setup probe or approval; an approval without a passing probe of the same sha256 is refused. */
   appendProjectEvent(event: ProjectEvent): void {
+    this.guardWrite();
     this.lock.run(() => {
       this.refuseDivergedHome();
       this.projectLog.append(event);
@@ -358,6 +347,7 @@ export class ProjectJournal implements GoalRepository {
    * events no longer satisfy the current contract is skipped with its reason; nothing is half-imported.
    */
   importLegacy(): { imported: string[]; skipped: { goalId: string; reason: string }[] } {
+    this.guardWrite();
     return this.lock.run(() => {
       this.rebuildIndex();
       const imported: string[] = [];
@@ -410,6 +400,7 @@ export class ProjectJournal implements GoalRepository {
   }
 
   assertWritable(goalId: string): void {
+    this.guardWrite();
     this.lock.run(() => {
       this.rebuildIndex();
       this.unreadable.refuse(goalId);

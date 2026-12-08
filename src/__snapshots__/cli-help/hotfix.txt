@@ -7,6 +7,10 @@ Arguments:
   description          what is on fire, in a sentence
 
 Options:
+  --no-setup           approve with no approved setup on purpose (needs
+                       --reason); setup guarantees are off
+  --reason <text>      why the Goal runs with no setup (with --no-setup);
+                       recorded in the approval
   --commit <sha>       the full sha of the hotfix commit the Human merges now
   --before <sha>       the commit before the hotfix, where the bug must be
                        reproduced (default: its only parent; required for a

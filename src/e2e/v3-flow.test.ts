@@ -60,7 +60,20 @@ async function project(spec: GoalSpec, harness: Record<string, string>) {
   const base = git('rev-parse', 'HEAD');
   const human = ['--on-behalf', 'item 1'];
   await invoke('goal', 'create', '--file', json('goal.json', spec), '--source', join(dir, 'brief.md'));
-  await invoke('goal', 'approve', spec.id, '--size', 'M', '--max-minutes', '240', '--max-attempts', '3', ...human);
+  const noSetup = ['--no-setup', '--reason', 'test fixture without a setup'];
+  await invoke(
+    'goal',
+    'approve',
+    spec.id,
+    '--size',
+    'M',
+    '--max-minutes',
+    '240',
+    '--max-attempts',
+    '3',
+    ...human,
+    ...noSetup,
+  );
   await invoke('goal', 'select', spec.id, ...human);
   const state = () => {
     const opened = ProjectJournal.open(dir, home);

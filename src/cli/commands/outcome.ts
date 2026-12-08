@@ -15,7 +15,7 @@ import { controllerHome } from '../../store/event-log.js';
 import { closeProblems } from '../../domain/transitions.js';
 import { closeLayerProblems } from '../../domain/close-gate.js';
 import { sourceDigest } from '../../domain/gate.js';
-import { withGateLease } from '../../store/lease.js';
+import { gateLease } from '../gate-lease.js';
 import { assuranceService } from '../test-lock-wiring.js';
 import { InvariantError, UserError } from '../../domain/errors.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
@@ -251,7 +251,7 @@ export function registerOutcome(ctx: CliContext): void {
           } else write(`${decision} ${id}`);
         };
         if (decision !== 'close') return perform();
-        const held = await withGateLease(ctx.home(), perform);
+        const held = await gateLease(ctx, perform);
         if (!held.ran) {
           const error = `Another gate is running for this project (pid ${held.holder}): wait for it, then close again`;
           if (!flags.json) throw new UserError(error);

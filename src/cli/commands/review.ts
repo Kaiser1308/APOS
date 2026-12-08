@@ -1,4 +1,4 @@
-import { withGateLease } from '../../store/lease.js';
+import { gateLease } from '../gate-lease.js';
 import { UserError } from '../../domain/errors.js';
 import { blockReason } from '../../domain/review-tests.js';
 import { reviewBlockService } from '../test-lock-wiring.js';
@@ -31,9 +31,7 @@ export function registerReview(ctx: CliContext): void {
           if (Boolean(packageId) === Boolean(flags.integration))
             throw new UserError('Name the package to review, or use --integration (not both)');
           const service = reviewBlockService(ctx, journal, goalId);
-          const held = await withGateLease(ctx.home(), () =>
-            service.block(goalId, packageId, flags.commit, flags.by, flags.note),
-          );
+          const held = await gateLease(ctx, () => service.block(goalId, packageId, flags.commit, flags.by, flags.note));
           if (!held.ran)
             throw new UserError(
               `Another gate is running for this project (pid ${held.holder}): wait for it, then try again`,

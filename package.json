@@ -19,6 +19,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "postbuild": "node scripts/finish-build.mjs",
     "prepack": "node scripts/prepare-package.mjs",
     "test:package": "node --test scripts/package-artifact.check.mjs",
     "demo:ts": "npm run build && node scripts/demo-goal.mjs ts-orders",

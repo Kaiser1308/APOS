@@ -92,7 +92,10 @@ it('refuses a tool of the wrong kind, and non-functional criteria when there is 
   const wrong = await approving(goalWith(bench), setupDoc([{ id: 'bench', command: 'x', format: 'exit' }]));
   await expect(wrong()).rejects.toThrow(/reports exit, a benchmark needs a metric tool/);
   const none = await approving(goalWith(bench), undefined);
-  await expect(none()).rejects.toThrow(/no approved setup to take their tools from/);
+  await expect(none()).rejects.toThrow(/there is no approved setup to pin it to/);
+  await expect(none('--no-setup', '--reason', 'test fixture without a setup')).rejects.toThrow(
+    /no approved setup to take their tools from/,
+  );
 });
 
 it('approves when the tool is there', async () => {

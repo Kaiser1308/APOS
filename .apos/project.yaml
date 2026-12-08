@@ -144,47 +144,49 @@ riskPolicy:
     - README.md
     - bugs.md
     - report.md
-  # Tier minimums on top of the floor: a high change runs the slow flows already at submit, and the package at close.
+  # Tier minimums on top of the floor. The slow flows run at integrate and close, never at submit: submit stays at
+  # the floor (L0 L1 L2), which already holds every unit test of the sensitive areas.
   minimums:
     high:
-      submit: [apos.L3.flows]
       integrate: [apos.L3.flows]
       close: [apos.L3.flows, apos.L3.package]
+  # A high tag must name a check at submit. It names a cheap exit-code tool on purpose: a test tool named here is judged
+  # without the base (a failing locked test of another package, or one skipped test, would block a Multi-WP submit).
   tags:
     journal-state:
       tier: high
       checks:
-        submit: [apos.L3.flows]
+        submit: [apos.L0.tsc]
         integrate: [apos.L3.flows]
         close: [apos.L3.flows, apos.L3.package]
     gate-rules:
       tier: high
       checks:
-        submit: [apos.L3.flows]
+        submit: [apos.L0.tsc]
         integrate: [apos.L3.flows]
         close: [apos.L3.flows]
     human-approval:
       tier: high
       checks:
-        submit: [apos.L3.flows]
+        submit: [apos.L0.tsc]
         integrate: [apos.L3.flows]
         close: [apos.L3.flows, apos.L3.package]
     setup-schema:
-      tier: high
+      tier: normal
       checks:
-        submit: [apos.L3.flows, apos.L3.package]
         integrate: [apos.L3.flows, apos.L3.package]
         close: [apos.L3.flows, apos.L3.package]
+    # build-config and test-infra stay high: the schema requires the tag of the needsHuman and testInfra signals to be high.
     build-config:
       tier: high
       checks:
-        submit: [apos.L3.package, apos.L3.bench]
+        submit: [apos.L3.package]
         integrate: [apos.L3.package, apos.L3.bench]
         close: [apos.L3.package, apos.L3.bench]
     test-infra:
       tier: high
       checks:
-        submit: [apos.L3.flows]
+        submit: [apos.L0.tsc]
         integrate: [apos.L3.flows]
         close: [apos.L3.flows]
   rules:

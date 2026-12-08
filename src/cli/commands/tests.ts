@@ -5,10 +5,48 @@ import { lockedTestKeys } from '../../domain/test-lock.js';
 import { lockSummary } from '../lock-summary.js';
 import { testLockService } from '../test-lock-wiring.js';
 import type { CliContext } from '../context.js';
+import { auditHistorical } from '../../app/historical-audit.js';
+import { ReadOnlyJournal } from '../../store/readonly-journal.js';
+import { readProjectEvents } from '../../store/project-log.js';
+import { yamlCodec } from '../../domain/setup-codec.js';
 
 export function registerTests(ctx: CliContext): void {
   const { program, write, withJournal, withJournalAsync } = ctx;
   const tests = program.command('tests').description('the tester submits acceptance tests; APOS checks and locks them');
+
+  tests
+    .command('audit-history')
+    .option('--commit <sha>', 'commit to audit', 'HEAD')
+    .option('--json', 'emit JSON')
+    .description('report historical locked-byte drift without changing the journal')
+    .action((flags: { commit: string; json?: boolean }) => {
+      const journal = new ReadOnlyJournal(ctx.home(), ctx.repo());
+      if (journal.conflict || journal.failures.size)
+        throw new UserError(journal.conflict ?? [...journal.failures.values()].join('; '));
+      const result = auditHistorical(
+        ctx.repo(),
+        journal,
+        readProjectEvents(ctx.home()),
+        flags.commit,
+        ctx.options.codec ?? yamlCodec,
+      );
+      process.exitCode =
+        result.shallow && result.unreachable.length ? 3 : result.drift.length || result.conflicts.length ? 1 : 0;
+      if (flags.json) write(JSON.stringify(result));
+      else {
+        write(`Historical audit ${result.commit}`);
+        for (const item of result.drift)
+          write(`${item.originGoal} ${item.lockCommit} ${item.path}: expected ${item.expected}, actual ${item.actual}`);
+        for (const item of result.conflicts)
+          write(
+            `conflicting historical hashes ${item.path}: ${item.sources.map(source => `${source.originGoal} ${source.lockCommit} ${source.hash}`).join('; ')}`,
+          );
+        for (const item of result.unreachable)
+          write(
+            `${item.originGoal} ${item.lockCommit}: unreachable${result.shallow ? '; fetch the full history' : ''}`,
+          );
+      }
+    });
 
   tests
     .command('submit')

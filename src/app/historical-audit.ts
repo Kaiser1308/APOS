@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { historicalObligations, compareHistorical, type HistoricalLock } from '../domain/historical-lock.js';
+import { parseTestLock } from '../domain/test-lock.js';
+import { replaySetupHistory } from '../domain/setup-history.js';
+import { parseProjectSetup } from '../domain/project-setup.js';
+import { rootedGlobs } from '../domain/glob.js';
+import { InvariantError } from '../domain/errors.js';
+import type { SetupCodec } from '../domain/setup-codec.js';
+import type { GoalRepository } from '../ports/goal-repository.js';
+import type { ProjectEvent } from '../domain/setup-history.js';
+import { readHistoricalGit } from './historical-git.js';
+
+/** One snapshot of journal locks and one batch of Git objects feed this read-only audit. */
+export function auditHistorical(
+  repo: string,
+  journal: GoalRepository,
+  projectEvents: ProjectEvent[],
+  candidate: string,
+  codec: SetupCodec,
+  consumer?: string,
+) {
+  const history = replaySetupHistory(projectEvents);
+  const locks: HistoricalLock[] = [];
+  const versions = new Map<string, number | undefined>();
+  for (const goal of journal.listGoals()) {
+    versions.set(goal.spec.id, goal.setupVersion);
+    for (const event of journal.events(goal.spec.id)) {
+      if (event.type === 'tests-locked')
+        locks.push({ originGoal: goal.spec.id, lock: parseTestLock(event.data), manifests: [] });
+    }
+  }
+  const approvals = history.approvals.filter(item => [...versions.values()].includes(item.version));
+  const paths = [...new Set(locks.flatMap(item => Object.keys({ ...item.lock.infra, ...item.lock.files })))];
+  const origins = locks.flatMap(item =>
+    Object.keys({ ...item.lock.infra, ...item.lock.files }).map(path => `${item.lock.commit}:${path}`),
+  );
+  const git = readHistoricalGit(
+    repo,
+    candidate,
+    locks.map(item => item.lock.commit),
+    paths,
+    [...approvals.map(item => item.commit), candidate],
+    origins,
+  );
+  const unreachable = locks
+    .filter(item => git.missing.has(item.lock.commit))
+    .map(item => ({ originGoal: item.originGoal, lockCommit: item.lock.commit }));
+  if (git.shallow && unreachable.length)
+    return { commit: git.commit, shallow: true, uniqueFiles: 0, uniqueBytes: 0, drift: [], conflicts: [], unreachable };
+  const manifests = new Map<number, string[]>();
+  for (const approval of approvals) {
+    const bytes = git.setups.get(approval.commit) ?? git.setups.get(candidate);
+    if (!bytes) throw new InvariantError(`Missing approved setup at ${approval.commit}`);
+    const parsed = parseProjectSetup(bytes.toString('utf8'), codec);
+    if (parsed.version === 1 || parsed.sha256 !== approval.sha256)
+      throw new InvariantError(`Approved setup v${approval.version} does not match its hash`);
+    manifests.set(
+      approval.version,
+      Object.values(parsed.setup.parts).flatMap(part => rootedGlobs(part.root, part.manifests ?? [])),
+    );
+  }
+  for (const item of locks) item.manifests = manifests.get(versions.get(item.originGoal) ?? 0) ?? [];
+  for (const item of locks) {
+    if (!git.ancestors.has(item.lock.commit.toLowerCase())) continue;
+    for (const [path, hash] of Object.entries({ ...item.lock.infra, ...item.lock.files })) {
+      const bytes = git.originBlobs.get(`${item.lock.commit}:${path}`);
+      if (!bytes || createHash('sha256').update(bytes).digest('hex') !== hash)
+        throw new InvariantError(`Locked bytes do not match ${item.originGoal} ${item.lock.commit} ${path}`);
+    }
+  }
+  const obligations = historicalObligations(locks, git.ancestors, consumer);
+  const compared = compareHistorical(obligations, git.hashes);
+  const uniqueBytes = [...obligations.keys()].reduce((sum, path) => sum + (git.sizes.get(path) ?? 0), 0);
+  return {
+    commit: git.commit,
+    shallow: git.shallow,
+    uniqueFiles: obligations.size,
+    uniqueBytes,
+    ...compared,
+    unreachable,
+  };
+}

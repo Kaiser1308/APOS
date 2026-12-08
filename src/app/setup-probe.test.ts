@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { probeSetup, recordProbe } from './setup-probe.js';
@@ -581,7 +581,8 @@ describe('approving a probed setup', () => {
 
 it('probes and approves v3 at the exact commit and loads its pinned YAML after checkout changes', async () => {
   const { dir, git } = await repoWith({ L0: [{ id: 'lint', command: 'true', format: 'exit' }] });
-  const yaml = `schemaVersion: 3\r\nparts:\r\n  app:\r\n    root: .\r\n    layers: {}\r\nsystem:\r\n  L5:\r\n    - { id: auth-scan, command: 'true', format: exit }\r\n    - { id: data-scan, command: 'true', format: exit }\r\nriskPolicy:\r\n  lightPaths: [docs/**]\r\n  minimums: {}\r\n  tags:\r\n    auth: { tier: high, checks: { submit: [system.L5.auth-scan] } }\r\n    migration: { tier: high, checks: { close: [system.L5.data-scan] } }\r\n  rules:\r\n    - { id: auth, tags: [auth], when: { paths: [src/auth/**] } }\r\n    - { id: migration, tags: [migration], when: { paths: [migrations/**] } }\r\n  signals: {}\r\n`;
+  const markerDir = temp('apos-risk-markers-');
+  const yaml = `schemaVersion: 3\r\nparts:\r\n  app:\r\n    root: .\r\n    layers: {}\r\nsystem:\r\n  L5:\r\n    - { id: auth-scan, command: 'printf auth > ${markerDir}/auth', format: exit }\r\n    - { id: data-scan, command: 'printf data > ${markerDir}/data', format: exit }\r\nriskPolicy:\r\n  lightPaths: [docs/**]\r\n  minimums: {}\r\n  tags:\r\n    auth: { tier: high, checks: { submit: [system.L5.auth-scan] } }\r\n    migration: { tier: high, checks: { close: [system.L5.data-scan] } }\r\n  rules:\r\n    - { id: auth, tags: [auth], when: { paths: [src/auth/**] } }\r\n    - { id: migration, tags: [migration], when: { paths: [migrations/**] } }\r\n  signals: {}\r\n`;
   git('config', 'core.autocrlf', 'false');
   writeFileSync(join(dir, '.apos', 'project.yaml'), yaml);
   git('add', '-A');
@@ -591,6 +592,8 @@ it('probes and approves v3 at the exact commit and loads its pinned YAML after c
   try {
     const report = await probeSetup(dir, commit, { codec: yamlCodec, artifactRoot: temp('apos-risk-art-') });
     expect(report.ok).toBe(true);
+    expect(readFileSync(join(markerDir, 'auth'), 'utf8')).toBe('auth');
+    expect(readFileSync(join(markerDir, 'data'), 'utf8')).toBe('data');
     expect(report.results.map(row => row.tool)).toEqual(expect.arrayContaining(['auth-scan', 'data-scan']));
     expect(report.sha256).toBe(createHash('sha256').update(yaml).digest('hex'));
     recordProbe(journal, commit, report);
@@ -600,7 +603,10 @@ it('probes and approves v3 at the exact commit and loads its pinned YAML after c
     writeFileSync(join(dir, '.apos', 'project.yaml'), 'schemaVersion: 1\n');
     git('add', '-A');
     git('-c', 'user.name=T', '-c', 'user.email=t@local.invalid', 'commit', '-qm', 'later setup');
-    expect(loadPinnedSetup(dir, journal.setupHistory(), 1, yamlCodec)).toMatchObject({
+    const checkout = join(temp('apos-risk-clone-'), 'repo');
+    execFileSync('git', ['clone', '-q', dir, checkout]);
+    expect(execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()).not.toBe(commit);
+    expect(loadPinnedSetup(checkout, journal.setupHistory(), 1, yamlCodec)).toMatchObject({
       schemaVersion: 3,
       riskPolicy: { lightPaths: ['docs/**'] },
     });

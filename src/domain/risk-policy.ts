@@ -11,12 +11,13 @@ const glob = z
   .refine(
     value =>
       !value.startsWith('/') &&
+      !/^[a-zA-Z]:/.test(value) &&
       !value.includes('\\') &&
       !/[\[\]{}!]/.test(value) &&
       !value.split('/').some(part => !part || part === '.' || part === '..'),
     'glob must be repo-relative',
   );
-const toolRef = z.string().regex(/^[a-z][a-z0-9-]*\.L[0-6]\.[^.]+$/, 'expected part.Ln.tool');
+const toolRef = z.string().regex(/^[a-z][a-z0-9-]*\.L[0-6]\..+$/, 'expected part.Ln.tool');
 const checks = z.partialRecord(stages, z.array(toolRef).min(1));
 const rule = z
   .object({
@@ -57,7 +58,12 @@ export function validateRiskPolicy(
     for (const refs of Object.values(entries))
       for (const ref of refs ?? []) {
         const [scope, layer, ...name] = ref.split('.');
-        const layers = scope === 'system' ? setup.system : setup.parts[scope!]?.layers;
+        const layers =
+          scope === 'system'
+            ? setup.system
+            : scope && Object.hasOwn(setup.parts, scope)
+              ? setup.parts[scope]?.layers
+              : undefined;
         const tool = layers?.[layer as LayerId]?.find(item => item.id === name.join('.'));
         if (!tool) issue(`risk tool ${ref} is not defined`);
         else if (tool.when && tool.when !== 'always') issue(`risk tool ${ref} requires a flag`);
@@ -72,14 +78,15 @@ export function validateRiskPolicy(
   for (const rule of policy.rules) {
     if (seen.has(rule.id)) issue(`duplicate risk rule id ${rule.id}`);
     seen.add(rule.id);
-    for (const tag of rule.tags) if (!policy.tags[tag]) issue(`risk tag ${tag} is not defined`);
+    for (const tag of rule.tags) if (!Object.hasOwn(policy.tags, tag)) issue(`risk tag ${tag} is not defined`);
   }
   for (const [signal, configured] of [
     ['needsHuman', Object.values(setup.parts).some(part => part.needsHuman.length)],
     ['testInfra', Object.values(setup.parts).some(part => (part.tests?.infra.length ?? 0) > 0)],
   ] as const) {
     if (!configured && !policy.signals[signal]) continue;
-    const tag = policy.signals[signal] && policy.tags[policy.signals[signal]];
+    const tagId = policy.signals[signal];
+    const tag = tagId && Object.hasOwn(policy.tags, tagId) ? policy.tags[tagId] : undefined;
     if (!tag || tag.tier !== 'high' || !Object.values(tag.checks).some(refs => refs && refs.length))
       issue(`${signal} needs a high risk tag with checks`);
   }

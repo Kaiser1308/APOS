@@ -79,3 +79,31 @@ it('validates signal references and tag coverage even when no corresponding path
   noChecks.riskPolicy.tags.auth.checks = {} as typeof noChecks.riskPolicy.tags.auth.checks;
   expect(() => parseSetupObject(noChecks)).toThrow(/auth/);
 });
+
+it('requires tag references to name own definitions, including valid inherited-looking IDs', () => {
+  const missing = setup();
+  missing.riskPolicy.rules[0]!.tags = ['constructor'];
+  expect(() => parseSetupObject(missing)).toThrow(/risk tag constructor is not defined/);
+  const declared = setup();
+  Object.assign(declared.riskPolicy.tags, { constructor: declared.riskPolicy.tags.auth });
+  declared.riskPolicy.rules[0]!.tags = ['constructor'];
+  expect(() => parseSetupObject(declared)).not.toThrow();
+});
+
+it('accepts exact dotted tool IDs and rejects missing or malformed references', () => {
+  const valid = setup();
+  valid.system.L5.push(scanner('auth.scan'));
+  valid.riskPolicy.tags.auth.checks.submit = ['system.L5.auth.scan'];
+  expect(() => parseSetupObject(valid)).not.toThrow();
+  for (const ref of ['system.L5.missing.scan', 'system.L5.', 'system.L9.auth.scan']) {
+    const invalid = setup();
+    invalid.riskPolicy.tags.auth.checks.submit = [ref];
+    expect(() => parseSetupObject(invalid)).toThrow();
+  }
+});
+
+it('rejects drive-qualified risk paths', () => {
+  const invalid = setup();
+  invalid.riskPolicy.lightPaths = ['C:/docs/**'];
+  expect(() => parseSetupObject(invalid)).toThrow(/repo-relative/);
+});

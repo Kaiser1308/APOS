@@ -15,6 +15,7 @@ import { loadPinnedSetup } from '../app/pinned-setup.js';
 import { proposal, sourceText, spec } from '../domain/fixtures.test-support.js';
 import { yamlCodec } from '../domain/setup-codec.js';
 import { ProjectJournal } from '../store/journal.js';
+import type { GoalState } from '../domain/transitions.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -39,11 +40,16 @@ async function fixture() {
   const home = join(root, 'controller');
   const log = join(root, 'tools.log');
   mkdirSync(repo);
-  execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+  const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'no-global-config') };
+  execFileSync('git', ['init', '-q', '-b', 'main', repo], { env: gitEnv });
   const git = (...args: string[]) =>
     execFileSync('git', ['-C', repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@local.invalid', ...args], {
       encoding: 'utf8',
+      env: gitEnv,
     }).trim();
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'core.autocrlf', 'false');
+  git('config', 'core.hooksPath', join(root, 'no-hooks'));
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), text);
@@ -67,7 +73,7 @@ async function fixture() {
   write('docs/guide.md', 'base\n');
   const scanner = (id: string) => ({
     id,
-    command: `node tools.cjs ${id} unused ${JSON.stringify(log)}`,
+    command: `node tools.cjs ${id} unused ${JSON.stringify(log.replaceAll('\\', '/'))}`,
     format: 'exit',
   });
   const common = {
@@ -112,14 +118,26 @@ async function fixture() {
         id: `approval-${index}`,
         type: 'setup-approved',
         at: new Date().toISOString(),
-        data: { sha256, commit: setupCommit, version: index + 1, confirmation: { by: 'fixture' } },
+        data: { sha256, commit: setupCommit, version: index + 1, confirmation: { by: 'human' } },
       });
     } finally {
       opened.close();
     }
   }
   const base = git('rev-parse', 'HEAD');
-  const goal = { ...spec, checks: [{ ...spec.checks[0], command: 'node tools.cjs proof' }] };
+  const goal = {
+    ...spec,
+    acceptance: [{ ...spec.acceptance[0], proof: 'manual', checkIds: ['CHK-1', 'CHK-MANUAL'] }],
+    checks: [
+      { ...spec.checks[0], command: 'node tools.cjs proof' },
+      {
+        id: 'CHK-MANUAL',
+        kind: 'manual',
+        procedure: 'Review the fixture change',
+        expectedResult: 'The scoped change is present',
+      },
+    ],
+  };
   writeFileSync(join(root, 'source.md'), sourceText);
   writeFileSync(join(root, 'goal.json'), JSON.stringify(goal));
   await invoke('goal', 'create', '--file', join(root, 'goal.json'), '--source', join(root, 'source.md'));
@@ -154,11 +172,12 @@ async function fixture() {
       opened.close();
     }
   };
-  const delivery = (path: string, content: string) => {
+  const delivery = (paths: string | string[], content: string) => {
     git('checkout', '-q', '--detach', base);
-    write(path, content);
-    git('add', '--', path);
-    git('commit', '-qm', `change ${path}`);
+    const files = Array.isArray(paths) ? paths : [paths];
+    for (const path of files) write(path, content);
+    git('add', '--', ...files);
+    git('commit', '-qm', `change ${files.join(' and ')}`);
     return git('rev-parse', 'HEAD');
   };
   const execute = async (heads: string[]) => {
@@ -173,17 +192,27 @@ async function fixture() {
       const inspector = new GitCommitInspector();
       const artifactRoot = join(root, 'artifacts');
       const runner = new ToolRunner(repo, { artifactRoot });
-      const assurance = new AssuranceService({
+      const assuranceDeps = {
         repo,
         runner,
         inspector,
-        loadSetup: current => loadPinnedSetup(repo, journal.setupHistory(), current.setupVersion, yamlCodec),
-      });
+        loadSetup: (current: GoalState) =>
+          loadPinnedSetup(repo, journal.setupHistory(), current.setupVersion, yamlCodec),
+        loadRiskPin: (current: GoalState) =>
+          journal.setupHistory().approvals.find(pin => pin.version === current.setupVersion),
+      };
+      const assurance = new AssuranceService(assuranceDeps);
       const gate = new GateService(journal, { artifactRoot, assurance, inspector });
       const packages = new PackageService(journal, { gate, repoPath: repo, inspector });
       const reports = [];
       for (const head of heads) {
         writeFileSync(log, '');
+        gate.confirmManual(spec.id, {
+          checkId: 'CHK-MANUAL',
+          deliveryCommit: head,
+          by: 'fixture-reviewer',
+          note: 'Reviewed this fixture commit',
+        });
         await packages.submit(spec.id, 'WP-MAIN', head, 'fixture-worker');
         reports.push({
           gate: journal.getGoal(spec.id)?.packages?.['WP-MAIN']?.gate,
@@ -218,7 +247,8 @@ it.each([
   await p.approve('--setup-version', '2');
   const [result] = await p.execute([p.delivery(path, 'changed\n')]);
   expect(result?.gate?.result).toBe('green');
-  expect(result?.calls).toContain(relevant);
+  expect(result?.calls).toEqual([relevant]);
+  expect(result?.gate).toMatchObject({ riskAssessment: { tier: 'high', tools: [`system.L5.${relevant}`] } });
   expect(result?.calls).not.toContain(unrelated);
 });
 
@@ -229,9 +259,22 @@ it('blocks a failing risk tool and keeps its obligation on a narrower retry', as
   const narrow = p.delivery('docs/guide.md', 'updated\n');
   const [first, retry] = await p.execute([red, narrow]);
   expect(first?.gate?.result).toBe('red');
-  expect(first?.calls).toContain('auth');
+  expect(first?.calls).toEqual(['auth']);
+  expect(first?.gate).toMatchObject({ riskAssessment: { tier: 'high', tags: ['auth'], tools: ['system.L5.auth'] } });
   expect(first?.calls).not.toContain('data');
   expect(retry?.gate?.result).toBe('green');
-  expect(retry?.calls).toContain('auth');
+  expect(retry?.calls).toEqual(['auth']);
+  expect(retry?.gate).toMatchObject({ riskAssessment: { tier: 'high', tags: ['auth'], tools: ['system.L5.auth'] } });
   expect(retry?.calls).not.toContain('data');
+});
+
+it('executes both scanners when both risk paths change', async () => {
+  const p = await fixture();
+  await p.approve('--setup-version', '2');
+  const [result] = await p.execute([p.delivery(['src/auth/policy.txt', 'src/migrations/data.txt'], 'changed\n')]);
+  expect(result?.gate?.result).toBe('green');
+  expect(result?.calls).toEqual(['auth', 'data']);
+  expect(result?.gate).toMatchObject({
+    riskAssessment: { tier: 'high', tags: ['auth', 'migration'], tools: ['system.L5.auth', 'system.L5.data'] },
+  });
 });

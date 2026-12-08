@@ -1,3 +1,4 @@
+import { riskExecutionIdentity } from '../domain/risk-evidence.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -54,7 +55,7 @@ export function recordCloseGate(
         scope: goalId,
         head,
         ...(planBase && changedReadable ? { knownDiff: { base: planBase, head, paths: changedFiles } } : {}),
-        executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}`,
+        executionIdentity: riskExecutionIdentity(state.proposal ?? { id: 'unknown', version: 0 }),
       })
     : undefined;
   const layered =

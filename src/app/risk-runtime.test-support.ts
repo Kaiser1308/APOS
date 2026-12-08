@@ -89,8 +89,9 @@ export function riskFixture(format: 'exit' | 'sarif' = 'exit', result = 0) {
   };
   const history = { probes: [], approvals: [pin] };
   const inspector = new GitCommitInspector();
+  // A risk Goal whose criteria need tests goes through a lock first; this fixture exercises the gate without one.
   const state: GoalState = {
-    spec,
+    spec: { ...spec, acceptance: spec.acceptance.map(item => ({ ...item, proof: 'manual' as const })) },
     status: 'executing',
     selected: true,
     reviews: [],

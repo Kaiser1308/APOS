@@ -1,5 +1,10 @@
 import { UserError } from './errors.js';
-import { riskEvidenceId, riskEvidenceSchema, riskExecutionIdentity } from './risk-evidence.js';
+import {
+  riskEvidenceId,
+  riskEvidenceSchema,
+  riskExecutionIdentity,
+  riskPackageExecutionIdentity,
+} from './risk-evidence.js';
 import { summarizeGate, type GateReport, type LayerPlanRecord } from './gate.js';
 import type { GoalEvent, GoalState } from './transitions.js';
 import type { SetupHistory } from './setup-history.js';
@@ -90,7 +95,8 @@ export function assertRiskGateAppend(
   if (
     !state.proposal ||
     (isPackage && (!pkg || pkg.id !== scope)) ||
-    risk.executionIdentity !== riskExecutionIdentity(state.proposal, pkg)
+    risk.executionIdentity !==
+      (isPackage ? riskPackageExecutionIdentity(state, scope) : riskExecutionIdentity(state.proposal))
   )
     return fail('execution identity does not match');
   const plan = riskEvidenceSchema.shape.plan.safeParse(report.layers);

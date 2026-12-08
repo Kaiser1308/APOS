@@ -291,6 +291,11 @@ export function registerLead(ctx: CliContext): void {
         const layerProblems = planLayerProblems(state, setup);
         if (layerProblems.length) throw new UserError(`The plan is not ready:\n- ${layerProblems.join('\n- ')}`);
         const testing = Boolean(setup && setupLocksTests(setup) && goalNeedsTests(state.spec));
+        // A risk Goal needing tests is refused without a tester stage; its pinned setup must say where tests live.
+        if (state.risk && goalNeedsTests(state.spec) && !testing)
+          throw new UserError(
+            `${id} is a risk Goal with criteria that need locked tests, but its pinned setup v${state.setupVersion ?? '?'} declares no tests: approve a setup with tests.paths and approve the Goal again`,
+          );
         journal.append(
           newEvent(id, 'proposal-approved', { by: flags.by, proposalVersion: state.proposal.version, testing }),
         );

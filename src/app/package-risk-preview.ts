@@ -3,8 +3,9 @@ import type { CommitInspector } from '../ports/commit-inspector.js';
 import type { AssuranceService } from './assurance-service.js';
 import { buildLayerGatePlan } from './layer-gate-plan.js';
 import { finishRiskRuntime } from './risk-runtime.js';
-import { canonicalRiskValue, validRiskEvidence } from './risk-evidence.js';
-import { sourceDigest, type GateReport } from '../domain/gate.js';
+import { validRiskEvidence } from './risk-evidence.js';
+import { riskPackageExecutionIdentity } from '../domain/risk-evidence.js';
+import type { GateReport } from '../domain/gate.js';
 import { parseException, type ExceptionRecord } from '../domain/exceptions.js';
 
 export type PackageRiskSnapshot = {
@@ -28,40 +29,6 @@ export const snapshotMatches = (
   snapshot.packageId === packageId &&
   snapshot.head === head &&
   snapshot.base === base;
-/** The packages `packageId` builds on, directly or not: only their progress changes what its gate sees. */
-function dependenciesOf(state: GoalState, packageId: string): Set<string> {
-  const seen = new Set<string>();
-  const todo = [...(state.packages?.[packageId]?.spec.dependencies ?? [])];
-  while (todo.length) {
-    const id = todo.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    todo.push(...(state.packages?.[id]?.spec.dependencies ?? []));
-  }
-  return seen;
-}
-/**
- * Binds the gate inputs of one package. Its own `needs-human` and `tests-infra` exceptions are left out: approving
- * them is what a recheck is for, so they must not change the identity.
- */
-export function packageRiskExecutionIdentity(state: GoalState, packageId: string): string {
-  const dependencies = dependenciesOf(state, packageId);
-  const packages = Object.entries(state.packages ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, item]) => ({
-      id,
-      spec: item.spec,
-      ...(dependencies.has(id)
-        ? { status: item.status, delivery: item.gate?.deliveryCommit, result: item.gate?.result }
-        : {}),
-    }));
-  const exceptions = (state.exceptions ?? []).filter(
-    item => !(item.ref === packageId && (item.kind === 'needs-human' || item.kind === 'tests-infra')),
-  );
-  const { spec, proposal, setupVersion, testLock, reviewTests, manualConfirmations, hotfix } = state;
-  const bound = { spec, proposal, setupVersion, testLock, reviewTests, manualConfirmations, hotfix };
-  return sourceDigest(JSON.stringify(canonicalRiskValue({ ...bound, exceptions, packages })));
-}
 /**
  * The exceptions still in force that were approved while the latest gate of `packageId` carried this assessment. It
  * only narrows `state.exceptions` (a reopened Solo Goal drops approvals the log still holds): an approval does not
@@ -114,7 +81,7 @@ export function capturePackageRisk(input: CaptureInput): PackageRiskSnapshot {
         head,
         effectiveBase: base,
         ...(readable ? { knownDiff: { base, head, paths: changedFiles } } : {}),
-        executionIdentity: packageRiskExecutionIdentity(state, packageId),
+        executionIdentity: riskPackageExecutionIdentity(state, packageId),
       })
     : undefined;
   return { state, events, packageId, head, base, changedFiles, risk };

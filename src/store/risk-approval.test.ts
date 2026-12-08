@@ -16,7 +16,7 @@ import { assertRiskApproval } from './risk-approval-guard.js';
 import { GOAL_EVENT_TYPES } from '../domain/transitions.js';
 import { readFileSync } from 'node:fs';
 
-it('accepts one risk activation but rejects ordinary approval of v3 and blocks execution', async () => {
+it('accepts one risk activation, rejects ordinary approval of v3 and opens execution', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'apos-risk-journal-'));
   const home = mkdtempSync(join(tmpdir(), 'apos-risk-home-'));
   try {
@@ -77,7 +77,10 @@ it('accepts one risk activation but rejects ordinary approval of v3 and blocks e
           .map(event => event.type),
       ).toEqual(['risk-goal-approved']);
       journal.append(newEvent(spec.id, 'goal-selected'));
-      expect(() => journal.append(newEvent(spec.id, 'proposal-drafted', {}))).toThrow(/not available/);
+      // Execution is open for an activated risk Goal: a well-formed proposal is accepted, a malformed one is not.
+      expect(() => journal.append(newEvent(spec.id, 'proposal-drafted', {}))).toThrow(/invalid_type/);
+      journal.append(newEvent(spec.id, 'proposal-drafted', proposal));
+      expect(journal.getGoal(spec.id)?.status).toBe('planned');
       const second = { ...spec, id: 'GOAL-002' };
       journal.appendWithSource(newEvent(second.id, 'goal-drafted', second), sourceText);
     } finally {

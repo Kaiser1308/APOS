@@ -1,6 +1,6 @@
 import { assessRisk, type RiskAssessmentInput } from '../domain/risk-assessment.js';
-import { riskEvidenceSchema, type RiskEvidence } from '../domain/risk-evidence.js';
-import { sourceDigest, type LayerPlanRecord } from '../domain/gate.js';
+import { riskEvidenceId, riskEvidenceSchema, type RiskEvidence } from '../domain/risk-evidence.js';
+import type { LayerPlanRecord } from '../domain/gate.js';
 import type { ProjectSetup } from '../domain/project-setup.js';
 import type { GoalEvent, GoalState } from '../domain/transitions.js';
 import type { LayerId } from '../domain/layers.js';
@@ -22,19 +22,6 @@ export type RiskEvidenceInput = {
 const unique = (items: string[]) => [...new Set(items)].sort();
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-export const canonicalRiskValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonicalRiskValue);
-  const object = record(value);
-  return object
-    ? Object.fromEntries(
-        Object.keys(object)
-          .sort()
-          .map(key => [key, canonicalRiskValue(object[key])]),
-      )
-    : value;
-};
-const identity = (evidence: Omit<RiskEvidence, 'id'>): string =>
-  sourceDigest(JSON.stringify(canonicalRiskValue({ ...evidence, priorEventIds: undefined })));
 const tierRank = { light: 0, normal: 1, high: 2 } as const;
 
 /** Verify stored evidence before it can justify reusing a gate. */
@@ -46,7 +33,7 @@ export function validRiskEvidence(value: unknown): RiskEvidence | undefined {
   const stage = risk.phase === 'post-merge' ? 'close' : risk.phase;
   if (
     risk.problems.length ||
-    identity(rest) !== id ||
+    riskEvidenceId(rest) !== id ||
     risk.stage !== stage ||
     risk.plan.stage !== stage ||
     !risk.pairs.length ||
@@ -179,5 +166,5 @@ export function finalizeRiskEvidence(
     reductions: orderedReductions,
     priorEventIds: prepared.priorEventIds,
   };
-  return riskEvidenceSchema.parse({ ...body, id: identity(body) });
+  return riskEvidenceSchema.parse({ ...body, id: riskEvidenceId(body) });
 }

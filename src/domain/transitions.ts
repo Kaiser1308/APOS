@@ -420,7 +420,6 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
     }
     case 'proposal-drafted':
     case 'proposal-revised': {
-      requireThat(!state.risk, 'Risk policy gate execution is not available in this build');
       requireThat(state.selected && state.approvedGoalVersion === state.spec.version, 'Select approved Goal first');
       const proposal = parseExecutionProposal(event.data);
       requireThat(

@@ -1,3 +1,4 @@
+import { riskExecutionIdentity } from '../domain/risk-evidence.js';
 import { GateCommandRunner } from './gate-command-runner.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -311,7 +312,7 @@ export class GateService {
           verified: state.verifiedCommit,
           targetParent: phase === 'post-merge' ? baseCommit : undefined,
           knownDiffs,
-          executionIdentity: `${state.proposal?.id ?? 'unknown'}@${state.proposal?.version ?? 0}`,
+          executionIdentity: riskExecutionIdentity(state.proposal ?? { id: 'unknown', version: 0 }),
         })
       : undefined;
     const checks: CheckResult[] = requiredChecks(state.spec).map(check => {

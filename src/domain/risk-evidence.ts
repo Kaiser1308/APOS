@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { ExecutionProposal } from './contracts.js';
+import type { GoalState } from './transitions.js';
 
 const sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -54,27 +55,64 @@ export const riskEvidenceSchema = z
   .strict();
 export type RiskEvidence = z.infer<typeof riskEvidenceSchema>;
 
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical);
+/** Key-sorted copy of a JSON value: the one canonical form every risk identity hashes. */
+export const canonicalRiskValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonicalRiskValue);
   if (value === null || typeof value !== 'object') return value;
   const object = value as Record<string, unknown>;
   return Object.fromEntries(
     Object.keys(object)
       .sort()
-      .map(key => [key, canonical(object[key])]),
+      .map(key => [key, canonicalRiskValue(object[key])]),
   );
 };
+const digest = (value: unknown): string =>
+  createHash('sha256')
+    .update(JSON.stringify(canonicalRiskValue(value)).replace(/\r\n/g, '\n'), 'utf8')
+    .digest('hex');
 
 /** The same identity is shared by the producer and append validator; prior event IDs are CAS inputs. */
 export function riskEvidenceId(evidence: Omit<RiskEvidence, 'id'>): string {
-  const json = JSON.stringify(canonical({ ...evidence, priorEventIds: undefined })).replace(/\r\n/g, '\n');
-  return createHash('sha256').update(json, 'utf8').digest('hex');
+  return digest({ ...evidence, priorEventIds: undefined });
 }
 
-/** Stable identity of the current execution proposal, with a package identity at submit. */
-export function riskExecutionIdentity(
-  proposal: Pick<ExecutionProposal, 'id' | 'version'>,
-  pkg?: { id: string; version: number },
-): string {
-  return `${proposal.id}@${proposal.version}${pkg ? `:${pkg.id}@${pkg.version}` : ''}`;
+/** Stable identity of the current execution proposal: the Goal-level phases (integrate, close, post-merge). */
+export function riskExecutionIdentity(proposal: Pick<ExecutionProposal, 'id' | 'version'>): string {
+  return `${proposal.id}@${proposal.version}`;
+}
+
+/** The packages `packageId` builds on, directly or not: only their progress changes what its gate sees. */
+function dependenciesOf(state: GoalState, packageId: string): Set<string> {
+  const seen = new Set<string>();
+  const todo = [...(state.packages?.[packageId]?.spec.dependencies ?? [])];
+  while (todo.length) {
+    const id = todo.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    todo.push(...(state.packages?.[id]?.spec.dependencies ?? []));
+  }
+  return seen;
+}
+
+/**
+ * Binds the gate inputs of one package at submit; the producer and the append validator share it. Its own
+ * `needs-human` and `tests-infra` exceptions are left out: approving them is what a recheck is for.
+ */
+export function riskPackageExecutionIdentity(state: GoalState, packageId: string): string {
+  const dependencies = dependenciesOf(state, packageId);
+  const packages = Object.entries(state.packages ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, item]) => ({
+      id,
+      spec: item.spec,
+      ...(dependencies.has(id)
+        ? { status: item.status, delivery: item.gate?.deliveryCommit, result: item.gate?.result }
+        : {}),
+    }));
+  const exceptions = (state.exceptions ?? []).filter(
+    item => !(item.ref === packageId && (item.kind === 'needs-human' || item.kind === 'tests-infra')),
+  );
+  const { spec, proposal, setupVersion, testLock, reviewTests, manualConfirmations, hotfix } = state;
+  const bound = { spec, proposal, setupVersion, testLock, reviewTests, manualConfirmations, hotfix };
+  return digest({ ...bound, exceptions, packages });
 }

@@ -39,8 +39,6 @@ export function assertRiskApproval(
       throw new UserError('Pinned setup does not match approved hash');
     return parsed.version;
   };
-  if (current?.risk && event.type !== 'goal-selected' && !BOOKKEEPING.has(event.type))
-    throw new UserError('Risk policy gate execution is not available in this build');
   if (event.type === 'goal-approved' || event.type === 'risk-goal-approved') {
     const pinned = (event.data as { setupVersion?: number } | undefined)?.setupVersion;
     if (pinned !== undefined && (read(pinned) === 3) !== (event.type === 'risk-goal-approved'))

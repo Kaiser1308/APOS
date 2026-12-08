@@ -4,7 +4,7 @@ import type { GateReport } from './gate.js';
 import type { GoalEvent, GoalState } from './transitions.js';
 import type { SetupHistory } from './setup-history.js';
 import { assertRiskGateAppend } from './risk-gate-append.js';
-import { riskEvidenceId, riskExecutionIdentity } from './risk-evidence.js';
+import { riskEvidenceId, riskExecutionIdentity, riskPackageExecutionIdentity } from './risk-evidence.js';
 
 const pin = { version: 1, commit: 'c'.repeat(40), sha256: 'd'.repeat(64) };
 const goal: GoalState = {
@@ -56,7 +56,7 @@ const evidence = () => {
     phase: 'submit' as const,
     stage: 'submit' as const,
     scope: 'WP-MAIN',
-    executionIdentity: riskExecutionIdentity(proposal, { id: 'WP-MAIN', version: 1 }),
+    executionIdentity: riskPackageExecutionIdentity(goal, 'WP-MAIN'),
     proposal: goal.risk!,
     flags: [],
     pairs: [{ base: BASE, head: DELIVERY }],

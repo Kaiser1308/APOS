@@ -1,4 +1,5 @@
 import { newEvent } from './events.js';
+import { sourceDigest } from '../domain/gate.js';
 import { INFRA_CHECK, SCOPE_CHECK } from '../domain/assurance.js';
 import { UserError } from '../domain/errors.js';
 import { AGENT_MAY_APPROVE, EXCEPTION_KINDS, floorRefProblem, type ExceptionKind } from '../domain/exceptions.js';
@@ -25,7 +26,10 @@ export class ExceptionService {
     private readonly loadSetup?: (state: GoalState) => ProjectSetup | undefined,
   ) {}
 
-  approve(goalId: string, request: ExceptionRequest): { kind: ExceptionKind; ref: string; commit: string } {
+  approve(
+    goalId: string,
+    request: ExceptionRequest,
+  ): { kind: ExceptionKind; ref: string; commit: string; scope?: 'solo-how' } {
     const state = this.store.getGoal(goalId);
     if (!state) throw new UserError(`Goal not found: ${goalId}`);
     if (['closed', 'stopped', 'legacy'].includes(state.status)) throw new UserError(`${goalId} is ${state.status}`);
@@ -49,6 +53,29 @@ export class ExceptionService {
         );
       commit = item.submission.commit;
     } else if (kind === 'tests-weakened') {
+      const candidate = state.soloHowCandidate;
+      if (candidate?.candidateId === request.ref) {
+        if (!candidate.weakened.length) throw new UserError('The HOW candidate has no weakening to approve');
+        const events = this.store.events(goalId);
+        const last = events.at(-1);
+        if (
+          last?.type !== 'solo-how-candidate' ||
+          (last.data as { candidateId?: unknown })?.candidateId !== candidate.candidateId
+        )
+          throw new UserError('Goal history changed since the HOW candidate was staged; discard and inspect again');
+        this.store.append(
+          newEvent(goalId, 'solo-how-weakening-approved', {
+            kind,
+            ref: candidate.candidateId,
+            commit: candidate.commit,
+            reason: request.reason,
+            by: request.by,
+            ...(request.confirmation ? { confirmation: request.confirmation } : {}),
+            expectedGoalEventsDigest: sourceDigest(JSON.stringify(events.map(event => event.id))),
+          }),
+        );
+        return { kind, ref: candidate.candidateId, commit: candidate.commit, scope: 'solo-how' };
+      }
       const pending = state.pendingRevision;
       if (!pending || pending.commit.toLowerCase() !== request.ref.toLowerCase())
         throw new UserError(

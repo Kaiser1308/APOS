@@ -1,3 +1,4 @@
+import { closeBindingFixture } from '../app/close-binding.test-support.js';
 import { newEvent } from '../app/events.js';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -21,6 +22,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { runCli } from '../cli.js';
 import { initProject } from '../app/init-project.js';
+import { VerificationService } from '../app/verification.js';
 import { buildInbox } from '../app/inbox.js';
 import { buildHumanInbox } from '../app/wait.js';
 import { ProjectJournal } from '../store/journal.js';
@@ -177,6 +179,8 @@ it('never changes the controller home, even for a torn final line, and ignores t
   // The assurance table is part of the read model: a Goal with no setup says so.
   expect(detail.assuranceText).toContain('GOAL-A  không có setup');
   expect(detail.assurance.guards).toBe(false);
+  expect(detail.evidenceContext.request).toMatchObject({ version: 1 });
+  expect(detail.evidenceContext.deliveries).toEqual([]);
   expect(JSON.stringify(detail.timeline.events)).not.toContain('EV-torn');
 });
 
@@ -319,6 +323,7 @@ it('serves a gate log from the Goal artifact folder, and refuses one whose store
   mkdirSync(join(inside, '..'), { recursive: true });
   writeFileSync(inside, 'delivery output');
   writeFileSync(outside, 'not an artifact');
+  const deliveryDigest = createHash('sha256').update('delivery output').digest('hex');
   const run = (logRef: string, logSha256: string) => ({
     commit: DELIVERY,
     exitCode: 0,
@@ -336,16 +341,19 @@ it('serves a gate log from the Goal artifact folder, and refuses one whose store
         status: 'pass',
         reason: 'ok',
         base: [run(outside, 'b'.repeat(64))],
-        delivery: [run(inside, 'a'.repeat(64))],
+        delivery: [run(inside, deliveryDigest)],
         newFailures: [],
       },
     ],
   };
   d.add('gate-recorded', report);
   p.close();
-  const ok = route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${'a'.repeat(64)}`, 'http://localhost'));
+  const ok = route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${deliveryDigest}`, 'http://localhost'));
   expect(ok.status).toBe(200);
   expect(ok.body).toBe('delivery output');
+  // A log whose content no longer matches the digest the gate recorded is refused, not served.
+  writeFileSync(inside, 'edited output');
+  expect(route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${deliveryDigest}`, 'http://localhost')).status).toBe(409);
   expect(route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${'b'.repeat(64)}`, 'http://localhost')).status).toBe(404);
   const detail = JSON.parse(route(p.home, new URL('/api/goals/GOAL-D', 'http://localhost')).body);
   expect(detail.gates[0]).toMatchObject({ scope: 'goal', result: 'green' });
@@ -361,7 +369,7 @@ it('leaves out notices that are history or repeat the status, in the UI and in a
   closed.add('proposal-drafted', { ...proposal, goalId: 'GOAL-X' });
   closed.add('proposal-approved');
   closed.add('human-notified', { kind: 'idle', goalId: 'GOAL-X', note: 'old' });
-  for (const item of soloGreen()) closed.add(item.type, item.data);
+  for (const item of soloGreen(DELIVERY, closed.spec)) closed.add(item.type, item.data);
   closed.add('verified', { deliveryCommit: DELIVERY });
   closed.add('human-notified', { kind: 'awaiting-outcome', goalId: 'GOAL-X' });
   const open = p.goal('GOAL-Y');
@@ -378,9 +386,14 @@ it('leaves out notices that are history or repeat the status, in the UI and in a
   done.add('proposal-drafted', { ...proposal, goalId: 'GOAL-Z' });
   done.add('proposal-approved');
   done.add('human-notified', { kind: 'idle', goalId: 'GOAL-Z', note: 'ancient' });
-  for (const item of soloGreen()) done.add(item.type, item.data);
+  for (const item of soloGreen(DELIVERY, done.spec)) done.add(item.type, item.data);
   done.add('verified', { deliveryCommit: DELIVERY });
-  done.add('outcome-accepted');
+  new VerificationService(p.journal).recordOutcome(
+    'GOAL-Z',
+    'close',
+    undefined,
+    closeBindingFixture(p.journal, 'GOAL-Z'),
+  );
   p.close();
   const repo = new ReadOnlyJournal(p.home);
   expect(repo.getGoal('GOAL-Z')?.status).toBe('closed');

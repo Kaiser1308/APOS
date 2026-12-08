@@ -5,8 +5,8 @@ Options:
 
 Commands:
   create [options]
-  list
-  show <id>                status, pinned setup, locked tests and the assurance
+  list [options]
+  show [options] <id>      status, pinned setup, locked tests and the assurance
                            table of one Goal
   approve [options] <id>
   appetite [options] <id>

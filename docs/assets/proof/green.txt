@@ -1,0 +1,14 @@
+$ npx vitest run
+# commit e5bdbca45b75a4364d32dbaf87924b68044b5d9b (delivery run 1), shell /bin/sh
+# dependencies: copied node_modules from the main checkout (package-lock.json identical)
+
+ RUN  v4.1.12 /tmp/apos-gate-PKLkeE
+
+
+ Test Files  4 passed (4)
+      Tests  8 passed (8)
+   Start at  21:00:23
+   Duration  341ms (transform 174ms, setup 0ms, import 273ms, tests 34ms, environment 1ms)
+
+
+# exit 0

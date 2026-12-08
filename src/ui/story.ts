@@ -8,6 +8,8 @@ export type StoryEntry = {
   type: string;
   kind: 'decision' | 'report' | 'blocker' | 'finding' | 'review';
   text: string;
+  /** Original structured blocker, when text alone would hide nested notice fields. */
+  record?: unknown;
   by?: string;
 };
 export type StoryOwner = {
@@ -103,7 +105,10 @@ function entryOf(event: GoalEvent): { owner: string; entry: StoryEntry } | undef
     case 'blocked':
     case 'package-blocked': {
       const blocker = obj(data.blocker ?? data);
-      return { owner, entry: { ...base, kind: 'blocker', text: `${str(blocker.kind)}: ${str(blocker.note)}` } };
+      return {
+        owner,
+        entry: { ...base, kind: 'blocker', text: `${str(blocker.kind)}: ${str(blocker.note)}`, record: blocker },
+      };
     }
     case 'unblocked':
     case 'package-unblocked':

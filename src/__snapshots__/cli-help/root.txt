@@ -9,6 +9,8 @@ Options:
 
 Commands:
   init [options]                  initialize .apos in a Git project
+  skills-check [options]          compare installed skill entrypoints with the
+                                  selected skills, without modifying them
   migrate                         import APOS v1 Goal histories from the repo
                                   into the controller log
   setup                           draft, probe and approve the project setup
@@ -47,4 +49,7 @@ Commands:
   ui [options]                    read-only web view of this project on
                                   127.0.0.1; it never writes controller state
   finding
+  events [options]
+  home                            inspect or migrate the controller home of this
+                                  project
   help [command]                  display help for command

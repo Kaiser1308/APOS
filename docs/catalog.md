@@ -4,7 +4,7 @@ The catalog tells a Lead which tools usually fit a stack, so a project setup can
 
 ## Where it lives
 
-- Shipped with APOS: `catalog/<stack>.yaml` (python, java-gradle, java-maven, typescript).
+- Shipped with APOS: `catalog/<stack>.yaml` (python, java-gradle, java-maven, typescript, go, cpp-espidf).
 - Your own: `~/.apos/catalog/` (or `$APOS_HOME/catalog/`). A file whose `stack` matches a shipped one replaces it; a new `stack` is added. A file that does not parse or does not match the schema is skipped with a warning; it never hides the others.
 - YAML is the preferred format. Existing `.json` catalog files are still read, and a home catalog entry overrides the bundled entry of the same stack.
 
@@ -37,7 +37,7 @@ needsHuman: [pyproject.toml, .github/**]
 | Field | Meaning |
 | --- | --- |
 | `stack` | Lowercase name; `apos setup draft --part <name>=<dir>:<stack>` uses it. |
-| `detect` | A directory is this stack when every file in `files` exists and every `contains` substring is found. |
+| `detect` | A directory is this stack when every file in `files` exists, at least one `anyFiles` entry exists when provided, and every `contains` substring is found. |
 | `layers` | Tools per layer `L0` to `L5` (`L6` is a hand confirmation, never a tool). The first tool of each layer is what a draft picks. |
 | `loadErrorPatterns` | Regexes matched on a failing test's message to recognise a test that never loaded (a collection or import error, a broken class). The probe fails with `tests could not load: <message>` on such a test, and also when every test in a report errored. Phase 3 reuses them to tell "red for the right reason" from "could not run". |
 | `noTestsExitCodes`, `noTestsPatterns` | How the stack's test tool says "there is no test here": exit codes (pytest: `5`) and regexes matched on its output (vitest: `No test files found`; its exit code 1 is too common to count, a `globalSetup` that throws leaves the same empty junit report, and with the junit reporter alone vitest prints nothing: so the catalog's vitest commands add `--reporter=default` and `--outputFile.junit={report}`). Output that also matches a `loadErrorPatterns` entry is never read as "no tests": vitest prints "No test files found" even when a `globalSetup` throws, and the typescript entry lists `Unhandled Error` for that). The probe reads a layer as `no-tests` only when the tool said so *and* its report holds no test (or, with no report, only when a pattern matched): an exit code alone could be a crash. Copied to `tests` by `draft`. Empty (Java today) means the stack cannot tell, and a probe of an empty repo fails as it always did. Do not add a pattern that a usage error also prints: pytest says "no tests ran" for a missing path (exit 4) too, so python declares none. |
@@ -52,15 +52,30 @@ needsHuman: [pyproject.toml, .github/**]
 
 ## A tool
 
+### Go and ESP-IDF host projects
+
+Go detection uses `go.mod`; ESP-IDF detection accepts either `idf_component.yml` or `sdkconfig`. As with the other stacks, draft examines the root and one level of child directories. A root that also matches while child parts exist is reported as a note; select it explicitly with `--part` if needed. The Go manifests are `go.mod` and `go.sum`; the ESP-IDF manifests are `idf_component.yml` and `dependencies.lock`.
+
+The Go runner needs the Go toolchain and `gotestsum`. APOS ships a Go-standard-library adapter invoked through `{apos}`, the APOS installation directory. It uses `go list` and the Go parser to map gotestsum's package identities to `file::name`, and refuses a test that cannot be mapped uniquely or whose source is a symlink. It indexes Go tests, examples and fuzz seeds. Both full runs and `runOne` use `-count=1` so repeated checks execute tests instead of replaying Go's cached result. `runOne` selects the exact test and reports only that test, including for subtests. Build tags follow the Go toolchain environment. An empty suite is labelled `no-tests` only when the adapter exits successfully and writes a readable empty report; matching `[no test files]` alone would conceal a failure in another package. Build errors and missing tools do not become empty success. Verified locally with Go 1.27.4 and gotestsum 1.13.0. The catalog also suggests `staticcheck` and `govulncheck`; they were not available for verification. `go vet` was run locally. The `go run` adapter must be shipped alongside APOS in `scripts/go-junit/`.
+
+The Go entry rule uses the Go parser and checks all committed non-test `.go` files of an imported package against the declared entries. It checks and locks test helpers from both the internal package and its external `_test` package across build contexts, including helpers whose `init` or `TestMain` can affect the same test binary, and follows imports in test-helper packages. It conservatively checks candidate helpers across build tags, GOOS, and GOARCH because those can change between test submission and a later gate; platform-specific alternatives may therefore need to satisfy the entry rule even when inactive on the submitting host. At package, integration, and close gates, APOS checks the delivery commit again and marks the lock unverifiable if a participating helper is not locked. Imported production packages are also checked conservatively across build tags. It fails closed if the parser or module cannot be read, an import cannot be resolved, or a Go workspace, nested module, `replace`, cgo, `unsafe`, or `go:linkname` is encountered. This is static import checking, not a sandbox against arbitrary test code. External imports and standard-library imports outside the module path are not treated as local packages.
+
+The ESP-IDF entry uses a project-provided host CMake/CTest suite; each test command configures and builds in its own worktree before producing JUnit, so it needs CMake, CTest and a C++ compiler but no device. It selects the `Debug` configuration for multi-config generators. Verified locally with CMake/CTest 4.2.3 and a single-config generator; the full Ninja Multi-Config probe is skipped when Ninja is unavailable. CTest's JUnit report identifies the CTest name but does not identify its source file: although the setup probe works, `tests submit` cannot lock a test whose source cannot be identified from its report. A project needs a reporter that supplies an unambiguous test file for that flow. `idf.py build` is an alternative L0 command, not verified here; ESP-IDF, clang-tidy and cppcheck were not installed, so no SARIF command for them is claimed. Hardware testing remains a manual L6 confirmation, not a host test. Host CTest must be configured by each firmware project and does not establish firmware or hardware correctness.
+
+Offline examples are in `examples/go-calc` and `examples/cpp-espidf-host`. Copy either into a Git repository, run `apos init`, `apos setup draft`, review the setup, commit it, then run `apos setup probe`. The Go draft includes L5 `govulncheck`; install and configure that tool separately or remove L5 from the draft when experimenting offline, before committing and probing. The ESP-IDF example's host suite needs only CMake/CTest and a C++ compiler. The conditional e2e tests name the missing prerequisites when they are skipped in Vitest output; they do not turn an unavailable tool into a passing probe.
+
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique within its layer. |
-| `command` | Run in the part's directory, in a clean worktree. `{report}` is replaced with a path APOS provides. |
+| `command` | Run in the part's directory, in a clean worktree. `{report}` is replaced with a path APOS provides; place it inside double quotes to support paths with spaces. |
 | `format` | `junit`, `sarif`, `metric`, `apos-json`, or `exit`. |
 | `report` | Where the report is when the command does not use `{report}`: a path or glob relative to the part. Every file the glob matches is read and merged; no file means the report is unreadable. |
 | `reportExitCodes` | Optional exit codes accepted when reading a `sarif` or `metric` report (default `[0]`). The report still decides findings or threshold status. Set this for tools that intentionally return a nonzero status while writing a usable report. |
 | `metric` | For `format: metric`: dotted path to the number (e.g. `metrics.mutationScore`). Omit when the file is one number. |
 | `runOne` | Runs a single test, needed to prove a test can run alone; see below. |
+| `testFileRequired` | When true, a test can be locked only when the report supplies a `file` that matches a committed test path. If any tool in a layer sets it, it applies to the layer. The probe warns if a reported test lacks a file; a passing probe does not establish that a reporter's file attribution is truthful. |
+
+`{apos}` expands to the APOS installation directory; place it inside double quotes, as in `"{apos}/scripts/go-junit/main.go"`. The adapter is part of the APOS installation, not a file from the project under test.
 
 ### `runOne` placeholders
 
@@ -98,6 +113,10 @@ Commands that Gradle or Maven run need care: Gradle skips an up-to-date `test`, 
 
 A tool with `"when": "flag:mutation"`, `"format": "metric"` and a `metric` path (`mutationScore`) is the mutation tool of its stack: it runs at the close stage for a Goal approved with `--flag mutation`, and the core reads only the number. `{changed}` in its command is the changed source files, comma-separated, so only new code is mutated. The score is on a 0 to 100 scale; the floor is `mutation.minScore` of the setup (70).
 
+When no eligible files changed in the part, an optional mutation tool is recorded as skipped and has no measured score. If a Goal benchmark requires that tool, the missing measurement is unverifiable and blocks the close gate; a setup threshold alone does not turn a skipped mutation into evidence.
+
+The legacy `{changed}` template takes a comma-separated list inside matching quotes. APOS rejects filenames outside letters, numbers, spaces, `.`, `_`, `-` and `/`, including commas, quotes, control characters and shell metacharacters; it reports the tool as unverifiable rather than omitting a file. Template substitution also refuses report or APOS paths containing unsupported characters. These commands are trusted local programs, and their worktrees are not security sandboxes.
+
 | Stack | Tool | How the score is made |
 | --- | --- | --- |
 | typescript | Stryker (`npx stryker run --mutate`) | the JSON reporter writes `reports/mutation/mutation.json`; a one-line `node -e` turns it into `killed + timeout` over the mutants that ran |
@@ -132,3 +151,17 @@ A test may call the code only through the entries the plan declares (`stubPaths`
 | `stripExtension` | A regex removed from the end of an import first (`.js` in TypeScript's `./calc.js`). |
 
 An import that resolves to a file of the repo is allowed when that file matches a declared `stubPaths` glob or the part's `tests.paths`; otherwise `tests submit` (and `tests revise`) refuse it with `<file>:<line>: imports "<module>" (<path>), an internal module that is not a declared entry`. The rule reads import statements line by line: a dynamic import, a call through a re-export, a `from x import (` list that spans several lines, or a statement inside a string or block comment is not read right. Java has no rule yet.
+
+## Comparing test layers
+
+`setup probe` compares reported L1, L2 and L3 test identities within each part and against system reports when file paths identify the part. It reports layer executions separately from observed identities and warns about overlap. Reports without test file evidence cannot establish independence or an exact unique count. A setup can make unacknowledged overlap fail the probe and record intentional overlaps with a reason:
+
+```yaml
+overlap:
+  strict: true
+  allowed:
+    - layers: [L1, L2]
+      reason: Same tests run in different environments
+```
+
+The declaration applies to each part. Strict mode also fails when identities cannot be verified, including missing or absolute file paths, ambiguous classnames, or JUnit IDs disambiguated by report order; an allowed pair does not establish identity. Relative paths are normalized within the repository; paths that escape it do not identify a part. A system report path outside a part root is unverified because the command may have changed its working directory. Counts describe the reports the probe could read, not tests omitted by a selector.

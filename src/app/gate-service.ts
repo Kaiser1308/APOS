@@ -1,26 +1,20 @@
+import { GateCommandRunner } from './gate-command-runner.js';
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { newEvent } from './events.js';
-import type { CommandCheck } from '../domain/contracts.js';
 import {
   attemptKey,
-  evaluateCommandCheck,
-  extractFailures,
   protectedCheck,
   evaluateManualCheck,
   requiredChecks,
   sourceDigest,
   summarizeGate,
   type CheckResult,
-  type CheckRun,
-  type GateEnvironment,
   type GateReport,
 } from '../domain/gate.js';
-import { reportFailures } from '../domain/results/failures.js';
-import { readToolReport } from './report-files.js';
 import { gateWarnings } from '../domain/reviews.js';
 import { UserError } from '../domain/errors.js';
 import { assertGitRoot } from '../store/project-history.js';
@@ -66,7 +60,7 @@ export type GateOptions = {
 
 export class GateService {
   private readonly inspector: CommitInspector;
-  private readonly workspaces: WorkspaceFactory;
+  private readonly commands: GateCommandRunner;
   private readonly executor: CommandExecutor;
   private readonly artifactRoot: string;
   private readonly digest: (repoPath: string, goalId: string) => string | undefined;
@@ -79,7 +73,10 @@ export class GateService {
   ) {
     this.inspector = options.inspector ?? new GitCommitInspector();
     this.executor = options.executor ?? new ShellExecutor();
-    this.workspaces = options.workspaces ?? new GitWorktreeFactory({ executor: this.executor });
+    this.commands = new GateCommandRunner(
+      this.executor,
+      options.workspaces ?? new GitWorktreeFactory({ executor: this.executor }),
+    );
     this.artifactRoot =
       options.artifactRoot ??
       process.env.APOS_ARTIFACTS ??
@@ -128,8 +125,8 @@ export class GateService {
       .map(check => {
         if (check.kind === 'manual') return evaluateManualCheck(check, head, state.manualConfirmations ?? []);
         const baseRuns =
-          check.expect === 'no-new-failures' ? this.runMany(check, repoPath, base, 'base', artifacts) : [];
-        return this.evaluate(check, repoPath, head, baseRuns, artifacts);
+          check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, base, 'base', artifacts) : [];
+        return this.commands.evaluate(check, repoPath, head, baseRuns, artifacts);
       });
     const missingDependencies = item.spec.dependencies.filter(dep => {
       const commit = state.packages?.[dep]?.gate?.deliveryCommit;
@@ -144,13 +141,11 @@ export class GateService {
         delivery: [],
         newFailures: [],
       });
-    // The evidence of a hotfix is the hotfix plus the tests: a delivery that does not contain the commit proves nothing about it.
     if (state.hotfix)
       checks.push(
         hotfixCheck({ hotfix: state.hotfix, contains: this.inspector.contains(repoPath, state.hotfix.commit, head) }),
       );
     const changedFiles = this.inspector.files(repoPath, head, base);
-    // APOS's own milestone commits are legitimate changes under .apos/; anything else there is not.
     const guard = protectedCheck(goalId, untrustedProtectedFiles(this.store, goalId, repoPath, head, changedFiles));
     if (guard) checks.push(guard);
     checks.push(...(this.assurance?.checks(state, item, head, base, changedFiles) ?? []));
@@ -232,14 +227,9 @@ export class GateService {
       if (check.kind === 'manual')
         return evaluateManualCheck(check, input.deliveryCommit, state.manualConfirmations ?? []);
       const base =
-        check.expect === 'no-new-failures' ? this.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
-      return this.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
+        check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
+      return this.commands.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
     });
-    const environment: GateEnvironment = {
-      platform: process.platform,
-      shell: this.executor.shell,
-      node: process.version,
-    };
     const changedFiles = this.inspector.files(repoPath, input.deliveryCommit, baseCommit);
     // After a merge the target legitimately carries APOS milestone commits; the guard applies to deliveries.
     const guard =
@@ -250,17 +240,26 @@ export class GateService {
           )
         : undefined;
     if (guard) checks.push(guard);
-    // The integration commit of a Multi-WP Goal runs the layers of the integrate stage, on top of the Goal's own checks.
+    if (phase === 'post-merge' && state.setupVersion !== undefined && (!this.assurance || !state.verifiedCommit))
+      throw new UserError('Pinned setup assurance and verified commit are required for the post-merge gate');
     const layered =
-      phase === 'delivery' && state.proposal?.mode === 'multi-wp'
+      phase === 'post-merge' || (phase === 'delivery' && state.proposal?.mode === 'multi-wp')
         ? this.assurance?.layerChecks(state, {
-            stage: 'integrate',
+            stage: phase === 'post-merge' ? 'close' : 'integrate',
+            ...(phase === 'post-merge' && state.verifiedCommit ? { postMergeVerified: state.verifiedCommit } : {}),
             scope: goalId,
             head: input.deliveryCommit,
-            base: state.testLock?.commit ?? baseCommit,
-            changed: changedFiles,
+            base:
+              state.testLock?.commit ??
+              (phase === 'post-merge' ? (state.proposal?.baseCommit ?? baseCommit) : baseCommit),
+            changed:
+              phase === 'post-merge' && state.proposal?.baseCommit
+                ? this.inspector.files(repoPath, input.deliveryCommit, state.proposal.baseCommit)
+                : changedFiles,
           })
         : undefined;
+    if (phase === 'post-merge' && state.setupVersion !== undefined && !layered?.layers)
+      throw new UserError('Pinned setup layers are unavailable for the post-merge gate');
     checks.push(...(layered?.checks ?? []));
     const report: GateReport = {
       gateId,
@@ -283,7 +282,7 @@ export class GateService {
               testLocked: Boolean(state.testLock),
             })
           : [],
-      environment,
+      environment: { platform: process.platform, shell: this.executor.shell, node: process.version },
       checks,
       result: summarizeGate(checks),
       at: this.now(),
@@ -294,9 +293,10 @@ export class GateService {
   }
 
   /** The close-stage layers on the verified commit, recorded as their own gate (see `recordCloseGate`). */
-  runClose(goalId: string, repoPath: string): GateReport | undefined {
+  runClose(goalId: string, repoPath: string, expectedGoalEventsDigest?: string): GateReport | undefined {
     return recordCloseGate(this.store, goalId, repoPath, {
       assurance: this.assurance,
+      expectedGoalEventsDigest,
       inspector: this.inspector,
       shell: this.executor.shell,
       artifactRoot: this.artifactRoot,
@@ -313,98 +313,5 @@ export class GateService {
     if (submitters.includes(input.by.trim().toLowerCase()))
       throw new UserError('A manual check must be confirmed by someone other than whoever submitted the work');
     this.store.append(newEvent(goalId, 'check-confirmed', input, this.now()));
-  }
-
-  /**
-   * Seen live: two gates ran the same commit at once and one saw a new failure the other did not
-   * (test_run_with_callback), which sent the owner to fix nothing. A new failure counts only if it
-   * reproduces on one fresh delivery rerun.
-   */
-  private evaluate(
-    check: CommandCheck,
-    repoPath: string,
-    commit: string,
-    base: CheckRun[],
-    artifacts: string,
-  ): CheckResult {
-    const first = evaluateCommandCheck(check, base, this.runMany(check, repoPath, commit, 'delivery', artifacts));
-    if (first.status !== 'fail' || check.expect !== 'no-new-failures' || !first.newFailures.length) return first;
-    const [again] = this.runMany({ ...check, runs: 1 }, repoPath, commit, 'recheck', artifacts);
-    if (again?.reportProblem)
-      return {
-        ...first,
-        delivery: [...first.delivery, again],
-        status: 'unverifiable',
-        reason: `the recheck of the new failure(s) has an unusable report: ${again.reportProblem}`,
-      };
-    const seen = new Set(again && !again.timedOut ? again.failures : first.newFailures);
-    const persistent = first.newFailures.filter(item => seen.has(item));
-    const delivery = again ? [...first.delivery, again] : first.delivery;
-    if (persistent.length)
-      return {
-        ...first,
-        delivery,
-        newFailures: persistent,
-        reason: `${persistent.length} new failure(s) vs base, reproduced on recheck`,
-      };
-    return {
-      ...first,
-      delivery,
-      status: 'pass',
-      newFailures: [],
-      reason: `new failure(s) did not reproduce on recheck (flaky): ${first.newFailures.join(', ')}`,
-    };
-  }
-
-  private runMany(
-    check: CommandCheck,
-    repoPath: string,
-    commit: string,
-    role: 'base' | 'delivery' | 'recheck',
-    artifacts: string,
-  ): CheckRun[] {
-    const runs: CheckRun[] = [];
-    for (let n = 1; n <= check.runs; n++) {
-      const workspace = this.workspaces.checkout(repoPath, commit);
-      try {
-        const tempReport = join(artifacts, `${check.id}-${role}-${n}.report`).replaceAll('\\', '/');
-        const command = check.command.replaceAll('{report}', tempReport);
-        const result = this.executor.run(command, workspace.path, check.env, check.timeoutMs);
-        const log = `$ ${command}\n# commit ${commit} (${role} run ${n}), shell ${this.executor.shell}\n${workspace.preparation ? `${workspace.preparation}\n` : ''}${result.output}\n# exit ${result.exitCode}${result.timedOut ? ' (timed out)' : ''}\n`;
-        const logRef = join(artifacts, `${check.id}-${role}-${n}.log`);
-        writeFileSync(logRef, log);
-        runs.push({
-          commit,
-          exitCode: result.exitCode,
-          timedOut: result.timedOut,
-          logRef,
-          logSha256: createHash('sha256').update(log).digest('hex'),
-          ...this.failuresOf(check, result.output, workspace.path, tempReport),
-        });
-      } finally {
-        workspace.dispose();
-      }
-    }
-    return runs;
-  }
-
-  /** Failures from the standard report when the check has a `format`, else from the output by `failurePattern`. */
-  private failuresOf(
-    check: CommandCheck,
-    output: string,
-    workspace: string,
-    tempReport: string,
-  ): Pick<CheckRun, 'failures' | 'reportProblem'> {
-    if (!check.format) return { failures: extractFailures(output, check.failurePattern) };
-    const outcome = reportFailures(
-      readToolReport({
-        format: check.format,
-        command: check.command,
-        report: check.report,
-        cwd: workspace,
-        tempReport,
-      }),
-    );
-    return 'problem' in outcome ? { failures: [], reportProblem: outcome.problem } : { failures: outcome.failures };
   }
 }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,6 +72,29 @@ const checkOf = (p: Awaited<ReturnType<typeof project>>, id: string) => gateOf(p
 const work = { 'src/impl.txt': 'add\n', 'src/stub.txt': 'done\n' };
 
 describe('layers at the submit stage', () => {
+  it('does not use a base report when the base test process failed', async () => {
+    const p = await project();
+    const head = p.commit(work);
+    const run = p.runner.layerTests.bind(p.runner);
+    vi.spyOn(p.runner, 'layerTests').mockImplementation((...args) => {
+      const got = run(...args);
+      return args[0] === p.lockCommit && args[3] === 'L1'
+        ? { ...got, processFailures: ['base process failed despite passing report'] }
+        : got;
+    });
+    const checks = p.assurance.layerChecks(p.state(), {
+      stage: 'submit',
+      scope: 'WP-MAIN',
+      head,
+      base: p.lockCommit,
+      changed: ['src/impl.txt'],
+    }).checks;
+    expect(checks.find(c => c.checkId === 'app.L1.unit')).toMatchObject({
+      status: 'unverifiable',
+      reason: expect.stringContaining('base process failed despite passing report'),
+    });
+  }, 120_000);
+
   it('records what it planned and runs L1 and L2 of the changed part, one check per tool', async () => {
     const p = await project();
     expect((await p.submit(p.commit(work))).result).toBe('green');
@@ -341,10 +364,8 @@ fs.writeFileSync(out, JSON.stringify({ mutationScore: ok ? values[n % values.len
   it('mutation: a part with no changed source has nothing to mutate, which blocks nothing', async () => {
     const p = await mutating();
     await p.submit(p.commit({ 'tests/extra.txt': 'more\n' }));
-    expect(checkOf(p, 'app.L0.mutate')).toMatchObject({
-      status: 'pass',
-      reason: expect.stringContaining('nothing to mutate'),
-    });
+    expect(checkOf(p, 'app.L0.mutate')).toBeUndefined();
+    expect(gateOf(p)?.layers?.skipped).toContainEqual(expect.stringContaining('app.L0.mutate: skipped'));
   }, 120_000);
 
   it('mutation: a Goal without the flag does not run the tool at all', async () => {

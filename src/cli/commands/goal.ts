@@ -1,4 +1,6 @@
+import { exitFor, jsonResult, verdictOf } from '../json-result.js';
 import { Option, type Command } from 'commander';
+import { someGoalsUnreadable } from '../../domain/unknown-events.js';
 import { UserError } from '../../domain/errors.js';
 import { readFileSync } from 'node:fs';
 import { newEvent } from '../../app/events.js';
@@ -63,26 +65,75 @@ export function registerGoal(ctx: CliContext): void {
           write(`Drafted ${spec.id}${spec.kind && spec.kind !== 'feature' ? ` (${spec.kind})` : ''}`);
         }),
     );
-  goal.command('list').action(() =>
-    withJournal(journal => {
-      const goals = journal.listGoals();
-      if (!goals.length) write('No Goals yet. Draft one with `apos goal create --file goal.json --source brief.md`.');
-      for (const state of goals)
-        write(
-          `${state.spec.id}\t${state.status}\t${state.spec.outcome}\t${state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`}`,
-        );
-    }),
-  );
+  goal
+    .command('list')
+    .option('--json', 'emit machine-readable JSON')
+    .action((flags: { json?: boolean }) =>
+      withJournal(journal => {
+        // A Goal a newer APOS changed is shown as unreadable in text; JSON refuses rather than return a partial list.
+        const { goals, unreadable } = journal.readableGoals();
+        if (flags.json && unreadable.length)
+          throw new UserError(someGoalsUnreadable(unreadable.map(item => item.goalId)));
+        if (flags.json) {
+          write(
+            JSON.stringify(
+              goals.map(state => ({
+                id: state.spec.id,
+                status: state.status,
+                outcome: state.spec.outcome,
+                setupVersion: state.setupVersion ?? null,
+                appetite: state.appetite ?? null,
+              })),
+            ),
+          );
+          return;
+        }
+        const rows = [
+          ...goals.map(state => ({
+            id: state.spec.id,
+            text: `${state.spec.id}\t${state.status}\t${state.spec.outcome}\t${state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`}`,
+          })),
+          ...unreadable.map(item => ({ id: item.goalId, text: `${item.goalId}\tunreadable\t${item.reason}` })),
+        ].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        if (!rows.length) write('No Goals yet. Draft one with `apos goal create --file goal.json --source brief.md`.');
+        for (const row of rows) write(row.text);
+      }),
+    );
   goal
     .command('show')
     .argument('<id>')
     .description('status, pinned setup, locked tests and the assurance table of one Goal')
-    .action((id: string) =>
+    .option('--json', 'emit JSON')
+    .action((id: string, flags: { json?: boolean }) =>
       withJournal(journal => {
         const state = journal.getGoal(id);
         if (!state) throw new UserError(`Goal not found: ${id}`);
-        const unproven = unprovenCount(hotfixRows(journal.listGoals(), ctx.now()));
+        if (flags.json) {
+          let setup;
+          try {
+            setup = pinnedSetupOf(ctx, journal, state.setupVersion);
+          } catch {
+            setup = undefined;
+          }
+          const verdict = state.gate ? verdictOf(state.gate.result) : 'unverifiable';
+          process.exitCode = exitFor(verdict);
+          write(
+            JSON.stringify({
+              ...jsonResult('goal show', state, verdict, state.gate),
+              status: state.status,
+              outcome: state.spec.outcome,
+              appetite: state.appetite ?? null,
+              lockSummary: lockSummary(state),
+              assurance: buildAssuranceReport(state, setup, ctx.now()),
+            }),
+          );
+          return;
+        }
+        const readable = journal.readableGoals();
+        const unproven = unprovenCount(hotfixRows(readable.goals, ctx.now()));
         if (unproven) write(unprovenLine(unproven));
+        if (readable.unreadable.length)
+          write(`warning: ${someGoalsUnreadable(readable.unreadable.map(item => item.goalId))}`);
         write(`${id}\t${state.status}\t${state.spec.outcome}`);
         write(state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`);
         for (const line of lockSummary(state)) write(line);

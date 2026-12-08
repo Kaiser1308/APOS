@@ -79,7 +79,8 @@ export const gateReport = (
 /** The two events `apos package submit` records when the Solo package WP-MAIN goes green on `commit`. */
 export const soloGreen = (
   commit: string = DELIVERY,
+  goal: GoalSpec = spec,
 ): { type: 'package-submitted' | 'package-gate-recorded'; data: unknown }[] => [
   { type: 'package-submitted', data: { packageId: 'WP-MAIN', version: 1, commit, base: BASE, by: 'lead' } },
-  { type: 'package-gate-recorded', data: { packageId: 'WP-MAIN', report: gateReport(commit) } },
+  { type: 'package-gate-recorded', data: { packageId: 'WP-MAIN', report: gateReport(commit, 'green', goal) } },
 ];

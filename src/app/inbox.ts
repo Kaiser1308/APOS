@@ -20,7 +20,15 @@ const manualCheckResolved = (state: GoalState, notice: ManualCheckNotice): boole
  * What needs the Human, in the order `apos inbox` prints it. The CLI and the UI both read this, so the
  * two cannot disagree about which Goals are waiting.
  */
-export function buildInbox(repo: GoalRepository, now: string = new Date().toISOString()): InboxItem[] {
+/**
+ * With `acrossGoals: false` (some Goals could not be read), items derived from several Goals at once (hotfix warnings,
+ * orphan requirements) are left out: computed from a partial list they could be wrong, not just missing.
+ */
+export function buildInbox(
+  repo: GoalRepository,
+  now: string = new Date().toISOString(),
+  { acrossGoals = true }: { acrossGoals?: boolean } = {},
+): InboxItem[] {
   const items: InboxItem[] = [];
   const goals = repo.listGoals();
   for (const state of goals) {
@@ -133,6 +141,7 @@ export function buildInbox(repo: GoalRepository, now: string = new Date().toISOS
       items.push({ goalId, kind: 'notice', detail: JSON.stringify(notice.data), at: notice.at });
     }
   }
+  if (!acrossGoals) return items;
   items.push(...hotfixItems(goals, now));
   for (const orphan of orphanRequirements(goals)) {
     const events = repo.events(orphan.targetGoalId);
@@ -147,7 +156,9 @@ export function buildInbox(repo: GoalRepository, now: string = new Date().toISOS
         goalId: orphan.targetGoalId,
         fromGoalId: orphan.fromGoalId,
         requirementId: orphan.id,
-        note: `Requirement ${orphan.id} (${orphan.text}) was deferred from ${orphan.fromGoalId} to ${orphan.targetGoalId}, which closed without accepting it. ${orphan.fromGoalId} and ${orphan.targetGoalId} are closed, so the way out is a new Goal that adopts ${orphan.id} (reuse the same requirement id) or excludes it there with an exclusion.`,
+        sourceSha256: orphan.sourceSha256,
+        sourcePath: orphan.sourcePath,
+        note: `Requirement ${orphan.id} (${orphan.text}) was deferred from ${orphan.fromGoalId} to ${orphan.targetGoalId}, which closed without accepting it. ${orphan.fromGoalId} and ${orphan.targetGoalId} are closed, so the way out is a new Goal that adopts or excludes ${orphan.id}. Reuse source ${orphan.sourcePath} (sha256 ${orphan.sourceSha256}) and requirement id ${orphan.id}, or in a new brief set adopts to { "sourceSha256": "${orphan.sourceSha256}", "requirementId": "${orphan.id}" }.`,
       }),
       at: closedAt ?? events.at(-1)?.at,
     });

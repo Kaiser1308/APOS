@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { newEvent } from './events.js';
+import { UserError } from '../domain/errors.js';
+import { sourceDigest } from '../domain/gate.js';
 import { assertGitRoot } from '../store/project-history.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 
@@ -10,9 +12,12 @@ export class MergeService {
   constructor(private readonly store: GoalRepository) {}
 
   /** Records the Human's one-time permission to merge the gated commit into one branch. */
-  authorize(goalId: string, targetBranch: string, by: string): void {
+  authorize(goalId: string, targetBranch: string, by: string, closeGateId?: string): void {
+    const expectedGoalEventsDigest = sourceDigest(JSON.stringify(this.store.events(goalId).map(event => event.id)));
     const state = this.store.getGoal(goalId);
     if (!state?.gate) throw new Error('Verified Goal with a controller gate required');
+    if (closeGateId && state.closeGate?.gateId !== closeGateId)
+      throw new UserError('The close-stage gate changed; rerun close before merge authorization');
     // Seen live: the merge failed (wrong branch, dirty tree) after this was recorded, and the re-run was refused. The same authorization stands.
     const prior = state.mergeAuthorization;
     if (
@@ -31,12 +36,18 @@ export class MergeService {
         scope: 'goal',
         once: true,
         by,
+        expectedGoalEventsDigest,
       }),
     );
   }
 
   /** Merges exactly the authorized, gated commit into the authorized branch; nothing else. */
   merge(goalId: string, repoPath: string, sourceRef: string, targetBranch: string): string {
+    // Before Git changes: a Goal this build cannot record the merge for must not be merged. It narrows, not closes, the
+    // window: an event written after this check and before the merge is appended still leaves Git ahead of the journal.
+    if (!this.store.assertWritable)
+      throw new UserError('This store cannot confirm the Goal may be changed: merge only through the project journal');
+    this.store.assertWritable(goalId);
     const state = this.store.getGoal(goalId);
     const auth = state?.mergeAuthorization;
     if (state?.status !== 'verified' || !auth || state.merge)

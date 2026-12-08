@@ -1,9 +1,10 @@
 import { parseWorkPackage, type WorkPackageSpec } from '../domain/packages.js';
+import { assertPackageCheckCoverage } from '../domain/package-check-coverage.js';
 import { newEvent } from './events.js';
-import { minutesOverBudget, type GoalEventType, type GoalState } from '../domain/transitions.js';
+import { applyEvent, minutesOverBudget, type GoalEventType, type GoalState } from '../domain/transitions.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
-import { summarizeGate, type GateReport, type GateResult } from '../domain/gate.js';
+import { sourceDigest, summarizeGate, type GateReport, type GateResult } from '../domain/gate.js';
 import { INFRA_CHECK, SCOPE_CHECK } from '../domain/assurance.js';
 import { randomUUID } from 'node:crypto';
 import { reviewOverrideBy, reviewRef } from '../domain/review-tests.js';
@@ -47,6 +48,7 @@ export class PackageService {
   revise(goalId: string, value: unknown, reason: string, by = 'lead'): WorkPackageSpec {
     const spec = parseWorkPackage(value);
     this.requirePaths(goalId, spec);
+    assertPackageCheckCoverage(this.store.getGoal(goalId), spec);
     this.record(goalId, 'package-revised', { spec, reason, by });
     return spec;
   }
@@ -56,14 +58,20 @@ export class PackageService {
    * only refuses (and writes nothing): ending a Goal stays the Human's decision, and raising the budget
    * (`goal appetite`) lets submissions continue.
    */
-  private enforceTimeBudget(goalId: string, state: GoalState, at: string): void {
+  private enforceTimeBudget(goalId: string, state: GoalState, at: string, eventIds: string[]): void {
     const over = minutesOverBudget(state, at);
     if (!over) return;
     if ((state.appetite?.overrun ?? 'ask') === 'stop')
       throw new UserError(
         `${goalId}: time budget exhausted (${over}) and the overrun policy is stop: no more submissions. Raise the budget with \`apos goal appetite\` or stop the Goal`,
       );
-    this.store.append(newEvent(goalId, 'blocked', { kind: 'external', note: `time budget exhausted: ${over}` }));
+    this.store.append(
+      newEvent(goalId, 'blocked', {
+        kind: 'external',
+        note: `time budget exhausted: ${over}`,
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
+      }),
+    );
     throw new UserError(
       `${goalId} is blocked: time budget exhausted (${over}). Raise it with \`apos goal appetite\` and resolve the blocker, or stop the Goal`,
     );
@@ -73,11 +81,13 @@ export class PackageService {
    * A package that needed a human on this very commit and has an approved exception for it is judged again from the
    * gate that already ran, with the sensitive-file decision marked approved: nothing is run twice for the same commit.
    */
-  private approvedReport(state: GoalState, packageId: string, commit: string): GateReport | undefined {
+  private approvedReport(state: GoalState, packageId: string, commit: string, base: string): GateReport | undefined {
     const item = state.packages?.[packageId];
     const prior = item?.gate;
     if (!item || item.status !== 'needs-human' || prior?.result !== 'needs-human') return undefined;
+    if (prior.goalId !== state.spec.id) return undefined;
     if (prior.deliveryCommit.toLowerCase() !== commit.toLowerCase()) return undefined;
+    if (prior.baseCommit.toLowerCase() !== base.toLowerCase()) return undefined;
     // Every check that waits for a decision needs its own approval (a sensitive file, test infrastructure).
     const kindOf: Record<string, 'needs-human' | 'tests-infra'> = {
       [SCOPE_CHECK]: 'needs-human',
@@ -119,6 +129,7 @@ export class PackageService {
     if (!this.delivery) throw new Error('Submitting a package needs a gate and the repository path');
     const { gate, repoPath } = this.delivery;
     const inspector = this.delivery.inspector ?? new GitCommitInspector();
+    const eventIds = this.store.events(goalId).map(event => event.id);
     const state = this.store.getGoal(goalId);
     if (!state) throw new UserError(`Goal not found: ${goalId}`);
     if (state.status === 'legacy')
@@ -163,21 +174,34 @@ export class PackageService {
     if (notGreen.length)
       throw new UserError(`${packageId} depends on ${notGreen.join(', ')}, which must be green first`);
     const checkedAt = new Date().toISOString();
-    this.enforceTimeBudget(goalId, state, checkedAt);
+    this.enforceTimeBudget(goalId, state, checkedAt, eventIds);
 
-    const approved = this.approvedReport(state, packageId, commit);
+    const approved = this.approvedReport(state, packageId, commit, base);
     const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base);
+    const submissionId = randomUUID();
     // Stamped with the time of the budget check above, so a long gate cannot push the submission past the budget.
     const submitted = newEvent(
       goalId,
       'package-submitted',
-      { packageId, version: item.spec.version, commit, base, by },
+      {
+        packageId,
+        version: item.spec.version,
+        commit,
+        base,
+        by,
+        submissionId,
+        expectedGoalStateDigest: sourceDigest(JSON.stringify(state)),
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
+      },
       checkedAt,
     );
     this.store.append(submitted);
     this.store.append(
       newEvent(goalId, 'package-gate-recorded', {
         packageId,
+        submissionId,
+        expectedGoalStateDigest: sourceDigest(JSON.stringify(applyEvent(state, submitted))),
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify([...eventIds, submitted.id])),
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')

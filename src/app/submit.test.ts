@@ -96,6 +96,17 @@ describe('package submit', () => {
     expect(second.reasons).toEqual([]);
     expect(second.result).toBe('green');
     expect(journal.getGoal(spec.id)).toMatchObject({ status: 'verified', verifiedCommit: green });
+    const submitted = journal
+      .events(spec.id)
+      .filter(item => item.type === 'package-submitted')
+      .at(-1);
+    const recorded = journal
+      .events(spec.id)
+      .filter(item => item.type === 'package-gate-recorded')
+      .at(-1);
+    const submissionId = (submitted?.data as { submissionId?: string } | undefined)?.submissionId;
+    expect(submissionId).toBeTruthy();
+    expect(recorded?.data).toMatchObject({ submissionId });
     expect(types().filter(type => type.startsWith('package-') || type === 'verified')).toEqual([
       'package-submitted',
       'package-gate-recorded',
@@ -188,7 +199,7 @@ describe('package submit', () => {
     const done = other.commit({ 'feature.js': 'module.exports = 1;' }, 'feature');
     other.add('package-submitted', { packageId: 'WP-MAIN', version: 1, commit: done, base: other.base, by: 'lead' });
     const report = (await import('../domain/fixtures.test-support.js')).gateReport(done);
-    other.add('package-gate-recorded', { packageId: 'WP-MAIN', report });
+    other.add('package-gate-recorded', { packageId: 'WP-MAIN', report: { ...report, baseCommit: other.base } });
     expect(other.journal.getGoal(spec.id)).toMatchObject({ status: 'verified', verifiedCommit: done });
     void add;
     void base;

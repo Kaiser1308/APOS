@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeTemp, temp } from './bug.test-support.js';
 import { removalCli } from './removal.test-support.js';
+import { ToolRunner } from '../app/layer-runner.js';
 
 const saved = process.env.APOS_HOME;
 beforeEach(() => {
@@ -14,6 +15,20 @@ afterEach(() => {
 });
 
 describe('apos goal approve of a Goal that removes tests', () => {
+  it('refuses approval when the test process fails despite a passing report', async () => {
+    const p = await removalCli();
+    const run = ToolRunner.prototype.layerTests;
+    const spy = vi.spyOn(ToolRunner.prototype, 'layerTests').mockImplementation(function (this: ToolRunner, ...args) {
+      return { ...run.apply(this, args), processFailures: ['inventory process failed after reporting pass'] };
+    });
+    try {
+      await expect(p.approve()).rejects.toThrow('inventory process failed after reporting pass');
+      expect(p.state('GOAL-001')?.status).toBe('draft');
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
   it('prints the tests that will go, found on the repo as it is, then approves', async () => {
     const p = await removalCli();
     await p.approve();

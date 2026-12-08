@@ -35,6 +35,6 @@ Dữ liệu từ ngoài vào (file, CLI, JSON của Orca) đi qua `parseX(value:
 
 ## Lệnh
 
-- Chạy `npm run check` trước mỗi commit (format, lint, deps, typecheck, test).
+- Chạy các kiểm tra phù hợp với thay đổi; dựa vào CI để xác nhận các kiểm tra trước khi merge.
 - `npm run format` để tự format.
 - Không thêm override mới vào `eslint.config.js` hay `.dependency-cruiser.cjs`; nếu một quy tắc cản việc cần làm, hỏi người dùng.

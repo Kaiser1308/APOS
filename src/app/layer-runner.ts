@@ -1,6 +1,8 @@
+import { duplicateLockedTestId } from './close-lock-evidence.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import type { LayerSpec } from '../domain/project-setup.js';
 import type { ParsedReport, TestOutcome } from '../domain/results/index.js';
 import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
@@ -16,11 +18,32 @@ export type RunnerDeps = {
 };
 
 const NOT_FOUND = /command not found|is not recognized as an internal or external command|: not found$/im;
+const EXECUTABLE_NOT_FOUND = /executable file not found in (?:\$PATH|%PATH%)/im;
+/** Shell quoting before an offset, for substitutions inside a quoted argument or script. */
+function quoteAt(command: string, end: number): 'single' | 'double' | undefined {
+  let quote: 'single' | 'double' | undefined;
+  for (let index = 0; index < end; index++) {
+    const char = command[index];
+    if (char === '\\' && quote !== 'single') {
+      index++;
+      continue;
+    }
+    if (char === "'" && quote !== 'double') quote = quote === 'single' ? undefined : 'single';
+    if (char === '"' && quote !== 'single') quote = quote === 'double' ? undefined : 'double';
+  }
+  return quote;
+}
 /** Why a command did not run at all (timed out, never exited, not installed), or undefined when it ran. */
 export const notRunnable = (result: ExecResult): string | undefined => {
+  if (result.output.startsWith('[apos] unsafe template:')) return result.output;
   if (result.timedOut) return 'timed out';
   if (result.exitCode === null) return 'did not exit';
-  if (result.exitCode === 127 || NOT_FOUND.test(result.output)) return 'command not found';
+  if (
+    result.exitCode === 127 ||
+    NOT_FOUND.test(result.output) ||
+    (result.exitCode !== 0 && EXECUTABLE_NOT_FOUND.test(result.output))
+  )
+    return 'command not found';
   return undefined;
 };
 
@@ -32,7 +55,29 @@ export function reportExitProblem(exitCode: number | null, accepted: number[] | 
 }
 
 /** Runs tool commands in a clean worktree of a commit. */
+export type LayerTestsResult = { tests: TestOutcome[]; problems: string[]; processFailures: string[] };
+export type LayerTestsObservation = {
+  commit: string;
+  part: string;
+  layer: string;
+  tools: LayerSpec[];
+  result: LayerTestsResult;
+};
+
 export class ToolRunner {
+  private observer?: (observation: LayerTestsObservation) => void;
+
+  /** Observe only this synchronous pass; results are never shared between gate invocations. */
+  observeLayerTests<T>(observer: (observation: LayerTestsObservation) => void, action: () => T): T {
+    const previous = this.observer;
+    this.observer = observer;
+    try {
+      return action();
+    } finally {
+      this.observer = previous;
+    }
+  }
+
   private readonly executor: CommandExecutor;
   private readonly workspaces: WorkspaceFactory;
   private readonly timeoutMs: number;
@@ -54,14 +99,64 @@ export class ToolRunner {
     tool: LayerSpec,
     command: string,
     root: string,
-    vars: { changed?: string } = {},
+    vars: { changed?: string[] } = {},
   ): { exec: ExecResult; report?: ParsedReport } {
+    // cmd.exe does not treat apostrophes as argument quotes. A single-quoted placeholder outside a
+    // double-quoted script would reach the tool with literal apostrophes or split on spaces.
+    if (
+      process.platform === 'win32' &&
+      [...command.matchAll(/\{(?:changed|report|apos)\}/g)].some(match => quoteAt(command, match.index) === 'single')
+    )
+      return { exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: single quotes on Windows' } };
+    // The legacy template contract is a comma-delimited shell string, not an argv or manifest.
+    // Reject characters that either the shell or that format cannot represent unambiguously.
+    if (command.includes('{changed}') && (vars.changed ?? []).some(file => !/^[\p{L}\p{N}._/ -]+$/u.test(file)))
+      return {
+        exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: unsupported changed filename' },
+      };
+    if (
+      [...command.matchAll(/\{changed\}/g)].some(match => {
+        const index = match.index;
+        const quote = command[index - 1];
+        return (quote !== '"' && quote !== "'") || command[index + match[0].length] !== quote;
+      })
+    )
+      return { exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: quote {changed}' } };
     const workspace = this.workspaces.checkout(this.repo, commit);
     try {
       const dir = join(this.artifactRoot, 'runs', randomUUID());
       mkdirSync(dir, { recursive: true });
       const tempReport = join(dir, 'report').replaceAll('\\', '/');
-      const final = command.replaceAll('{report}', tempReport).replaceAll('{changed}', vars.changed ?? '');
+      const apos = fileURLToPath(new URL('../../', import.meta.url)).replaceAll('\\', '/');
+      const safePath = /^[\p{L}\p{N}._/: $`{}~\-]+$/u;
+      if (
+        (command.includes('{report}') && !safePath.test(tempReport)) ||
+        (command.includes('{apos}') && !safePath.test(apos))
+      )
+        return {
+          exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: unsupported substitution path' },
+        };
+      const shellValue = (value: string) =>
+        process.platform === 'win32' ? value.replaceAll('"', '\\"') : value.replace(/["\\$`]/g, '\\$&');
+      const final = command.replace(
+        /"\{report\}"|'\{report\}'|\{report\}|\{changed\}|\{apos\}/g,
+        (token, offset: number) => {
+          if (token === '"{report}"') return `"${shellValue(tempReport)}"`;
+          if (token === "'{report}'")
+            return `'${quoteAt(command, offset) === 'double' ? shellValue(tempReport) : tempReport}'`;
+          if (token === '{report}') {
+            const context = quoteAt(command, offset);
+            return context === 'single'
+              ? tempReport
+              : context === 'double'
+                ? shellValue(tempReport)
+                : `"${shellValue(tempReport)}"`;
+          }
+          if (token === '{changed}') return (vars.changed ?? []).join(',');
+          const context = quoteAt(command, offset);
+          return context === 'single' ? apos : context === 'double' ? shellValue(apos) : `"${shellValue(apos)}"`;
+        },
+      );
       const cwd = join(workspace.path, root);
       const exec = this.executor.run(final, cwd, {}, this.timeoutMs);
       if (!tool.format || tool.format === 'exit' || notRunnable(exec)) return { exec };
@@ -89,7 +184,8 @@ export class ToolRunner {
     root: string,
     layer: string,
     tools: LayerSpec[],
-  ): { tests: TestOutcome[]; problems: string[]; processFailures: string[] } {
+    lockedIds?: ReadonlySet<string>,
+  ): LayerTestsResult {
     const tests: TestOutcome[] = [];
     const problems: string[] = [];
     const processFailures: string[] = [];
@@ -102,12 +198,19 @@ export class ToolRunner {
         problems.push(`${label}: report unreadable: ${report?.kind === 'unreadable' ? report.reason : 'no report'}`);
       else if (report.kind !== 'tests') problems.push(`${label}: the tool does not report tests`);
       else {
+        const duplicate = lockedIds && duplicateLockedTestId(report.tests, lockedIds);
+        if (duplicate) {
+          problems.push(`${label}: duplicate locked test ID ${duplicate} in report`);
+          continue;
+        }
         const reportedFailure = report.tests.some(test => test.status === 'fail' || test.status === 'error');
         if (exec.exitCode !== 0 && !reportedFailure)
           processFailures.push(`${label}: command exited ${exec.exitCode} without test failures in its report`);
         tests.push(...report.tests);
       }
     }
-    return { tests, problems, processFailures };
+    const result = { tests, problems, processFailures };
+    this.observer?.({ commit, part, layer, tools, result });
+    return result;
   }
 }

@@ -51,6 +51,30 @@ const record = (state: GoalState, result: 'green' | 'red' | 'unverifiable', comm
 };
 
 describe('approval gates', () => {
+  it('rejects a report for a different submission of the same commit and attempt', () => {
+    const data = { packageId: SOLO_PACKAGE_ID, version: 1, commit: DELIVERY, base: BASE, by: 'lead' };
+    const first = applyEvent(executingSolo(), event('package-submitted', { ...data, submissionId: 'first' }));
+    const second = applyEvent(first, event('package-submitted', { ...data, submissionId: 'second' }));
+    expect(() =>
+      applyEvent(
+        second,
+        event('package-gate-recorded', {
+          packageId: SOLO_PACKAGE_ID,
+          submissionId: 'first',
+          report: gateReport(DELIVERY),
+        }),
+      ),
+    ).toThrow(/submission identity/);
+    const matched = applyEvent(
+      second,
+      event('package-gate-recorded', {
+        packageId: SOLO_PACKAGE_ID,
+        submissionId: 'second',
+        report: gateReport(DELIVERY),
+      }),
+    );
+    expect(matched.status).toBe('verified');
+  });
   it('does not start work after Goal approval alone', () => {
     const approved = applyEvent(start(), event('goal-approved', approval));
     expect(() => applyEvent(approved, event('proposal-approved'))).toThrow();

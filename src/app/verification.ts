@@ -59,14 +59,21 @@ export class VerificationService {
     return { passed: true, acceptanceIds: state.spec.acceptance.map(item => item.id), deliveryCommit: gated };
   }
 
-  recordOutcome(goalId: GoalId, decision: 'close' | 'revise' | 'stop', confirmation?: unknown): void {
+  /** A close caller must supply the binding captured before requesting Human confirmation. */
+  recordOutcome(
+    goalId: GoalId,
+    decision: 'close' | 'revise' | 'stop',
+    confirmation?: unknown,
+    closeBinding?: unknown,
+  ): void {
     // Orphaned deferred requirements are not journaled: the inbox recomputes them from the Goal specs on every read.
     if (decision === 'close') {
       const state = this.store.getGoal(goalId);
       const problems = state ? closeProblems(state) : ['Goal not found'];
       if (problems.length) throw new UserError(problems.join('; '));
+      if (closeBinding === undefined) throw new UserError('A pre-confirmation close binding is required');
     }
     const type = { close: 'outcome-accepted', revise: 'outcome-revised', stop: 'outcome-stopped' } as const;
-    this.record(goalId, type[decision], confirmation ? { confirmation } : undefined);
+    this.record(goalId, type[decision], confirmation || closeBinding ? { confirmation, closeBinding } : undefined);
   }
 }

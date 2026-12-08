@@ -7,6 +7,8 @@ export type TestOutcome = {
   failureType?: string;
   /** The `file` attribute of the testcase when the runner writes one (pytest with junit_family=xunit1). */
   file?: string;
+  /** JUnit added an occurrence suffix whose value can change with the report selection. */
+  identityUnstable?: boolean;
 };
 export type Finding = {
   ruleId: string;

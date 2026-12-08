@@ -37,7 +37,7 @@ export function approvalSetupVersion(
     );
     if (!has)
       throw new UserError(
-        `${id} cannot be approved with --flag ${MUTATION_FLAG}: the setup has no tool that says \`when: flag:${MUTATION_FLAG}\`. Add one to the setup (see docs/catalog.md, Mutation), approve it, then approve the Goal again`,
+        `${id} cannot be approved with --flag ${MUTATION_FLAG}: the setup has no tool that says \`when: flag:${MUTATION_FLAG}\`. Add one to the setup (see https://github.com/Kaiser1308/APOS/blob/main/docs/catalog.md#mutation (current main; requires network; may differ from installed version)), approve it, then approve the Goal again`,
       );
   }
   // A benchmark or scan criterion names a tool of the setup the Goal is pinned to: approving one the setup lacks proves nothing.

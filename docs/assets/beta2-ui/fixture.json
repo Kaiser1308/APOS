@@ -1,0 +1,169 @@
+{
+  "snapshot": {
+    "readAt": "2026-12-04T08:00:00.000Z",
+    "lastEventAt": "2026-12-04T08:00:00.000Z",
+    "goals": [
+      {
+        "id": "GOAL-DEMO",
+        "outcome": "Synthetic demo · cancel eligible orders",
+        "status": "verified",
+        "holder": "human",
+        "mode": "solo",
+        "legacy": false,
+        "packages": {
+          "green": 1,
+          "total": 1
+        },
+        "attempts": 2,
+        "elapsedMinutes": 12,
+        "appetite": {
+          "maxAttempts": 5,
+          "maxWallMinutes": 240
+        },
+        "lastEventAt": "2026-12-04T08:00:00.000Z"
+      }
+    ],
+    "inbox": [
+      {
+        "goalId": "GOAL-DEMO",
+        "kind": "awaiting-outcome",
+        "detail": "Synthetic fixture: configured checks passed; Human closure is pending."
+      }
+    ],
+    "plan": {
+      "goals": [],
+      "requirements": []
+    }
+  },
+  "detail": {
+    "id": "GOAL-DEMO",
+    "outcome": "Synthetic demo · cancel eligible orders",
+    "status": "verified",
+    "holder": "human",
+    "mode": "solo",
+    "legacy": false,
+    "packages": {
+      "green": 1,
+      "total": 1
+    },
+    "attempts": 2,
+    "elapsedMinutes": 12,
+    "appetite": {
+      "maxAttempts": 5,
+      "maxWallMinutes": 240
+    },
+    "lastEventAt": "2026-12-04T08:00:00.000Z",
+    "setupVersion": 1,
+    "requirementCount": 3,
+    "requirements": [
+      {
+        "id": "R-BOUNDARY",
+        "text": "Orders exactly 30 days old can be cancelled.",
+        "status": "pass",
+        "disposition": "acceptance",
+        "goalVersion": 1,
+        "source": {
+          "path": "synthetic-brief.md",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "criteria": [
+          {
+            "id": "AC-BOUNDARY",
+            "text": "Accept the exactly-30-days boundary.",
+            "proof": "red-green",
+            "status": "pass",
+            "checks": [
+              {
+                "id": "CHK-BOUNDARY",
+                "scope": "goal",
+                "gateId": "SYNTHETIC-GATE",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "status": "pass",
+                "recordedStatus": "pass",
+                "freshness": "current",
+                "reason": "Synthetic example: the configured boundary check passed."
+              }
+            ],
+            "packages": []
+          }
+        ]
+      },
+      {
+        "id": "R-SHIPPED",
+        "text": "Shipped orders remain protected from cancellation.",
+        "status": "missing",
+        "disposition": "acceptance",
+        "goalVersion": 1,
+        "source": {
+          "path": "synthetic-brief.md",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "criteria": [
+          {
+            "id": "AC-SHIPPED",
+            "text": "Reject cancellation of shipped orders.",
+            "proof": "red-green",
+            "status": "missing",
+            "checks": [],
+            "packages": []
+          }
+        ]
+      },
+      {
+        "id": "R-HUMAN",
+        "text": "Human reviews the evidence before closure.",
+        "status": "manual",
+        "disposition": "acceptance",
+        "goalVersion": 1,
+        "source": {
+          "path": "synthetic-brief.md",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "criteria": [
+          {
+            "id": "AC-HUMAN",
+            "text": "Human decides whether the outcome is acceptable.",
+            "proof": "manual",
+            "status": "manual",
+            "checks": [],
+            "packages": []
+          }
+        ]
+      }
+    ],
+    "packageList": [],
+    "findings": [],
+    "reviews": [],
+    "gates": [
+      {
+        "scope": "goal",
+        "gateId": "SYNTHETIC-GATE",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "result": "green",
+        "at": "2026-12-04T08:00:00.000Z",
+        "warnings": ["Synthetic data, not a recorded production outcome. Shipped-order coverage is missing."],
+        "checks": [
+          {
+            "checkId": "CHK-BOUNDARY",
+            "status": "pass",
+            "reason": "Synthetic example: boundary check passed.",
+            "newFailures": [],
+            "logs": [
+              {
+                "role": "delivery",
+                "logSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "exitCode": 0,
+                "timedOut": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assuranceText": "Synthetic fixture only. Configured check success does not prove complete coverage or Human acceptance.",
+    "timeline": {
+      "events": [],
+      "nextBefore": null
+    }
+  }
+}

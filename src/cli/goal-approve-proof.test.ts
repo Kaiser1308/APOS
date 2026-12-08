@@ -114,6 +114,7 @@ const mutate = {
 it('refuses --flag mutation when the pinned setup has no tool that a mutation flag switches on', async () => {
   const approve = await approving(spec, setupDoc([]));
   await expect(approve('--flag', 'mutation')).rejects.toThrow(/the setup has no tool that says `when: flag:mutation`/);
+  await expect(approve('--flag', 'mutation')).rejects.toThrow(/docs\/catalog\.md.*current main.*network.*may differ/);
   await expect(approve('--flag', 'not a word')).rejects.toThrow(/a flag is a word/);
 });
 

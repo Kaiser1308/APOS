@@ -1,0 +1,220 @@
+[
+  {
+    "gateId": "GATE-88e7660d-c827-459e-9bde-48399bebc388",
+    "goalId": "GOAL-001",
+    "goalVersion": 1,
+    "sourceSha256": "1f6235305b65b0874e6512e68e3667dadb152fcd497e86c0d50a495695d8b520",
+    "baseCommit": "7bcf540d947382ae6b051c2067e0528d796e5552",
+    "deliveryCommit": "60713440b878c642887af414bbf4b5d1392127c4",
+    "attemptKey": "WP-MAIN@1:0",
+    "setupVersion": 1,
+    "phase": "delivery",
+    "layers": {
+      "stage": "submit",
+      "runs": [
+        {
+          "part": "app",
+          "layer": "L1",
+          "tool": "vitest",
+          "format": "junit",
+          "why": "floor"
+        },
+        {
+          "part": "app",
+          "layer": "L2",
+          "tool": "vitest-acceptance",
+          "format": "junit",
+          "why": "floor"
+        }
+      ],
+      "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+    },
+    "changedFiles": ["src/cancel.ts"],
+    "warnings": [
+      "needs attention: declared risks: The old shipped-order rule lives in the same function and has no test"
+    ],
+    "environment": {
+      "platform": "linux",
+      "shell": "/bin/sh",
+      "node": "v24.23.0"
+    },
+    "checks": [
+      {
+        "checkId": "CHK-1",
+        "status": "fail",
+        "reason": "exit 1 on delivery",
+        "base": [],
+        "delivery": [
+          {
+            "commit": "60713440b878c642887af414bbf4b5d1392127c4",
+            "exitCode": 1,
+            "timedOut": false,
+            "logRef": "/tmp/apos-demo-ts-orders-41AvMi/artifacts/GOAL-001/WP-MAIN-2cf8257d-bc48-4cd0-bbd0-9de91f47aa93/CHK-1-delivery-1.log",
+            "logSha256": "b98eeb7d0367832ba18527d98ea40958a00046d1631755b3f18f5481b1da546b",
+            "failures": []
+          }
+        ],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-LOCKED",
+        "status": "fail",
+        "reason": "AC-2 app.L2 src/cancel.acceptance.test.ts::AC-2: an order placed exactly 30 days ago can still be cancelled: is fail, not pass",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-INVENTORY",
+        "status": "pass",
+        "reason": "7 test layer executions at the base are all still there",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-INFRA",
+        "status": "pass",
+        "reason": "test infrastructure unchanged since the lock",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-SCOPE",
+        "status": "pass",
+        "reason": "every changed file is inside the package paths",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "app.L1.vitest",
+        "status": "pass",
+        "reason": "app.L1 vitest: 3 tests, 0 failing as at the base",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "app.L2.vitest-acceptance",
+        "status": "fail",
+        "reason": "app.L2 vitest-acceptance: locked test src/cancel.acceptance.test.ts::AC-2: an order placed exactly 30 days ago can still be cancelled is fail, not pass",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      }
+    ],
+    "result": "red",
+    "at": "2026-12-03T14:00:21.937Z"
+  },
+  {
+    "gateId": "GATE-c7f3808c-86da-411f-8d7a-0ebdc3c290d5",
+    "goalId": "GOAL-001",
+    "goalVersion": 1,
+    "sourceSha256": "1f6235305b65b0874e6512e68e3667dadb152fcd497e86c0d50a495695d8b520",
+    "baseCommit": "7bcf540d947382ae6b051c2067e0528d796e5552",
+    "deliveryCommit": "e5bdbca45b75a4364d32dbaf87924b68044b5d9b",
+    "attemptKey": "WP-MAIN@1:1",
+    "setupVersion": 1,
+    "phase": "delivery",
+    "layers": {
+      "stage": "submit",
+      "runs": [
+        {
+          "part": "app",
+          "layer": "L1",
+          "tool": "vitest",
+          "format": "junit",
+          "why": "floor"
+        },
+        {
+          "part": "app",
+          "layer": "L2",
+          "tool": "vitest-acceptance",
+          "format": "junit",
+          "why": "floor"
+        }
+      ],
+      "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+    },
+    "changedFiles": ["src/cancel.ts"],
+    "warnings": [
+      "needs attention: declared risks: The old shipped-order rule lives in the same function and has no test"
+    ],
+    "environment": {
+      "platform": "linux",
+      "shell": "/bin/sh",
+      "node": "v24.23.0"
+    },
+    "checks": [
+      {
+        "checkId": "CHK-1",
+        "status": "pass",
+        "reason": "exit 0 on delivery",
+        "base": [],
+        "delivery": [
+          {
+            "commit": "e5bdbca45b75a4364d32dbaf87924b68044b5d9b",
+            "exitCode": 0,
+            "timedOut": false,
+            "logRef": "/tmp/apos-demo-ts-orders-41AvMi/artifacts/GOAL-001/WP-MAIN-e074d4ab-c56e-4623-9dc6-dedd17c6a93b/CHK-1-delivery-1.log",
+            "logSha256": "1f00e7eb49d6f706244c97cc96aa16dbc4e860c231083b5cb53ea745775c40e8",
+            "failures": []
+          }
+        ],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-LOCKED",
+        "status": "pass",
+        "reason": "1 locked files unchanged; the package's locked tests pass",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-INVENTORY",
+        "status": "pass",
+        "reason": "7 test layer executions at the base are all still there",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-INFRA",
+        "status": "pass",
+        "reason": "test infrastructure unchanged since the lock",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "APOS-SCOPE",
+        "status": "pass",
+        "reason": "every changed file is inside the package paths",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "app.L1.vitest",
+        "status": "pass",
+        "reason": "app.L1 vitest: 3 tests, 0 failing as at the base",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      },
+      {
+        "checkId": "app.L2.vitest-acceptance",
+        "status": "pass",
+        "reason": "app.L2 vitest-acceptance: 4 tests, 0 failing as at the base",
+        "base": [],
+        "delivery": [],
+        "newFailures": []
+      }
+    ],
+    "result": "green",
+    "at": "2026-12-03T14:00:36.535Z"
+  }
+]

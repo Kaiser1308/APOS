@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { ReadOnlyJournal } from '../store/readonly-journal.js';
-import { buildGoalDetail, buildSnapshot, findGateLog } from './read-model.js';
+import { buildGoalDetail, buildSnapshot } from './read-model.js';
 import { buildStory } from './story.js';
 import { PAGE } from './page.js';
 
@@ -19,24 +19,33 @@ const json = (status: number, value: unknown): Reply => ({
 });
 const text = (status: number, body: string): Reply => ({ status, type: 'text/plain; charset=utf-8', body });
 
-function within(parent: string, child: string): boolean {
-  const path = relative(resolve(parent), resolve(child));
-  return path !== '' && !path.startsWith('..') && !isAbsolute(path);
+function readCapped(path: string): string {
+  return capped(readFileSync(path));
 }
 
-function readCapped(path: string): string {
-  const raw = readFileSync(path);
+function capped(raw: Buffer): string {
   return raw.length > MAX_TEXT_BYTES
     ? `${raw.subarray(0, MAX_TEXT_BYTES).toString('utf8')}\n… truncated at ${MAX_TEXT_BYTES} bytes`
     : raw.toString('utf8');
 }
 
+/**
+ * Reads a gate log once and serves exactly the bytes whose sha256 matched the recorded digest: a file changed between a
+ * check and a second read cannot slip through. A symlink is followed like any path, but its content must still match.
+ */
+export function verifiedLog(path: string, digest: string, read: (path: string) => Buffer = readFileSync): Reply {
+  const raw = read(path);
+  if (createHash('sha256').update(raw).digest('hex') !== digest)
+    return text(409, 'log does not match its recorded digest');
+  return text(200, capped(raw));
+}
+
 /** Read-only routes. Everything is looked up by id in what the controller recorded; no request names a path. */
-export function route(home: string, url: URL): Reply {
+export function route(home: string, url: URL, repoPath?: string): Reply {
   const parts = url.pathname.split('/').filter(Boolean);
   if (url.pathname === '/') return { status: 200, type: 'text/html; charset=utf-8', body: PAGE };
   if (parts[0] !== 'api') return text(404, 'not found');
-  const repo = new ReadOnlyJournal(home);
+  const repo = new ReadOnlyJournal(home, repoPath);
   if (parts.length === 2 && parts[1] === 'snapshot') return json(200, buildSnapshot(repo));
   if (parts[1] !== 'goals' || !parts[2]) return text(404, 'not found');
   const goalId = parts[2];
@@ -52,9 +61,12 @@ export function route(home: string, url: URL): Reply {
   if (parts.length === 4 && parts[3] === 'story') return json(200, buildStory(repo, goalId));
   if (parts.length === 5 && parts[3] === 'gate-log') {
     if (!/^[0-9a-f]{64}$/.test(parts[4])) return text(400, 'invalid log id');
-    const ref = findGateLog(state, parts[4]);
-    if (!ref || !within(join(repo.artifactRoot(), goalId), ref) || !existsSync(ref)) return text(404, 'unknown log');
-    return text(200, readCapped(ref));
+    // Any gate the Goal recorded (retries included), read once from where it is now and checked against its digest.
+    const log = repo.gateLog(goalId, parts[4]);
+    if (log.state === 'ok') return text(200, capped(log.bytes));
+    if (log.state === 'mismatch') return text(409, 'log does not match its recorded digest');
+    if (log.state === 'conflict' || log.state === 'unreadable') return json(409, { error: log.reason });
+    return text(404, 'unknown log');
   }
   if (parts.length === 5 && parts[3] === 'source') {
     if (!/^[1-9][0-9]{0,5}$/.test(parts[4])) return text(400, 'invalid version');
@@ -64,7 +76,13 @@ export function route(home: string, url: URL): Reply {
   return text(404, 'not found');
 }
 
-export function handle(home: string, port: () => number, req: IncomingMessage, res: ServerResponse): void {
+export function handle(
+  home: string,
+  port: () => number,
+  req: IncomingMessage,
+  res: ServerResponse,
+  repoPath?: string,
+): void {
   const send = (reply: Reply) => {
     res.writeHead(reply.status, {
       'Content-Type': reply.type,
@@ -84,17 +102,17 @@ export function handle(home: string, port: () => number, req: IncomingMessage, r
     return send(text(405, 'read-only'));
   }
   try {
-    send(route(home, new URL(req.url ?? '/', 'http://localhost')));
+    send(route(home, new URL(req.url ?? '/', 'http://localhost'), repoPath));
   } catch (error) {
     send(json(500, { error: error instanceof Error ? error.message : String(error) }));
   }
 }
 
 /** Starts the read-only UI on loopback. Resolves once it is listening; rejects when the port is taken. */
-export function startUi(home: string, port: number = DEFAULT_UI_PORT): Promise<Server> {
+export function startUi(home: string, port: number = DEFAULT_UI_PORT, repoPath?: string): Promise<Server> {
   return new Promise((resolveStart, reject) => {
     let actual = port;
-    const server = createServer((req, res) => handle(home, () => actual, req, res));
+    const server = createServer((req, res) => handle(home, () => actual, req, res, repoPath));
     server.once('error', error =>
       reject(
         (error as NodeJS.ErrnoException).code === 'EADDRINUSE'

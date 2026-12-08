@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import type { GoalEvent } from '../domain/transitions.js';
@@ -18,7 +27,8 @@ export function assertGitRoot(repoPath: string): string {
   } catch {
     throw new Error(`Not a Git repository: ${repo}`);
   }
-  if (root.toLowerCase() !== repo.toLowerCase()) throw new Error(`Path must be a Git project root: ${repo}`);
+  if (realpathSync.native(root) !== realpathSync.native(repo))
+    throw new Error(`Path must be a Git project root: ${repo}`);
   return repo;
 }
 
@@ -49,18 +59,20 @@ export function legacyGoalIds(repoPath: string): string[] {
   }
 }
 
-/** A cross-process lock: a directory whose owner file names a live PID; dead owners' locks are reclaimed. */
-export function withLock<T>(lockParent: string, action: () => T): T {
-  mkdirSync(lockParent, { recursive: true });
+/**
+ * Takes the cross-process lock in `lockParent` (which must exist): a directory whose owner file names a live PID; a dead
+ * owner's lock older than 2 s is reclaimed. Returns the token `releaseLock` needs.
+ */
+export function acquireLock(lockParent: string, timeoutMs = 15_000): string {
   const lock = join(lockParent, '.apos.lock');
   const ownerFile = join(lock, 'owner.json');
   const token = randomUUID();
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + timeoutMs;
   while (true) {
     try {
       mkdirSync(lock);
       writeFileSync(ownerFile, JSON.stringify({ pid: process.pid, token, createdAt: Date.now() }));
-      break;
+      return token;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       try {
@@ -88,13 +100,26 @@ export function withLock<T>(lockParent: string, action: () => T): T {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   }
+}
+
+/** Releases a lock taken with `acquireLock`, now found in `lockParent` (which may differ after a rename). */
+export function releaseLock(lockParent: string, token: string): void {
+  const lock = join(lockParent, '.apos.lock');
+  const ownerFile = join(lock, 'owner.json');
+  const owner = JSON.parse(readFileSync(ownerFile, 'utf8')) as { token?: string };
+  if (owner.token !== token) throw new Error('APOS lock ownership changed');
+  unlinkSync(ownerFile);
+  rmdirSync(lock);
+}
+
+/** Runs `action` holding the lock in `lockParent` (created if missing). */
+export function withLock<T>(lockParent: string, action: () => T): T {
+  mkdirSync(lockParent, { recursive: true });
+  const token = acquireLock(lockParent);
   try {
     return action();
   } finally {
-    const owner = JSON.parse(readFileSync(ownerFile, 'utf8')) as { token?: string };
-    if (owner.token !== token) throw new Error('APOS lock ownership changed');
-    unlinkSync(ownerFile);
-    rmdirSync(lock);
+    releaseLock(lockParent, token);
   }
 }
 

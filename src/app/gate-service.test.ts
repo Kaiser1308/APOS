@@ -116,6 +116,42 @@ const junitSpec = (command: string, report?: string): GoalSpec => ({
 describe('checks that read a standard report', () => {
   const regression = (report: ReturnType<GateService['run']>) =>
     report.checks.find(item => item.checkId === 'CHK-REG')!;
+  it.each([
+    ['junit', '<testsuite><testcase classname="suite" name="broken"><failure/></testcase></testsuite>'],
+    ['apos-json', '{"tests":[{"id":"broken","status":"fail"}]}'],
+    ['apos-json', '{"findings":[{"ruleId":"r","level":"error"}]}'],
+  ] as const)(
+    'evaluates a %s report according to its content kind',
+    async (format, content) => {
+      const check: GoalSpec['checks'][number] = {
+        id: 'CHK-1',
+        kind: 'command',
+        command: 'node report.js {report}',
+        expect: 'pass',
+        format,
+        runs: 1,
+        timeoutMs: 60_000,
+        env: {},
+      };
+      const made = await project({
+        ...baseSpec,
+        checks: [check],
+        acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1'] }],
+      });
+      const script = `require('fs').writeFileSync(process.argv[2], ${JSON.stringify(content)});`;
+      const delivery = made.commit({ 'report.js': script }, 'report fixture');
+      const report = made.gate.run(baseSpec.id, made.dir, { deliveryCommit: delivery });
+      const findings = content.includes('"findings"');
+      expect(report.result).toBe(findings ? 'green' : 'unverifiable');
+      expect(report.checks[0].delivery[0]).toMatchObject({
+        commit: delivery,
+        exitCode: 0,
+        reportKind: findings ? 'findings' : 'tests',
+      });
+      expect(report.checks[0].delivery[0].failures).toHaveLength(1);
+    },
+    60_000,
+  );
   const setup = async (command: string, reportPath?: string) => {
     const made = await project(junitSpec(command, reportPath));
     const runnerCommit = made.commit({ 'junit-runner.js': junitRunner, 'fail.txt': '' }, 'junit runner');
@@ -195,8 +231,8 @@ describe('controller gate on real commits', () => {
     expect(() => new VerificationService(journal).verify(baseSpec.id, delivery)).toThrow(/gate is red/);
   }, 60_000);
 
-  it('does not go red on a new failure that does not reproduce on a fresh rerun (seen live: concurrent gates, test_run_with_callback)', async () => {
-    const { dir, commit, gate } = await project();
+  it('marks a disappearing new failure unverifiable and preserves observations', async () => {
+    const { dir, commit, gate, base, artifacts } = await project();
     const marker = join(mkdtempSync(join(tmpdir(), 'apos-flaky-')), 'seen');
     dirs.push(join(marker, '..'));
     const delivery = commit(
@@ -205,10 +241,97 @@ describe('controller gate on real commits', () => {
     );
     const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery });
     const regression = report.checks.find(item => item.checkId === 'CHK-REG')!;
-    expect(report.result).toBe('green');
-    expect(regression.reason).toMatch(/did not reproduce on recheck \(flaky\): run-with-callback/);
-    expect(regression.delivery).toHaveLength(2);
+    expect(regression.base.map(run => [run.exitCode, run.failures])).toEqual([[1, ['legacy-flaky-network']]]);
+    expect(regression.delivery.map(run => [run.exitCode, run.failures])).toEqual([
+      [1, ['legacy-flaky-network', 'run-with-callback']],
+      [1, ['legacy-flaky-network']],
+    ]);
+    expect(report.result).toBe('unverifiable');
+    expect(regression.status).toBe('unverifiable');
+    expect(regression.newFailures).toEqual(['run-with-callback']);
+    expect(regression.reason).toMatch(/flaky.*run-with-callback/);
+    expect(regression.base[0].commit).toBe(base);
+    expect(regression.delivery.map(run => run.commit)).toEqual([delivery, delivery]);
+    for (const run of [...regression.base, ...regression.delivery]) {
+      expect(readFileSync(run.logRef, 'utf8')).toContain(`# commit ${run.commit}`);
+    }
+    expect(JSON.parse(readFileSync(join(artifacts, baseSpec.id, report.gateId, 'report.json'), 'utf8'))).toEqual(
+      report,
+    );
   }, 60_000);
+
+  it('marks partial reproduction unverifiable and keeps every observed new failure', async () => {
+    const { dir, commit, gate } = await project();
+    const marker = join(mkdtempSync(join(tmpdir(), 'apos-partial-')), 'seen');
+    dirs.push(join(marker, '..'));
+    const base = commit({ 'fail.txt': '' }, 'clean baseline');
+    const delivery = commit(
+      { 'feature.js': 'process.exit(0);', 'fail.txt': `persistent\nonce:transient@${marker}\n` },
+      'partially flaky delivery',
+    );
+    const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery, baseCommit: base });
+    const check = report.checks.find(item => item.checkId === 'CHK-REG')!;
+    expect(check.base[0].exitCode).toBe(0);
+    expect(check.delivery.map(run => run.failures)).toEqual([['persistent', 'transient'], ['persistent']]);
+    expect(check.newFailures).toEqual(['persistent', 'transient']);
+    expect(check.status).toBe('unverifiable');
+    expect(check.reason).toMatch(/flaky.*transient/);
+    expect(report.result).toBe('unverifiable');
+  }, 60_000);
+
+  it.each(['crash', 'different'])(
+    'does not pass when a recheck reports %s',
+    async scenario => {
+      const counterDir = mkdtempSync(join(tmpdir(), 'apos-recheck-regex-'));
+      dirs.push(counterDir);
+      const counter = join(counterDir, 'counter');
+      const script = `const fs = require('fs');
+if (!fs.existsSync('feature.js')) process.exit(0);
+const counter = ${JSON.stringify(counter)};
+if (!fs.existsSync(counter)) { fs.writeFileSync(counter, '1'); console.log('FAIL regression-A'); process.exit(1); }
+${scenario === 'crash' ? "require('./missing.js');" : "console.log('FAIL regression-B'); process.exit(1);"}`;
+      const { dir, commit, gate } = await project();
+      const delivery = commit({ 'feature.js': 'process.exit(0);', 'runner.js': script }, 'regression');
+      const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery });
+      const check = report.checks.find(item => item.checkId === 'CHK-REG')!;
+      expect(check.delivery.map(run => run.exitCode)).toEqual([1, 1]);
+      expect(check.delivery.map(run => run.failures)).toEqual([
+        ['regression-A'],
+        scenario === 'crash' ? [] : ['regression-B'],
+      ]);
+      expect(report.result).toBe('unverifiable');
+    },
+    60_000,
+  );
+
+  it.each([
+    { name: 'a baseline failure absent from the first delivery', exit: 1 },
+    { name: 'an exit-zero result containing a failure', exit: 0 },
+  ])(
+    'does not pass a recheck with $name',
+    async ({ exit }) => {
+      const counterDir = mkdtempSync(join(tmpdir(), 'apos-recheck-known-'));
+      dirs.push(counterDir);
+      const counter = join(counterDir, 'counter');
+      const script = `const fs = require('fs');
+if (!fs.existsSync('feature.js')) { console.log('FAIL legacy-flaky-network'); process.exit(1); }
+const counter = ${JSON.stringify(counter)};
+if (!fs.existsSync(counter)) { fs.writeFileSync(counter, '1'); console.log('FAIL regression-A'); ${exit === 0 ? "console.log('FAIL legacy-flaky-network');" : ''} process.exit(1); }
+console.log('FAIL legacy-flaky-network'); process.exit(${exit});`;
+      const { dir, commit, gate } = await project();
+      const base = commit({ 'runner.js': script }, 'runner');
+      const delivery = commit({ 'feature.js': 'process.exit(0);' }, 'delivery');
+      const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery, baseCommit: base });
+      const check = report.checks.find(item => item.checkId === 'CHK-REG')!;
+      expect(check.base[0].failures).toEqual(['legacy-flaky-network']);
+      expect(check.delivery.map(run => [run.exitCode, run.failures])).toEqual([
+        [1, exit === 0 ? ['legacy-flaky-network', 'regression-A'] : ['regression-A']],
+        [exit, ['legacy-flaky-network']],
+      ]);
+      expect(report.result).toBe('unverifiable');
+    },
+    60_000,
+  );
 
   it('runs in a clean checkout, so uncommitted files in the owner tree do not count', async () => {
     const { dir, gate, git } = await project();
@@ -282,7 +405,7 @@ describe('controller gate on real commits', () => {
     expect(report.checks.find(item => item.checkId === 'APOS-PROTECTED')?.reason).toMatch(/.apos\/project.yaml/);
   }, 60_000);
 
-  it('gives the checks the main checkout node_modules when the lock is unchanged and records it in the log (seen live: GOAL-G3 CHK-2 "prettier is not recognized")', async () => {
+  it('gives the checks isolated dependencies when the lock is unchanged and records it in the log', async () => {
     const { dir, commit, gate } = await project();
     const lock = `${JSON.stringify({ name: 'p', lockfileVersion: 3, requires: true, packages: {} })}\n`;
     const delivery = commit(
@@ -299,9 +422,33 @@ describe('controller gate on real commits', () => {
     const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery });
     const check = report.checks.find(item => item.checkId === 'CHK-1')!;
     expect(check.status).toBe('pass');
-    expect(readFileSync(check.delivery[0].logRef, 'utf8')).toMatch(/# dependencies: linked node_modules from /);
+    expect(readFileSync(check.delivery[0].logRef, 'utf8')).toMatch(/# dependencies: copied node_modules from /);
     expect(existsSync(join(dir, 'node_modules', 'tool', 'bin.txt'))).toBe(true);
   }, 60_000);
+
+  it('records partial output and timeout duration for a timed out delivery', async () => {
+    const timeoutSpec: GoalSpec = {
+      ...spec,
+      checks: [
+        { id: 'CHK-1', kind: 'command', command: 'node harness.js', expect: 'pass', runs: 1, timeoutMs: 1000, env: {} },
+      ],
+      acceptance: [{ ...baseSpec.acceptance[0], checkIds: ['CHK-1'] }],
+    };
+    const { dir, base, commit, gate, add } = await project(timeoutSpec);
+    const delivery = commit(
+      { 'feature.js': "console.log('partial stdout'); console.error('partial stderr'); setInterval(() => {}, 1000);" },
+      'slow check',
+    );
+    add('package-submitted', { packageId: 'WP-MAIN', version: 1, commit: delivery, base, by: 'lead' });
+    const report = gate.run(baseSpec.id, dir, { deliveryCommit: delivery });
+    const check = report.checks.find(item => item.checkId === 'CHK-1')!;
+    expect(check.status).toBe('unverifiable');
+    expect(check.reason).toMatch(/timeoutMs 1000.*ran \d+ms/);
+    const log = readFileSync(check.delivery[0].logRef, 'utf8');
+    expect(log).toContain('partial stdout');
+    expect(log).toContain('partial stderr');
+    expect(log).toMatch(/timeoutMs 1000.*ran \d+ms/);
+  }, 30_000);
 
   it('kills a hung check at its timeout and still removes the workspace', async () => {
     const { dir, base } = await project();

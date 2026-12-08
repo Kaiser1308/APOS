@@ -5,16 +5,21 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { commitGoalDocuments, withLock } from './project-history.js';
+import { assertGitRoot, commitGoalDocuments, withLock } from './project-history.js';
 import { EventLog, controllerHome } from './event-log.js';
 import { spec } from '../domain/fixtures.test-support.js';
+import { UserError } from '../domain/errors.js';
 
 const dirs: string[] = [];
 const temp = (prefix: string) => {
@@ -41,6 +46,52 @@ const event = (id: string, type: 'goal-drafted' | 'goal-approved' = 'goal-drafte
 });
 
 describe('goal documents in the managed repo', () => {
+  it('accepts an alias of the Git root but rejects an alias of a subdirectory', () => {
+    const dir = repo();
+    const parent = temp('apos-root-alias-');
+    const alias = join(parent, 'alias');
+    symlinkSync(dir, alias, 'junction');
+    mkdirSync(join(dir, 'nested'));
+    expect(assertGitRoot(alias)).toBe(alias);
+    const homeRoot = temp('apos-alias-home-');
+    expect(controllerHome(assertGitRoot(alias), homeRoot)).toBe(controllerHome(assertGitRoot(dir), homeRoot));
+    expect(() => assertGitRoot(join(alias, 'nested'))).toThrow(/Git project root/);
+  });
+  it('recognizes worktree and submodule roots while rejecting their nested directories', () => {
+    const dir = repo();
+    execFileSync('git', ['-C', dir, 'commit', '--allow-empty', '-qm', 'initial']);
+    const worktree = join(temp('apos-worktree-'), 'tree');
+    execFileSync('git', ['-C', dir, 'worktree', 'add', '-q', '-b', 'other', worktree]);
+    const submodule = join(dir, 'module');
+    const source = repo();
+    execFileSync('git', ['-C', source, 'commit', '--allow-empty', '-qm', 'initial']);
+    execFileSync('git', ['-C', dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'module']);
+    for (const root of [worktree, submodule]) {
+      mkdirSync(join(root, 'nested'));
+      expect(assertGitRoot(root)).toBe(root);
+      expect(() => assertGitRoot(join(root, 'nested'))).toThrow(/Git project root/);
+    }
+  });
+  it.skipIf(process.platform !== 'win32')('uses one root and controller home for Windows path spellings', () => {
+    const dir = repo();
+    const short = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:APOS_TEST_ROOT).ShortPath',
+      ],
+      { encoding: 'utf8', env: { ...process.env, APOS_TEST_ROOT: dir } },
+    ).trim();
+    const caseVariant = dir.toUpperCase();
+    const homeRoot = temp('apos-windows-home-');
+    for (const alias of [short, caseVariant]) {
+      expect(realpathSync.native(alias)).toBe(realpathSync.native(dir));
+      expect(assertGitRoot(alias)).toBe(alias);
+      expect(controllerHome(alias, homeRoot)).toBe(controllerHome(dir, homeRoot));
+    }
+  });
   it('commits only its own documents, leaving the user staged and dirty files alone', () => {
     const dir = repo();
     writeFileSync(join(dir, 'user.txt'), 'personal work');
@@ -79,7 +130,64 @@ describe('controller event log', () => {
     const dir = repo();
     const home = controllerHome(dir, temp('apos-root-'));
     expect(home.toLowerCase().startsWith(dir.toLowerCase())).toBe(false);
-    expect(controllerHome(dir.toUpperCase(), join(home, '..', '..'))).toBe(home);
+    expect(controllerHome(dir, join(home, '..', '..'))).toBe(home);
+  });
+  it('separates case-distinct directories and resolves symlink aliases', () => {
+    const parent = temp('apos-case-');
+    const upper = join(parent, 'App');
+    const lower = join(parent, 'app');
+    const root = join(parent, 'controller');
+    mkdirSync(upper);
+    if (existsSync(lower)) {
+      expect(controllerHome(upper, root)).toBe(controllerHome(lower, root));
+    } else {
+      mkdirSync(lower);
+      expect(statSync(upper).ino).not.toBe(statSync(lower).ino);
+      expect(controllerHome(upper, root)).not.toBe(controllerHome(lower, root));
+    }
+    const alias = join(parent, 'alias');
+    symlinkSync(upper, alias, 'junction');
+    expect(controllerHome(alias, root)).toBe(controllerHome(upper, root));
+  });
+  it('fails closed when a legacy home may contain either repository state', () => {
+    const parent = temp('apos-legacy-');
+    const upper = join(parent, 'App');
+    const root = join(parent, 'controller');
+    mkdirSync(upper);
+    const oldHome = join(
+      root,
+      'projects',
+      `app-${createHash('sha256').update(upper.toLowerCase()).digest('hex').slice(0, 12)}`,
+    );
+    mkdirSync(oldHome, { recursive: true });
+    writeFileSync(join(oldHome, 'state'), 'original');
+    expect(() => controllerHome(upper, root)).toThrow(UserError);
+    expect(() => controllerHome(upper, root)).toThrow(/legacy/i);
+    expect(readFileSync(join(oldHome, 'state'), 'utf8')).toBe('original');
+  });
+  it('detects a legacy home made through the supplied symlink without writing either home', () => {
+    const parent = temp('apos-legacy-link-');
+    const target = join(parent, 'target');
+    const alias = join(parent, 'alias');
+    const root = join(parent, 'controller');
+    mkdirSync(target);
+    symlinkSync(target, alias, 'junction');
+    const oldHome = join(
+      root,
+      'projects',
+      `alias-${createHash('sha256').update(alias.toLowerCase()).digest('hex').slice(0, 12)}`,
+    );
+    mkdirSync(oldHome, { recursive: true });
+    expect(() => controllerHome(alias, root)).toThrow(/legacy/i);
+    expect(existsSync(oldHome)).toBe(true);
+    expect(existsSync(controllerHome(target, root))).toBe(false);
+  });
+  it('returns the same path for repeated calls without creating state', () => {
+    const dir = repo();
+    const root = temp('apos-concurrent-');
+    const paths = Array.from({ length: 20 }, () => controllerHome(dir, root));
+    expect(new Set(paths).size).toBe(1);
+    expect(existsSync(paths[0])).toBe(false);
   });
   it('appends hash-chained events and reads them back in order', () => {
     const log = new EventLog(temp('apos-log-'));

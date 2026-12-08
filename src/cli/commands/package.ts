@@ -1,3 +1,4 @@
+import { exitFor, jsonResult, verdictOf } from '../json-result.js';
 import { UserError } from '../../domain/errors.js';
 import { commitToSubmit } from '../submit-commit.js';
 import { withGateLease } from '../../store/lease.js';
@@ -77,9 +78,18 @@ export function registerPackage(ctx: CliContext): void {
             );
           const outcome = held.value;
           const state = journal.getGoal(goalId);
-          process.exitCode = outcome.result === 'green' ? 0 : outcome.result === 'red' ? 1 : 3;
+          process.exitCode = exitFor(verdictOf(outcome.result));
           if (flags.json) {
-            write(JSON.stringify({ goalId, packageId, commit, ...outcome, goalStatus: state?.status }));
+            write(
+              JSON.stringify({
+                ...jsonResult('package submit', state, verdictOf(outcome.result), state?.packages?.[packageId]?.gate),
+                goalId,
+                packageId,
+                commit,
+                ...outcome,
+                goalStatus: state?.status,
+              }),
+            );
             return;
           }
           write(
@@ -126,6 +136,12 @@ export function registerPackage(ctx: CliContext): void {
               confirmation,
             },
           );
+          if (done.scope === 'solo-how') {
+            write(
+              `Approved tests-weakened for HOW candidate ${done.ref} on ${done.commit}; use lead activate-how to recheck and activate it.`,
+            );
+            return;
+          }
           write(
             `Approved ${done.kind} for ${done.ref} on ${done.commit} by ${flags.human ? 'the Human' : flags.by}. ${done.kind === 'needs-human' || done.kind === 'tests-infra' ? `Submit ${done.ref} again with the same commit.` : done.kind === 'floor-reduced' ? 'It counts for every gate that runs from now on.' : 'Submit the revision again.'}`,
           );

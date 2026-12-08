@@ -1,3 +1,6 @@
+import { applyPackageEvent } from './package-events.js';
+import { attemptLimit, FULL_SHA, requireThat } from './transition-policy.js';
+export { attemptLimit, minutesOverBudget } from './transition-policy.js';
 import {
   goalApprovalBlockers,
   goalKind,
@@ -17,14 +20,16 @@ import {
   sameHotfix,
   type HotfixRecord,
 } from './hotfix.js';
-import { attemptKey, type GateReport, type ManualConfirmation } from './gate.js';
-import { parseWorkPackage, validatePackageGraph, type WorkPackageSpec } from './packages.js';
+import { attemptKey, sourceDigest, type GateReport, type ManualConfirmation } from './gate.js';
+import { validatePackageGraph, type WorkPackageSpec } from './packages.js';
 import { parseReview, type ReviewRecord } from './reviews.js';
 import { applyIntegrationGateRequest } from './integration-gate.js';
-import { applyException, type ExceptionRecord } from './exceptions.js';
+import { applyException, parseException, type ExceptionRecord } from './exceptions.js';
 import { FLAG_PATTERN } from './goal-flags.js';
 import { applyReviewBlocked, type ReviewTestLock } from './review-tests.js';
 import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './test-lock.js';
+import { applySoloHowActivation } from './solo-how-activation.js';
+import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
@@ -37,6 +42,11 @@ export const GOAL_EVENT_TYPES = [
   'proposal-drafted',
   'proposal-approved',
   'proposal-revised',
+  'solo-how-candidate',
+  'solo-how-activated',
+  'solo-how-discarded',
+  'solo-how-weakening-approved',
+  'solo-execution-reopened',
   'blocked',
   'unblocked',
   'decision-logged',
@@ -103,7 +113,7 @@ export type PackageState = {
   status: PackageStatus;
   /** Gate runs that came back red. */
   attempts: number;
-  submission?: { commit: string; base: string; by: string };
+  submission?: { commit: string; base: string; by: string; submissionId?: string };
   gate?: GateReport;
   finding?: string;
 };
@@ -177,6 +187,8 @@ export type GoalState = {
   testRevisions?: number;
   /** A revision of the locked tests waiting for an approved exception. */
   pendingRevision?: TestRevisionPending;
+  soloHowCandidate?: SoloHowCandidate;
+  soloHowApproval?: ExceptionRecord & { candidateId: string };
   exceptions?: ExceptionRecord[];
   /** The tests reviewers added with `apos review block`: locked into the next delivery of their package. */
   reviewTests?: ReviewTestLock[];
@@ -204,18 +216,6 @@ const confirmationOf = (value: unknown): { by: string; onBehalf?: string } => {
 /** The implicit package a Solo plan delivers through. */
 export const SOLO_PACKAGE_ID = 'WP-MAIN';
 
-function requireThat(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new Error(message);
-}
-/** How far past the approved minutes `at` is, as text; undefined while inside the budget (or when there is none). */
-export function minutesOverBudget(state: GoalState, at: string): string | undefined {
-  if (!state.appetite || !state.selectedAt) return undefined;
-  const used = Math.round((Date.parse(at) - Date.parse(state.selectedAt)) / 60_000);
-  return used > state.appetite.maxWallMinutes
-    ? `${used} min since goal select, approved ${state.appetite.maxWallMinutes} min`
-    : undefined;
-}
-
 /**
  * Why a verified Goal cannot be closed, empty when it can. Closing needs the commit of the last green gate:
  * the gate of WP-MAIN for Solo, the integration gate for Multi-WP. Nothing, `--on-behalf` included, waives it.
@@ -233,10 +233,6 @@ export function closeProblems(state: GoalState): string[] {
     problems.push('A Multi-WP Goal closes only on its integration commit');
   return problems;
 }
-
-export const attemptLimit = (state: GoalState): number => state.appetite?.maxAttempts ?? 3;
-
-const FULL_SHA = /^[0-9a-fA-F]{40,64}$/;
 
 const soloPackage = (goal: GoalSpec, proposal: ExecutionProposal): PackageState => ({
   spec: {
@@ -438,6 +434,42 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         pendingRevision: undefined,
       };
     }
+    case 'solo-how-activated':
+      return applySoloHowActivation(state, event);
+    case 'solo-how-candidate':
+      return { ...state, soloHowCandidate: parseSoloHowCandidate(state, event.data) };
+    case 'solo-how-discarded': {
+      const data = event.data as { candidateId?: unknown; by?: unknown } | undefined;
+      requireThat(
+        state.soloHowCandidate && data?.candidateId === state.soloHowCandidate.candidateId,
+        'Current HOW candidate identity required',
+      );
+      requireThat(typeof data?.by === 'string' && data.by.trim(), 'Candidate discard author required');
+      return { ...state, soloHowCandidate: undefined, soloHowApproval: undefined };
+    }
+    case 'solo-how-weakening-approved': {
+      const approval = parseException(event.data);
+      const candidate = state.soloHowCandidate;
+      requireThat(
+        state.status === 'executing' && !state.pendingRevision && !state.mergeAuthorization && !state.merge,
+        'Executing Goal without pending revision or merge required',
+      );
+      requireThat(
+        candidate &&
+          candidate.weakened.length &&
+          approval.kind === 'tests-weakened' &&
+          approval.ref === candidate.candidateId &&
+          approval.commit.toLowerCase() === candidate.commit.toLowerCase(),
+        'Current weakened HOW candidate required',
+      );
+      requireThat(
+        state.testLock && sourceDigest(JSON.stringify(state.testLock)) === candidate.lockDigest,
+        'The locked tests changed',
+      );
+      requireThat(!state.soloHowApproval, 'HOW candidate weakening already approved');
+      requireThat(approval.by !== 'human' || approval.confirmation, 'A Human exception needs its confirmation');
+      return { ...state, soloHowApproval: { ...approval, candidateId: candidate.candidateId, at: event.at } };
+    }
     case 'proposal-approved': {
       requireThat(
         state.status === 'planned' &&
@@ -491,195 +523,12 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
       };
     }
     case 'package-added':
-    case 'package-plan-added': {
-      requireThat(
-        (event.type === 'package-added'
-          ? state.status === 'planned'
-          : ['planned', 'executing'].includes(state.status)) && state.proposal?.mode === 'multi-wp',
-        'Draft Multi-WP proposal required before approval',
-      );
-      const data =
-        event.type === 'package-plan-added' ? (event.data as { spec?: unknown; reason?: unknown }) : undefined;
-      if (data) requireThat(typeof data.reason === 'string' && data.reason.trim(), 'Package addition reason required');
-      const spec = parseWorkPackage(data ? data.spec : event.data);
-      requireThat(
-        spec.goalId === state.spec.id && spec.goalVersion === state.spec.version,
-        'Package Goal version mismatch',
-      );
-      requireThat(!state.packages?.[spec.id], `Package ${spec.id} already exists`);
-      if (data && state.status !== 'planned')
-        validatePackageGraph(state.spec, state.proposal!, [
-          ...Object.values(state.packages ?? {}).map(item => item.spec),
-          spec,
-        ]);
-      return {
-        ...state,
-        packages: { ...state.packages, [spec.id]: { spec, status: 'pending', attempts: 0 } },
-        ...(data && state.status !== 'planned'
-          ? { gate: undefined, integration: undefined, reviews: state.reviews.filter(r => r.subject !== 'goal') }
-          : {}),
-      };
-    }
-    case 'package-removed': {
-      const data = event.data as { packageId?: string; reason?: unknown };
-      const item = state.packages?.[data?.packageId ?? ''];
-      requireThat(state.proposal?.mode === 'multi-wp' && state.status === 'executing', 'Active Multi-WP required');
-      requireThat(typeof data?.reason === 'string' && data.reason.trim(), 'Package removal reason required');
-      requireThat(item && item.status !== 'green', 'Package must not be green');
-      requireThat(
-        !Object.values(state.packages ?? {}).some(other => other.spec.dependencies.includes(item.spec.id)),
-        'Package has dependents',
-      );
-      const packages = { ...state.packages };
-      delete packages[item.spec.id];
-      validatePackageGraph(
-        state.spec,
-        state.proposal,
-        Object.values(packages).map(other => other.spec),
-      );
-      return {
-        ...state,
-        packages,
-        gate: undefined,
-        integration: undefined,
-        reviews: state.reviews.filter(review => review.subject !== 'goal'),
-      };
-    }
-    case 'package-revised': {
-      requireThat(
-        state.proposal?.mode === 'multi-wp' && state.proposalApprovedVersion === state.proposal.version,
-        'Approved Multi-WP proposal required',
-      );
-      const data = event.data as { spec?: unknown; reason?: unknown };
-      requireThat(typeof data?.reason === 'string' && data.reason.trim(), 'Package revision reason required');
-      const spec = parseWorkPackage(data.spec);
-      const current = state.packages?.[spec.id];
-      requireThat(
-        current &&
-          spec.goalId === state.spec.id &&
-          spec.goalVersion === state.spec.version &&
-          spec.version > current.spec.version,
-        'Current package and newer version required',
-      );
-      requireThat(spec.owner === current.spec.owner, 'Package owner change requires reassignment');
-      requireThat(
-        JSON.stringify(spec.acceptance.map(item => item.goalAcceptanceId)) ===
-          JSON.stringify(current.spec.acceptance.map(item => item.goalAcceptanceId)),
-        'Goal reapproval required for acceptance mapping change',
-      );
-      const replacement = { ...state.packages, [spec.id]: { ...current, spec } };
-      validatePackageGraph(
-        state.spec,
-        state.proposal,
-        Object.values(replacement).map(item => item.spec),
-      );
-      // A new contract invalidates the package and everything built on it.
-      const affected = new Set([spec.id]);
-      let expanded = true;
-      while (expanded) {
-        expanded = false;
-        for (const item of Object.values(replacement)) {
-          if (!affected.has(item.spec.id) && item.spec.dependencies.some(dep => affected.has(dep))) {
-            affected.add(item.spec.id);
-            expanded = true;
-          }
-        }
-      }
-      const packages = { ...replacement };
-      for (const packageId of affected)
-        packages[packageId] = {
-          spec: packages[packageId].spec,
-          status: 'pending',
-          attempts: packageId === spec.id ? 0 : packages[packageId].attempts,
-        };
-      return { ...state, packages, integration: undefined, gate: undefined, evidence: [] };
-    }
-    case 'package-submitted': {
-      requireThat(state.status === 'executing', 'Executing Goal required to submit a package');
-      requireThat(
-        !minutesOverBudget(state, event.at),
-        `The time budget is exhausted: ${minutesOverBudget(state, event.at)}`,
-      );
-      const data = event.data as { packageId?: string; version?: number; commit?: string; base?: string; by?: string };
-      const item = state.packages?.[data?.packageId ?? ''];
-      requireThat(item, 'Unknown package');
-      requireThat(
-        ['pending', 'red', 'needs-human', 'submitted'].includes(item.status),
-        `Package ${item.spec.id} is ${item.status}; only a pending, red or needs-human package can be submitted`,
-      );
-      requireThat(data.version === item.spec.version, 'Submission is for another package version');
-      requireThat(FULL_SHA.test(data.commit ?? '') && FULL_SHA.test(data.base ?? ''), 'Full commit hashes required');
-      requireThat(data.by?.trim(), 'Submission needs who submitted');
-      requireThat(
-        item.spec.dependencies.every(dep => state.packages?.[dep]?.status === 'green'),
-        'Package dependencies must be green',
-      );
-      return {
-        ...state,
-        packages: {
-          ...state.packages,
-          [item.spec.id]: {
-            ...item,
-            status: 'submitted',
-            submission: { commit: data.commit!, base: data.base!, by: data.by! },
-          },
-        },
-      };
-    }
-    case 'package-gate-recorded': {
-      const data = event.data as { packageId?: string; report?: GateReport; signature?: string };
-      const item = state.packages?.[data?.packageId ?? ''];
-      requireThat(state.status === 'executing', 'Executing Goal required for a package gate');
-      requireThat(
-        item?.status === 'submitted' &&
-          data.report &&
-          data.report.attemptKey === `${item.spec.id}@${item.spec.version}:${item.attempts}` &&
-          data.report.deliveryCommit.toLowerCase() === item.submission?.commit.toLowerCase(),
-        'Package gate must be for the submitted commit and attempt',
-      );
-      const report = data.report;
-      const solo = state.proposal?.mode !== 'multi-wp';
-      if (report.result === 'green') {
-        const packages = {
-          ...state.packages,
-          [item.spec.id]: { ...item, status: 'green' as const, gate: report, finding: undefined },
-        };
-        // A Solo Goal is the one package: its green gate verifies the Goal in this same event, so no crash between the
-        // gate record and a separate `verified` can leave a green package under an executing Goal.
-        return solo
-          ? { ...state, gate: report, packages, status: 'verified', verifiedCommit: report.deliveryCommit }
-          : { ...state, packages };
-      }
-      const finding = report.checks
-        .filter(check => check.status !== 'pass')
-        .map(
-          check =>
-            `${check.checkId} ${check.status}: ${check.reason}${check.newFailures.length ? ` (new: ${check.newFailures.join(', ')})` : ''}`,
-        )
-        .join('; ');
-      if (report.result !== 'red')
-        return {
-          ...state,
-          ...(solo ? { gate: report } : {}),
-          packages: { ...state.packages, [item.spec.id]: { ...item, status: 'needs-human', gate: report, finding } },
-        };
-      const attempts = item.attempts + 1;
-      const next: GoalState = {
-        ...state,
-        ...(solo ? { gate: report } : {}),
-        packages: { ...state.packages, [item.spec.id]: { ...item, status: 'red', attempts, gate: report, finding } },
-      };
-      return attempts > attemptLimit(state)
-        ? {
-            ...next,
-            status: 'blocked',
-            blocker: {
-              kind: 'technical',
-              note: `${item.spec.id} failed its gate ${attempts} times, over the approved limit of ${attemptLimit(state)}`,
-            },
-          }
-        : next;
-    }
+    case 'package-plan-added':
+    case 'package-removed':
+    case 'package-revised':
+    case 'package-submitted':
+    case 'package-gate-recorded':
+      return applyPackageEvent(state, event);
     case 'blocked':
       requireThat(state.status === 'executing', 'Execution required');
       requireThat(event.data && typeof event.data === 'object', 'Blocker details required');
@@ -827,6 +676,37 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
     case 'human-notified':
       requireThat(event.data && typeof event.data === 'object', 'Notification details required');
       return state;
+    case 'solo-execution-reopened': {
+      const data = event.data as { confirmation?: { by?: string; onBehalf?: string } } | undefined;
+      requireThat(
+        data?.confirmation?.by === 'human' ||
+          (data?.confirmation?.by === 'on-behalf' && Boolean(data.confirmation.onBehalf?.trim())),
+        'Human confirmation required',
+      );
+      requireThat(
+        state.status === 'verified' && state.proposal && state.proposal.mode !== 'multi-wp' && state.testLock,
+        'Verified Solo Goal with locked tests required',
+      );
+      requireThat(!state.pendingRevision && !state.soloHowCandidate, 'Pending revision or candidate must be resolved');
+      requireThat(!state.mergeAuthorization && !state.merge, 'Merge authorization or merge prevents reopen');
+      const item = state.packages?.['WP-MAIN'];
+      requireThat(item && item.status === 'green', 'Green Solo package required');
+      return {
+        ...state,
+        status: 'executing',
+        packages: { ...state.packages, 'WP-MAIN': { spec: item.spec, status: 'pending', attempts: item.attempts } },
+        evidence: [],
+        gate: undefined,
+        verifiedCommit: undefined,
+        integration: undefined,
+        closeGate: undefined,
+        postMergeGate: undefined,
+        manualConfirmations: [],
+        exceptions: state.exceptions?.filter(
+          entry => !['needs-human', 'tests-infra', 'tests-weakened'].includes(entry.kind),
+        ),
+      };
+    }
     case 'outcome-accepted': {
       const problems = closeProblems(state);
       requireThat(!problems.length, problems.join('; '));

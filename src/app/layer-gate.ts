@@ -1,3 +1,10 @@
+import {
+  closeLockTools,
+  closeLockOwnershipChecks,
+  recordLockOwners,
+  closeLockAmbiguity,
+  closeLockApplies,
+} from './close-lock-evidence.js';
 import { loadFailure } from '../domain/results/load-errors.js';
 import { MUTATION_FLAG } from '../domain/goal-flags.js';
 import { floorReductions } from '../domain/exceptions.js';
@@ -32,6 +39,8 @@ export type LayerGateDeps = {
 
 export type LayerGateInput = {
   stage: Stage;
+  /** The verified delivery being merged; present only for the post-merge close policy. */
+  postMergeVerified?: string;
   /** A package id at `submit`; the Goal id at `integrate` and `close`. Picks the exceptions that reduce the floor. */
   scope: string;
   head: string;
@@ -77,6 +86,9 @@ export class LayerGate {
     const setup = this.deps.loadSetup(state);
     if (!setup) return { checks: [] };
     const demands = new Map(proofDemands(state.spec).map(item => [item.tool, item]));
+    const lockEntries = input.stage === 'close' ? (state.testLock?.map ?? []) : [];
+    const owners = new Map<string, Set<string>>();
+    const lockTools = closeLockTools(setup, lockEntries);
     const plan: PlanInput = {
       setup,
       stage: input.stage,
@@ -88,15 +100,33 @@ export class LayerGate {
       // A security Goal is proved by the scan whatever the floor of a stage says: the close stage runs it too.
       requiredTools: [
         ...demands.keys(),
+        ...lockTools,
         ...(state.spec.kind === 'maintenance' && state.spec.security?.length
           ? scanTools(setup, state.spec.part).map(item => item.key)
           : []),
       ],
     };
     const runs = planLayers(plan);
+    const skipped: string[] = [];
     const checks = runs
       .filter(run => !run.reduced)
-      .flatMap(run => this.evaluate(state, setup, run, input, demands.get(`${run.part}.${run.layer}.${run.tool.id}`)));
+      .flatMap(run => {
+        const key = `${run.part}.${run.layer}.${run.tool.id}`;
+        const demand = demands.get(key);
+        const root = run.part === 'system' ? '.' : (setup.parts[run.part]?.root ?? '.');
+        if (
+          run.tool.format === 'metric' &&
+          run.tool.when === `flag:${MUTATION_FLAG}` &&
+          !demand?.metrics.length &&
+          run.tool.command.includes('{changed}') &&
+          !sourceFilesOf(setup, run.part, root, input.changed).length
+        ) {
+          skipped.push(`${key}: skipped; no eligible source files changed, mutation was not measured`);
+          return [];
+        }
+        return this.evaluate(state, setup, run, input, demand, owners);
+      });
+    checks.push(...closeLockOwnershipChecks(lockEntries, owners));
     // A security Goal names findings: the delivery must be shown to have lost them, by the scans just judged.
     if (state.spec.kind === 'maintenance' && state.spec.security?.length)
       checks.push(securityCheck(state.spec.security, checks));
@@ -112,7 +142,7 @@ export class LayerGate {
           why: run.why,
           ...(run.reduced ? { reduced: true } : {}),
         })),
-        skipped: skippedLayers(plan, runs),
+        skipped: [...skippedLayers(plan, runs), ...skipped],
       },
     };
   }
@@ -123,6 +153,7 @@ export class LayerGate {
     run: LayerRun,
     input: LayerGateInput,
     demand: ProofDemand | undefined,
+    owners: Map<string, Set<string>>,
   ): CheckResult[] {
     const { tool } = run;
     const checkId = `${run.part}.${run.layer}.${tool.id}`;
@@ -136,7 +167,7 @@ export class LayerGate {
       case 'metric':
         return this.metric(checkId, label, tool, root, input, demand, setup, run.part);
       default:
-        return [this.tests(state, setup, run, checkId, label, root, input)];
+        return [this.tests(state, setup, run, checkId, label, root, input, owners)];
     }
   }
 
@@ -210,7 +241,7 @@ export class LayerGate {
     // setup says nothing), a Goal criterion can only raise it, and two runs that differ by more than a point prove nothing.
     const mutation = tool.when === `flag:${MUTATION_FLAG}`;
     const needsChanged = tool.command.includes('{changed}');
-    const changed = needsChanged ? sourceFilesOf(setup, part, root, input.changed).join(',') : '';
+    const changed = needsChanged ? sourceFilesOf(setup, part, root, input.changed) : [];
     // The setup's threshold belongs to the metric the tool is configured with: the Goal's numbers for that same metric
     // come on top of it (every one must hold), and a criterion on another metric is judged by its own numbers only.
     const own: Threshold[] = [
@@ -228,11 +259,11 @@ export class LayerGate {
       // `value` is the display name for a scalar report, not an object path to look up.
       const metricPath = wanted.name && (tool.metric || wanted.name !== 'value') ? { metric: wanted.name } : {};
       const measured = { ...tool, ...metricPath };
-      if (needsChanged && !changed)
-        return result(id, {
-          status: 'pass',
-          reason: `${label}: no source file of this part changed from the base, so there is nothing to mutate`,
-        });
+      if (needsChanged && !changed.length)
+        return unverifiable(
+          id,
+          `${label}: no eligible source files changed, so ${wanted.name || 'the metric'} was not measured`,
+        );
       const values: number[] = [];
       for (let n = 0; n < (tool.runs ?? (mutation ? 2 : 3)); n++) {
         const { exec, report } = this.deps.runner.run(head, measured, tool.command, root, { changed });
@@ -273,6 +304,7 @@ export class LayerGate {
     label: string,
     root: string,
     input: LayerGateInput,
+    owners: Map<string, Set<string>>,
   ): CheckResult {
     const { runner } = this.deps;
     const { tool } = run;
@@ -284,9 +316,20 @@ export class LayerGate {
       if (got.problems.length) return unverifiable(checkId, `the layer did not run: ${got.problems.join('; ')}`);
       if (got.processFailures.length)
         return result(checkId, { status: 'fail', reason: got.processFailures.join('; ') });
+      const ambiguous = closeLockAmbiguity(state, input, run, got.tests);
+      if (ambiguous) return unverifiable(checkId, ambiguous);
       head.push(got.tests);
     }
     const atBase = input.base ? runner.layerTests(input.base, run.part, root, run.layer, [tool]) : undefined;
+    if (!maintenance && atBase?.processFailures.length)
+      return unverifiable(checkId, `${label}: base process failed: ${atBase.processFailures.join('; ')}`);
+    if (atBase?.problems.length && closeLockApplies(state, input, run))
+      return unverifiable(checkId, `${label}: lock-commit report unreadable: ${atBase.problems.join('; ')}`);
+    const ambiguousBase = atBase && closeLockAmbiguity(state, input, run, atBase.tests);
+    if (ambiguousBase) return unverifiable(checkId, ambiguousBase);
+    if (atBase && !atBase.problems.length && !atBase.processFailures.length) {
+      recordLockOwners(owners, run.part, run.layer, atBase.tests);
+    }
     // The base is the yardstick: a base run that did not give a readable result leaves nothing to measure against, and the
     // delivery's failures would all look new.
     if (maintenance && atBase && (atBase.problems.length || atBase.processFailures.length))

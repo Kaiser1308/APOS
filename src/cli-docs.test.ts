@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { commandTree, GLOBAL_FLAGS, matchCommand } from './cli-docs.test-support.js';
 
 const tree = commandTree();
-const readme = readFileSync('README.md', 'utf8').replace(/\r\n/g, '\n');
+const guide = readFileSync('docs/guide.md', 'utf8').replace(/\r\n/g, '\n');
 
-/** The code spans of the first column of the README's CLI reference. */
-function readmeCommands(): string[] {
-  const section = readme.split('## CLI reference')[1]!.split(/\n## /)[0]!;
+/** The code spans of the first column of the operating guide's CLI reference. */
+function guideCommands(): string[] {
+  const section = guide.split('## CLI reference')[1]!.split(/\n## /)[0]!;
   return section
     .split('\n')
     .filter(line => line.startsWith('| `'))
@@ -32,8 +32,8 @@ function parseSpan(span: string, tool = 'apos') {
   return { path: matchCommand(path, tree), flags: [...span.matchAll(/--[a-z][a-z-]*/g)].map(match => match[0]) };
 }
 
-describe('README CLI reference', () => {
-  const spans = readmeCommands();
+describe('operating guide CLI reference', () => {
+  const spans = guideCommands();
 
   it('lists only commands that exist, with flags that exist', () => {
     const problems: string[] = [];
@@ -62,11 +62,11 @@ describe('README CLI reference', () => {
       if (isGroup) continue;
       const flags = documented.get(path);
       if (!flags) {
-        problems.push(`${path}: not in the README`);
+        problems.push(`${path}: not in the operating guide`);
         continue;
       }
       for (const flag of info.flags)
-        if (!flags.has(flag) && !GLOBAL_FLAGS.has(flag)) problems.push(`${path}: README lacks ${flag}`);
+        if (!flags.has(flag) && !GLOBAL_FLAGS.has(flag)) problems.push(`${path}: operating guide lacks ${flag}`);
     }
     expect(problems).toEqual([]);
   });

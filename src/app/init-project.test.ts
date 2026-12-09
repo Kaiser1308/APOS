@@ -114,7 +114,7 @@ it('installs the role skills where Codex and Antigravity read them too, without 
   mkdirSync(join(dir, '.agents', 'skills', 'apos-lead'), { recursive: true });
   writeFileSync(join(dir, '.agents', 'skills', 'apos-lead', 'SKILL.md'), 'my own lead skill');
   await initProject(dir);
-  for (const role of ['pm', 'worker', 'reviewer', 'tester']) {
+  for (const role of ['pm', 'worker', 'reviewer', 'tester', 'qa']) {
     expect(readFileSync(join(dir, '.agents', 'skills', `apos-${role}`, 'SKILL.md'), 'utf8')).toBe(
       readFileSync(join(dir, '.claude', 'skills', `apos-${role}`, 'SKILL.md'), 'utf8'),
     );

@@ -60,7 +60,7 @@ it('directs a fresh agent to installed role and core instructions while preservi
   expect(agents).toContain('.apos/skills/<role>.md');
   expect(agents).toContain('.apos/skills/_core/execute.md');
   expect(agents).toContain('apos skills-check');
-  for (const role of ['pm', 'lead', 'tester', 'worker', 'reviewer'])
+  for (const role of ['pm', 'lead', 'tester', 'worker', 'reviewer', 'qa'])
     expect(existsSync(join(dir, '.apos/skills', `${role}.md`))).toBe(true);
   expect(existsSync(join(dir, '.apos/skills/_core/execute.md'))).toBe(true);
 });

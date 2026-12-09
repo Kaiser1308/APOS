@@ -19,7 +19,7 @@ import { writeAgentFiles } from './agents-md.js';
 
 /** The skill/controller contract this build implements; every APOS skill declares it in frontmatter. */
 export const APOS_CONTRACT = 3;
-const ROLES = ['pm', 'lead', 'worker', 'reviewer', 'tester'] as const;
+const ROLES = ['pm', 'lead', 'worker', 'reviewer', 'tester', 'qa'] as const;
 
 /** The stable copy of the skills, bundled with this repo (`skills/apos-core`, `skills/apos-<role>`). */
 export const BUNDLED_SKILLS = fileURLToPath(new URL('../../skills', import.meta.url));

@@ -13,3 +13,7 @@ GOAL-001  setup v1  (app: python)
   Tắt / chưa kiểm    L0 không chạy ở khâu submit: setup không có công cụ cho lớp này
   Tắt / chưa kiểm    L0 không chạy ở khâu close: setup không có công cụ cho lớp này
   Giới hạn           xác nhận Human chỉ chống duyệt nhầm, chưa phải ranh giới bảo mật; --by agent:<x> là tự khai; APOS chứng minh code đạt tiêu chí đã duyệt, không chứng minh tiêu chí hay bộ test là đủ (README.md, mục "What the evidence does not prove")
+
+QA trước duyệt: missing: no pre-approval QA report for this contract; save one at .apos/goals/GOAL-001/reviews/qa-pre-4b532f5289e0.md
+  contractDigest 4b532f5289e01b453d52674e538d00d00749fa60a965e790a944a87e3d7dd338
+  sourceDigest   fc943f3dbcc91b0228c9da8e9336da14ed1d72be3136f8d9f0c71e4acd4bf37c

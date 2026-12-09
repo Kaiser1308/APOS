@@ -4,7 +4,9 @@ import { someGoalsUnreadable } from '../../domain/unknown-events.js';
 import { UserError } from '../../domain/errors.js';
 import { readFileSync } from 'node:fs';
 import { newEvent } from '../../app/events.js';
-import { parseAppetite } from '../../domain/contracts.js';
+import { goalApprovalBlockers, parseAppetite } from '../../domain/contracts.js';
+import { qaJson } from '../../domain/qa-report.js';
+import { qaAdvisory, qaLookup, qaTextLines } from '../goal-qa.js';
 import { sourceDigest } from '../../domain/gate.js';
 import { buildPlan } from '../../domain/plan.js';
 import { GoalRegistryService } from '../../app/registry.js';
@@ -147,6 +149,7 @@ export function registerGoal(ctx: CliContext): void {
                 ...(item.onBehalf ? { onBehalf: item.onBehalf } : {}),
                 used: item.used,
               })),
+              qa: qaJson(qaLookup(ctx.repo(), state.spec)),
             }),
           );
           return;
@@ -168,6 +171,8 @@ export function registerGoal(ctx: CliContext): void {
         }
         write('');
         for (const line of renderAssuranceText(buildAssuranceReport(state, setup, ctx.now())).split('\n')) write(line);
+        write('');
+        for (const line of qaTextLines(qaLookup(ctx.repo(), state.spec))) write(line);
       }),
     );
   // Gate A: the Human approves WHAT, together with the appetite only the controller will see.
@@ -230,6 +235,8 @@ export function registerGoal(ctx: CliContext): void {
           write(
             `Risk ${risk.level}: ${risk.reason}${risk.tags?.length ? ` (tags: ${risk.tags.join(', ')})` : ''}; policy setup v${setupVersion}`,
           );
+        // Advice on the pre-approval QA report, only for a Goal the checks above and the registry would let through.
+        if (state && !goalApprovalBlockers(state.spec).length) writeError(qaAdvisory(qaLookup(ctx.repo(), state.spec)));
         const confirmation = await assertHuman('goal approve', id, flags.onBehalf);
         new GoalRegistryService(journal).approve(
           id,

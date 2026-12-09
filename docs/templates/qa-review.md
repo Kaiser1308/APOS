@@ -45,6 +45,15 @@ Source brief, Goal and AC IDs, plan or setup version where relevant, product ref
 
 Kind: `fidelity`, `omission`, `ambiguity`, `contract-defect`, `WHAT-gap`, `UX-advice`.
 
+## Proposed Goal patch (pre-approval only)
+
+A proposal, never an edit of `goal.md`: the PM merges or rejects each item (with a reason) and the Human approves the final Goal. QA writes no tests; the Tester writes them only from the approved Goal. An item the source does not decide is a question for the Human, not a requirement.
+
+| ID | Kind | Proposed text | Positive / negative / boundary examples | Source span, or `question` | PM decision |
+|---|---|---|---|---|---|
+
+Kind: `criterion`, `boundary`, `journey`, `question`.
+
 ## Resolution
 
 | Finding | Owner | Proposed action | PM / Human decision (where) | Retained or new AC, successor Goal | Still open |

@@ -18,7 +18,15 @@ Take the candidate Goal file and the source brief from the PM (APOS commits the 
 - testability: a measurable outcome with positive, negative and boundary examples;
 - risk: integrity, concurrency, permissions, failure and recovery.
 
-Cite the source span and the requirement and AC IDs for every finding. Separate what the source says, what the Human decided and what someone assumed. Findings go back to the PM and the Human: you do not rewrite WHAT, and the Human still approves. If the Goal changes, check the final version; an incomplete sketch is never `ready-to-present`.
+Cite the source span and the requirement and AC IDs for every finding. Separate what the source says, what the Human decided and what someone assumed. Findings go back to the PM and the Human. If the Goal changes, check the final version; an incomplete sketch is never `ready-to-present`.
+
+**Proposed Goal patch.** The report also carries a "Proposed Goal patch" section with what the Goal should add:
+
+- acceptance criteria it lacks;
+- boundary cases, each with concrete positive, negative and boundary examples;
+- the user journeys it should cover.
+
+Each item cites the source span it comes from. When the source does not decide it, mark it as a question for the Human, never as a requirement. You never edit `goal.md` or the draft, and you do not write tests: the patch is a proposal. The PM merges or rejects each item and the Human approves the final version; the Tester writes tests only from that approved Goal, so an item becomes a test only after the PM merges it and the Human approves.
 
 ## Post-build
 
@@ -27,7 +35,7 @@ Run the identified build at the exact gated commit. Walk the Goal's critical jou
 ## Routing a finding
 
 - The code breaks the approved contract: give the Lead the reproduction; it becomes a test, a fix and a new gate. A failure that a test can show goes to `apos-reviewer`, whose red test is the only thing that blocks (`apos review block` runs L1 to L3; an L4 or manual journey failure stays a finding with its reproduction).
-- WHAT is missing or wrong: `intent_gap`, to the PM and the Human, who decide on a successor Goal. The Tester does not turn a finding into acceptance: only what the Human resolved into `goal.md` is the contract.
+- WHAT is missing or wrong in an approved Goal: `intent_gap`, to the PM and the Human, who decide on a successor Goal. Before approval, WHAT gaps go into the Proposed Goal patch instead. The Tester does not turn a finding or a patch item into acceptance: only what the PM merged and the Human approved in `goal.md` is the contract.
 - A subjective UX trade-off, or something unclear in the source: advice or a question for the Human, through the PM.
 
 ## The report

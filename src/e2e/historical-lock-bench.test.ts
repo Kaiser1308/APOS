@@ -11,13 +11,16 @@ afterEach(() => {
 });
 
 it('AC8 audits one and ten ancestor locks with batched Git reads and reports unique files and bytes', async () => {
-  const start = performance.now();
   const one = makeHistory(dirs, 1, false);
   const shared = makeHistory(dirs, 10, false);
   const distinct = makeHistory(dirs, 10, true);
-  const a = await processCounter(one.p, ['git']).around(() => audit(one.p, one.candidate));
-  const b = await processCounter(shared.p, ['git']).around(() => audit(shared.p, shared.candidate));
-  const c = await processCounter(distinct.p, ['git']).around(() => audit(distinct.p, distinct.candidate));
+  const oneCounter = processCounter(one.p, ['git']);
+  const sharedCounter = processCounter(shared.p, ['git']);
+  const distinctCounter = processCounter(distinct.p, ['git']);
+  const start = performance.now();
+  const a = await oneCounter.around(() => audit(one.p, one.candidate));
+  const b = await sharedCounter.around(() => audit(shared.p, shared.candidate));
+  const c = await distinctCounter.around(() => audit(distinct.p, distinct.candidate));
   expect(a.result.code).toBe(0);
   expect(b.result.code).toBe(0);
   expect(c.result.code).toBe(0);
@@ -27,6 +30,7 @@ it('AC8 audits one and ten ancestor locks with batched Git reads and reports uni
   expect(a.result.json?.uniqueBytes).toBeGreaterThan(0);
   expect(b.result.json?.uniqueBytes).toBe(a.result.json?.uniqueBytes);
   expect(c.result.json?.uniqueBytes).toBeGreaterThan(b.result.json?.uniqueBytes as number);
+  expect(a.counts.git).toBeGreaterThan(0);
   expect(b.counts.git).toBe(a.counts.git);
   expect(c.counts.git).toBeLessThan(10);
   expect(performance.now() - start).toBeLessThan(10_000);
@@ -35,16 +39,14 @@ it('AC8 audits one and ten ancestor locks with batched Git reads and reports uni
 it('AC8 a package gate executes the same test tools with and without historical locks', async () => {
   // GOAL-2 was selected at 15:55:17 UTC on December 8 with a 600-minute budget.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T16:00:00.000Z') });
-  const start = performance.now();
   const withHistory = makeHistory(dirs, 1, false);
   const withoutHistory = makeHistory(dirs, 1, false);
   withoutOrigins(withoutHistory.p);
-  const a = await processCounter(withHistory.p, ['node']).around(() =>
-    packageGate(withHistory.p, 'GOAL-2', withHistory.candidate),
-  );
-  const b = await processCounter(withoutHistory.p, ['node']).around(() =>
-    packageGate(withoutHistory.p, 'GOAL-2', withoutHistory.candidate),
-  );
+  const withCounter = processCounter(withHistory.p, ['node']);
+  const withoutCounter = processCounter(withoutHistory.p, ['node']);
+  const start = performance.now();
+  const a = await withCounter.around(() => packageGate(withHistory.p, 'GOAL-2', withHistory.candidate));
+  const b = await withoutCounter.around(() => packageGate(withoutHistory.p, 'GOAL-2', withoutHistory.candidate));
   expect(a.result.code).toBe(0);
   expect(b.result.code).toBe(0);
   expect(a.counts.node).toBeGreaterThan(0);

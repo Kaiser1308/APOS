@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -444,23 +443,29 @@ export const historicalLines = (text: string) => text.split(/\r?\n/).filter(line
 export const names = (lines: string[], origin: string, lock: string, path: string) =>
   lines.some(line => line.includes(origin) && line.includes(lock) && line.includes(path));
 
-/** PATH shims that count every process of the named programs (git, node) started while they are first on PATH. */
+/** Count real Git invocations and fixture test-tool launches without changing the approved setup or locked files. */
 export function processCounter(p: Project, programs: string[]) {
-  const bin = p.temp('apos-hist-shim-');
-  const log = (program: string) => join(bin, `${program}.log`);
-  for (const program of programs) {
-    const real = execFileSync('which', [program], { encoding: 'utf8' }).trim();
-    const shim = join(bin, program);
-    writeFileSync(shim, `#!/bin/sh\necho "$*" >> "${log(program)}"\nexec "${real}" "$@"\n`);
-    chmodSync(shim, 0o755);
-  }
+  const dir = p.temp('apos-hist-counter-');
+  const gitLog = join(dir, 'git.jsonl');
+  const nodeLog = join(dir, 'node.log');
+  const preload = join(dir, 'counter.cjs');
+  writeFileSync(
+    preload,
+    `if (process.argv[1] && require('node:path').basename(process.argv[1]) === 'run.cjs') require('node:fs').appendFileSync(${JSON.stringify(nodeLog)}, 'run\\n');\n`,
+  );
+  const lines = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
   const count = (program: string) =>
-    existsSync(log(program)) ? readFileSync(log(program), 'utf8').split('\n').filter(Boolean).length : 0;
-  /** Run `fn` with the shims first on PATH (in-process and for the built binary); how many processes each started. */
+    program === 'git'
+      ? lines(gitLog).filter(line => (JSON.parse(line) as { event?: string }).event === 'start').length
+      : lines(nodeLog).length;
+  /** Run `fn` with inherited telemetry, including for the built binary and spawned tools. */
   const around = async <T>(fn: () => Promise<T>): Promise<{ result: T; counts: Record<string, number> }> => {
     const before = Object.fromEntries(programs.map(program => [program, count(program)]));
-    const saved = process.env.PATH;
-    process.env.PATH = `${bin}:${saved ?? ''}`;
+    const savedGit = process.env.GIT_TRACE2_EVENT;
+    const savedNode = process.env.NODE_OPTIONS;
+    if (programs.includes('git')) process.env.GIT_TRACE2_EVENT = gitLog;
+    if (programs.includes('node'))
+      process.env.NODE_OPTIONS = `${savedNode ?? ''} --require "${preload.replaceAll('\\', '/')}"`;
     try {
       const result = await fn();
       return {
@@ -468,7 +473,10 @@ export function processCounter(p: Project, programs: string[]) {
         counts: Object.fromEntries(programs.map(program => [program, count(program) - before[program]!])),
       };
     } finally {
-      process.env.PATH = saved;
+      if (savedGit === undefined) delete process.env.GIT_TRACE2_EVENT;
+      else process.env.GIT_TRACE2_EVENT = savedGit;
+      if (savedNode === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = savedNode;
     }
   };
   return { around };

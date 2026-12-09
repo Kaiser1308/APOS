@@ -1,6 +1,5 @@
 import { riskExecutionIdentity } from '../domain/risk-evidence.js';
 import { GateCommandRunner } from './gate-command-runner.js';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,7 +17,6 @@ import {
 } from '../domain/gate.js';
 import { gateWarnings } from '../domain/reviews.js';
 import { UserError } from '../domain/errors.js';
-import { assertGitRoot } from '../store/project-history.js';
 import { GitCommitInspector } from './integration.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
@@ -27,7 +25,7 @@ import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
 import { GitWorktreeFactory } from './gate-workspace.js';
 import { packageAssurance } from './package-assurance.js';
 import { GateSamples, type Sample } from './gate-samples.js';
-import { committedSourceDigest } from './git-files.js';
+import { committedSourceDigest, firstParent } from './git-files.js';
 import { recordCloseGate } from './close-gate.js';
 import {
   capturePackageRisk,
@@ -88,9 +86,7 @@ export class GateService {
     const state = this.store.getGoal(goalId);
     if (state?.status !== 'verified' || !state.merge)
       throw new Error('Merged, verified Goal required for the post-merge gate');
-    const parent = execFileSync('git', ['-C', assertGitRoot(repoPath), 'rev-parse', `${state.merge.mergeCommit}^1`], {
-      encoding: 'utf8',
-    }).trim();
+    const parent = firstParent(repoPath, state.merge.mergeCommit);
     return this.execute(
       goalId,
       repoPath,

@@ -7,6 +7,7 @@ import { readHistoricalGit } from '../store/historical-git.js';
 import { assertHistoricalReceipt } from '../store/historical-receipt.js';
 import { newEvent } from '../app/events.js';
 import { GitWorktreeFactory } from '../app/gate-workspace.js';
+import { fileAt } from '../app/git-files.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -19,6 +20,7 @@ it('checks out the original candidate bytes even when Git has a replacement obje
   const candidate = p.commit({ [path]: 'original\n' }, 'original');
   const replacement = p.commit({ [path]: 'replacement\n' }, 'replacement');
   p.git('replace', candidate, replacement);
+  expect(fileAt(p.dir, candidate, path)?.toString()).toBe('original\n');
   const workspace = new GitWorktreeFactory().checkout(p.dir, candidate);
   try {
     expect(readFileSync(join(workspace.path, path), 'utf8')).toBe('original\n');

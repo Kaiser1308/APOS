@@ -42,8 +42,9 @@ it('AC8 a package gate executes the same test tools with and without historical 
   const withHistory = makeHistory(dirs, 1, false);
   const withoutHistory = makeHistory(dirs, 1, false);
   withoutOrigins(withoutHistory.p);
-  const withCounter = processCounter(withHistory.p, ['node']);
-  const withoutCounter = processCounter(withoutHistory.p, ['node']);
+  // Same test tools and files on both sides; each runs in its runner's process, which keeps Windows spawns in bound.
+  const withCounter = processCounter(withHistory.p, ['node'], { inProcessTests: true });
+  const withoutCounter = processCounter(withoutHistory.p, ['node'], { inProcessTests: true });
   const start = performance.now();
   const a = await withCounter.around(() => packageGate(withHistory.p, 'GOAL-2', withHistory.candidate));
   const b = await withoutCounter.around(() => packageGate(withoutHistory.p, 'GOAL-2', withoutHistory.candidate));

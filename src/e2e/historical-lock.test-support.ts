@@ -443,8 +443,12 @@ export const historicalLines = (text: string) => text.split(/\r?\n/).filter(line
 export const names = (lines: string[], origin: string, lock: string, path: string) =>
   lines.some(line => line.includes(origin) && line.includes(lock) && line.includes(path));
 
-/** Count real Git invocations and fixture test-tool launches without changing the approved setup or locked files. */
-export function processCounter(p: Project, programs: string[]) {
+/**
+ * Count real Git invocations and fixture test-tool launches without changing the approved setup or locked files.
+ * `inProcessTests` runs each `node --test` file in the runner's own process (`--test-isolation=none`): the same tool,
+ * test files, ids and statuses, without one extra Node launch per test file.
+ */
+export function processCounter(p: Project, programs: string[], options: { inProcessTests?: boolean } = {}) {
   const dir = p.temp('apos-hist-counter-');
   const gitLog = join(dir, 'git.jsonl');
   const nodeLog = join(dir, 'node.log');
@@ -465,7 +469,7 @@ export function processCounter(p: Project, programs: string[]) {
     const savedNode = process.env.NODE_OPTIONS;
     if (programs.includes('git')) process.env.GIT_TRACE2_EVENT = gitLog;
     if (programs.includes('node'))
-      process.env.NODE_OPTIONS = `${savedNode ?? ''} --require "${preload.replaceAll('\\', '/')}"`;
+      process.env.NODE_OPTIONS = `${savedNode ?? ''}${options.inProcessTests ? ' --test-isolation=none' : ''} --require "${preload.replaceAll('\\', '/')}"`;
     try {
       const result = await fn();
       return {

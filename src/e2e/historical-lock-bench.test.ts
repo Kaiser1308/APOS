@@ -3,6 +3,10 @@ import { rmSync } from 'node:fs';
 import { audit, packageGate, processCounter } from './historical-lock.test-support.js';
 import { makeHistory, withoutOrigins } from './historical-lock-fixture.test-support.js';
 
+// Owner decision (item 101, event e2281): 10 s bound on Linux and macOS; Windows records the time with a loose 30 s bound.
+// Windows gate optimization: https://github.com/Kaiser1308/APOS/issues/183
+const boundMs = process.platform === 'win32' ? 30_000 : 10_000;
+
 const dirs: string[] = [];
 afterEach(() => {
   vi.useRealTimers();
@@ -33,8 +37,10 @@ it('AC8 audits one and ten ancestor locks with batched Git reads and reports uni
   expect(a.counts.git).toBeGreaterThan(0);
   expect(b.counts.git).toBe(a.counts.git);
   expect(c.counts.git).toBeLessThan(10);
-  expect(performance.now() - start).toBeLessThan(10_000);
-}, 10_000);
+  const elapsed = performance.now() - start;
+  console.log(`AC8 audit bench: ${elapsed.toFixed(0)} ms (bound ${boundMs} ms, ${process.platform})`);
+  expect(elapsed).toBeLessThan(boundMs);
+}, boundMs);
 
 it('AC8 a package gate executes the same test tools with and without historical locks', async () => {
   // GOAL-2 was selected at 15:55:17 UTC on December 8 with a 600-minute budget.
@@ -54,5 +60,7 @@ it('AC8 a package gate executes the same test tools with and without historical 
   expect(a.counts.node).toBe(b.counts.node);
   expect(a.result.violations).toEqual([]);
   expect(b.result.violations).toEqual([]);
-  expect(performance.now() - start).toBeLessThan(10_000);
-}, 10_000);
+  const elapsed = performance.now() - start;
+  console.log(`AC8 package gate bench: ${elapsed.toFixed(0)} ms (bound ${boundMs} ms, ${process.platform})`);
+  expect(elapsed).toBeLessThan(boundMs);
+}, boundMs);

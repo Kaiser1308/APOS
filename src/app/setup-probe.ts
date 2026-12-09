@@ -35,7 +35,7 @@ export type ProbeReport = { sha256: string; ok: boolean; results: ProbeResult[] 
 /** The text of `.apos/project.yaml` as committed at `commit`. */
 export function setupTextAt(repo: string, commit: string): string {
   try {
-    return execFileSync('git', ['-C', assertGitRoot(repo), 'show', `${commit}:${SETUP_FILE}`], {
+    return execFileSync('git', ['--no-replace-objects', '-C', assertGitRoot(repo), 'show', `${commit}:${SETUP_FILE}`], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });

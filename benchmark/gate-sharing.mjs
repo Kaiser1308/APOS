@@ -17,6 +17,7 @@ import { AssuranceService } from '../dist/app/assurance-service.js';
 import { GateService } from '../dist/app/gate-service.js';
 import { GitCommitInspector } from '../dist/app/integration.js';
 import { ShellExecutor } from '../dist/app/shell-executor.js';
+import { npmVersion, treeFingerprint } from '../dist/app/dependency-fingerprint.js';
 
 const rows = [];
 // Time the existing synchronous shell boundary, including launch and wait. No Git calls are added.
@@ -114,7 +115,7 @@ async function representative(red) {
   paired(p, head, 'APOS benchmark suite ' + (red ? 'red' : 'green'), red);
 }
 
-function paired(p, head, name, red) {
+function paired(p, head, name, red, processes) {
   const sides = [];
   for (const share of [false, true, true, false]) {
     const assurance = new AssuranceService({
@@ -134,6 +135,11 @@ function paired(p, head, name, red) {
   }
   assert.equal(sides[0].report.result, red ? 'red' : 'green');
   record(name, false, { head, base: p.lockCommit, sides });
+  if (processes)
+    assert.deepEqual(
+      rows.slice(-4).map(row => row.processes),
+      processes,
+    );
 }
 
 // APOS's ordinary Node preparation copies the source checkout's mutable module tree.
@@ -168,7 +174,17 @@ async function preparedSuite() {
   const locked = await p.service.submit(p.goalId, lockCommit, 'tester');
   assert(locked.ok, locked.problems.join('; '));
   const head = p.commit(implementation);
-  paired({ ...p, lockCommit }, head, 'APOS Vitest with copied modules', false);
+  // The copied tree is identified by content, so the inventory and layer gate share like a commit without modules.
+  paired({ ...p, lockCommit }, head, 'APOS Vitest with copied modules', false, [8, 5, 5, 8]);
+  // What one sharing consumer pays to identify the tree it received (run per eligible read).
+  for (let i = 0; i < 3; i++) {
+    let started = performance.now();
+    treeFingerprint(join(p.dir, 'node_modules'));
+    const treeMs = performance.now() - started;
+    started = performance.now();
+    assert(npmVersion(p.dir));
+    rows.push({ name: 'dependency identity cost', treeMs, npmMs: performance.now() - started });
+  }
 }
 
 try {

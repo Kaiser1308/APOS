@@ -26,6 +26,7 @@ import { maintenanceApprovalProblems } from '../../domain/maintenance.js';
 import { refactorApprovalProblems } from '../legacy-plan.js';
 import { removalApproval } from '../removal-approval.js';
 import type { CliContext } from '../context.js';
+import { historicalAuthorizations } from '../../domain/historical-authorization.js';
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
 
@@ -133,6 +134,19 @@ export function registerGoal(ctx: CliContext): void {
               appetite: state.appetite ?? null,
               lockSummary: lockSummary(state),
               assurance: buildAssuranceReport(state, setup, ctx.now()),
+              historicalAuthorizations: historicalAuthorizations(journal.events(id)).map(item => ({
+                originGoal: item.originGoal,
+                lockCommit: item.lockCommit,
+                path: item.path,
+                old: item.old,
+                new: item.new,
+                commit: item.commit,
+                goalVersion: item.goalVersion,
+                reason: item.reason,
+                by: item.by,
+                ...(item.onBehalf ? { onBehalf: item.onBehalf } : {}),
+                used: item.used,
+              })),
             }),
           );
           return;

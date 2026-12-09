@@ -1,0 +1,2805 @@
+{
+  "code": "be4e4392cf04d89cb53ef2ee92140520bac9790d",
+  "base": "3050b80a5573d8b3b6f150094e68f4724f5684ed",
+  "realGate": {
+    "off": {
+      "source": "ba.log side A",
+      "reads": [
+        {
+          "side": "A",
+          "commitSide": "base",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 172446,
+          "tests": 1494
+        },
+        {
+          "side": "A",
+          "commitSide": "base",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 81099,
+          "tests": 47
+        },
+        {
+          "side": "A",
+          "commitSide": "delivery",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 193351,
+          "tests": 1509
+        },
+        {
+          "side": "A",
+          "commitSide": "delivery",
+          "layer": "L2",
+          "slot": 1,
+          "reason": "independent tool attempt",
+          "ms": 84608,
+          "tests": 47
+        },
+        {
+          "side": "A",
+          "commitSide": "base",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 191342,
+          "tests": 1494
+        },
+        {
+          "side": "A",
+          "commitSide": "base",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 87381,
+          "tests": 47
+        },
+        {
+          "side": "A",
+          "commitSide": "delivery",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 197393,
+          "tests": 1509
+        },
+        {
+          "side": "A",
+          "commitSide": "delivery",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 92081,
+          "tests": 47
+        }
+      ],
+      "wallMs": 1099702,
+      "processes": 8
+    },
+    "on": {
+      "source": "b2.log",
+      "reads": [
+        {
+          "side": "B",
+          "commitSide": "base",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 182285,
+          "tests": 1494
+        },
+        {
+          "side": "B",
+          "commitSide": "base",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 85922,
+          "tests": 47
+        },
+        {
+          "side": "B",
+          "commitSide": "delivery",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 190885,
+          "tests": 1509
+        },
+        {
+          "side": "B",
+          "commitSide": "delivery",
+          "layer": "L2",
+          "slot": 1,
+          "reason": "independent tool attempt",
+          "ms": 87297,
+          "tests": 47
+        },
+        {
+          "side": "B",
+          "commitSide": "base",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "same full-layer execution inputs and sample",
+          "ms": 1065,
+          "tests": 1494
+        },
+        {
+          "side": "B",
+          "commitSide": "base",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "same full-layer execution inputs and sample",
+          "ms": 1063,
+          "tests": 47
+        },
+        {
+          "side": "B",
+          "commitSide": "delivery",
+          "layer": "L1",
+          "slot": 0,
+          "reason": "same full-layer execution inputs and sample",
+          "ms": 1053,
+          "tests": 1509
+        },
+        {
+          "side": "B",
+          "commitSide": "delivery",
+          "layer": "L2",
+          "slot": 0,
+          "reason": "independent tool attempt",
+          "ms": 88522,
+          "tests": 47
+        }
+      ],
+      "wallMs": 638095,
+      "processes": 5
+    },
+    "invalidOn": {
+      "note": "delivery passed as a short SHA, so delivery reads were ineligible by construction; not used",
+      "wallMs": 755126,
+      "processes": 6
+    }
+  },
+  "fixture": {
+    "code": "488ec03 (the same change before the rebase onto #174)",
+    "rows": [
+      {
+        "name": "two layers green",
+        "traced": true,
+        "side": "A",
+        "base": "b552f1a0fc09900b67b33e44426e24a30998b142",
+        "head": "c4e783bf1f5dd2f67b114ff278ef2e67ce76a792",
+        "verdict": "green",
+        "wallMs": 904.812459,
+        "processMs": 551.6929160000002,
+        "prepAndReportMs": 200.8774649999998,
+        "remainingMs": 152.242078,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": true,
+        "side": "B",
+        "base": "b552f1a0fc09900b67b33e44426e24a30998b142",
+        "head": "c4e783bf1f5dd2f67b114ff278ef2e67ce76a792",
+        "verdict": "green",
+        "wallMs": 689.3639290000001,
+        "processMs": 338.76261099999965,
+        "prepAndReportMs": 21.055896000000303,
+        "remainingMs": 329.54542200000014,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": true,
+        "side": "B",
+        "base": "b552f1a0fc09900b67b33e44426e24a30998b142",
+        "head": "c4e783bf1f5dd2f67b114ff278ef2e67ce76a792",
+        "verdict": "green",
+        "wallMs": 682.779016,
+        "processMs": 329.01036200000044,
+        "prepAndReportMs": 20.31794699999955,
+        "remainingMs": 333.45070699999997,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": true,
+        "side": "A",
+        "base": "b552f1a0fc09900b67b33e44426e24a30998b142",
+        "head": "c4e783bf1f5dd2f67b114ff278ef2e67ce76a792",
+        "verdict": "green",
+        "wallMs": 865.7428439999999,
+        "processMs": 524.5492429999995,
+        "prepAndReportMs": 197.00870400000167,
+        "remainingMs": 144.18489699999873,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": false,
+        "side": "A",
+        "base": "7eddef2f791bc09a0688ea1fcc6ae55e3f7ef93b",
+        "head": "5b4c5325b61b5ea3b3b2e085b640f8d56a20a248",
+        "verdict": "green",
+        "wallMs": 831.3092710000001,
+        "processMs": 483.97166899999866,
+        "prepAndReportMs": 200.94395200000145,
+        "remainingMs": 146.39364999999998,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": false,
+        "side": "B",
+        "base": "7eddef2f791bc09a0688ea1fcc6ae55e3f7ef93b",
+        "head": "5b4c5325b61b5ea3b3b2e085b640f8d56a20a248",
+        "verdict": "green",
+        "wallMs": 653.5179420000004,
+        "processMs": 300.6235710000001,
+        "prepAndReportMs": 19.996813000000657,
+        "remainingMs": 332.89755799999966,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": false,
+        "side": "B",
+        "base": "7eddef2f791bc09a0688ea1fcc6ae55e3f7ef93b",
+        "head": "5b4c5325b61b5ea3b3b2e085b640f8d56a20a248",
+        "verdict": "green",
+        "wallMs": 655.3769259999999,
+        "processMs": 297.53585699999985,
+        "prepAndReportMs": 20.10995499999899,
+        "remainingMs": 337.73111400000107,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers green",
+        "traced": false,
+        "side": "A",
+        "base": "7eddef2f791bc09a0688ea1fcc6ae55e3f7ef93b",
+        "head": "5b4c5325b61b5ea3b3b2e085b640f8d56a20a248",
+        "verdict": "green",
+        "wallMs": 805.6337469999999,
+        "processMs": 471.344865,
+        "prepAndReportMs": 196.99599500000022,
+        "remainingMs": 137.2928869999996,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": true,
+        "side": "A",
+        "base": "cfb5f9612ad4cb4360acb67425c4cf76893f9216",
+        "head": "035b8c1e2dd38d8770cf75c587294294952fdacd",
+        "verdict": "red",
+        "wallMs": 884.2970699999996,
+        "processMs": 538.1292510000021,
+        "prepAndReportMs": 203.4112599999953,
+        "remainingMs": 142.7565590000022,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": true,
+        "side": "B",
+        "base": "cfb5f9612ad4cb4360acb67425c4cf76893f9216",
+        "head": "035b8c1e2dd38d8770cf75c587294294952fdacd",
+        "verdict": "red",
+        "wallMs": 707.1030289999999,
+        "processMs": 337.39510600000176,
+        "prepAndReportMs": 21.30306599999858,
+        "remainingMs": 348.40485699999954,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": true,
+        "side": "B",
+        "base": "cfb5f9612ad4cb4360acb67425c4cf76893f9216",
+        "head": "035b8c1e2dd38d8770cf75c587294294952fdacd",
+        "verdict": "red",
+        "wallMs": 699.4456920000011,
+        "processMs": 341.5266780000002,
+        "prepAndReportMs": 20.3065609999976,
+        "remainingMs": 337.61245300000337,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": true,
+        "side": "A",
+        "base": "cfb5f9612ad4cb4360acb67425c4cf76893f9216",
+        "head": "035b8c1e2dd38d8770cf75c587294294952fdacd",
+        "verdict": "red",
+        "wallMs": 872.0164720000012,
+        "processMs": 532.4004609999974,
+        "prepAndReportMs": 199.9207670000069,
+        "remainingMs": 139.69524399999682,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": false,
+        "side": "A",
+        "base": "8bb2f51fd37699e474fde127fa7aa652889e0e78",
+        "head": "7c5bace13a985309fc084713c4b413a5b94f6689",
+        "verdict": "red",
+        "wallMs": 817.340592999999,
+        "processMs": 475.1782820000026,
+        "prepAndReportMs": 205.09738599999764,
+        "remainingMs": 137.06492499999877,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": false,
+        "side": "B",
+        "base": "8bb2f51fd37699e474fde127fa7aa652889e0e78",
+        "head": "7c5bace13a985309fc084713c4b413a5b94f6689",
+        "verdict": "red",
+        "wallMs": 678.8891650000005,
+        "processMs": 309.6032970000015,
+        "prepAndReportMs": 20.846580999999787,
+        "remainingMs": 348.43928699999924,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": false,
+        "side": "B",
+        "base": "8bb2f51fd37699e474fde127fa7aa652889e0e78",
+        "head": "7c5bace13a985309fc084713c4b413a5b94f6689",
+        "verdict": "red",
+        "wallMs": 720.5954550000006,
+        "processMs": 329.47481100000005,
+        "prepAndReportMs": 20.515879000000496,
+        "remainingMs": 370.60476500000004,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two layers with a new failure",
+        "traced": false,
+        "side": "A",
+        "base": "8bb2f51fd37699e474fde127fa7aa652889e0e78",
+        "head": "7c5bace13a985309fc084713c4b413a5b94f6689",
+        "verdict": "red",
+        "wallMs": 840.4017220000005,
+        "processMs": 484.0739190000004,
+        "prepAndReportMs": 205.44673700000203,
+        "remainingMs": 150.8810659999981,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "2 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: tests.unit.u::one"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": true,
+        "side": "A",
+        "base": "89ef8935bbab9fe9f8d8007f991f432f6bcf11f9",
+        "head": "073c38f39247f88d858b72e34aa7fabfda05888f",
+        "verdict": "green",
+        "wallMs": 1255.025384999999,
+        "processMs": 807.7551980000044,
+        "prepAndReportMs": 307.71812099999624,
+        "remainingMs": 139.55206599999838,
+        "processes": 12,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": true,
+        "side": "B",
+        "base": "89ef8935bbab9fe9f8d8007f991f432f6bcf11f9",
+        "head": "073c38f39247f88d858b72e34aa7fabfda05888f",
+        "verdict": "green",
+        "wallMs": 943.0346099999988,
+        "processMs": 476.0752629999988,
+        "prepAndReportMs": 28.61908699999549,
+        "remainingMs": 438.3402600000045,
+        "processes": 7,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": true,
+        "side": "B",
+        "base": "89ef8935bbab9fe9f8d8007f991f432f6bcf11f9",
+        "head": "073c38f39247f88d858b72e34aa7fabfda05888f",
+        "verdict": "green",
+        "wallMs": 953.3513209999983,
+        "processMs": 475.95366900000226,
+        "prepAndReportMs": 29.416961999995692,
+        "remainingMs": 447.9806900000003,
+        "processes": 7,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": true,
+        "side": "A",
+        "base": "89ef8935bbab9fe9f8d8007f991f432f6bcf11f9",
+        "head": "073c38f39247f88d858b72e34aa7fabfda05888f",
+        "verdict": "green",
+        "wallMs": 1260.8671799999975,
+        "processMs": 817.1499230000009,
+        "prepAndReportMs": 299.6448760000021,
+        "remainingMs": 144.0723809999945,
+        "processes": 12,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": false,
+        "side": "A",
+        "base": "74d6e0feeb247eca2dc6ea8ce99a09d13e6d957f",
+        "head": "3d84c1a559edccc80da9be45351d4dedf38869c5",
+        "verdict": "green",
+        "wallMs": 1211.320917000001,
+        "processMs": 752.2987639999883,
+        "prepAndReportMs": 318.5156950000164,
+        "remainingMs": 140.5064579999962,
+        "processes": 12,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": false,
+        "side": "B",
+        "base": "74d6e0feeb247eca2dc6ea8ce99a09d13e6d957f",
+        "head": "3d84c1a559edccc80da9be45351d4dedf38869c5",
+        "verdict": "green",
+        "wallMs": 945.7083009999988,
+        "processMs": 439.9371269999974,
+        "prepAndReportMs": 31.78879799999777,
+        "remainingMs": 473.98237600000357,
+        "processes": 7,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": false,
+        "side": "B",
+        "base": "74d6e0feeb247eca2dc6ea8ce99a09d13e6d957f",
+        "head": "3d84c1a559edccc80da9be45351d4dedf38869c5",
+        "verdict": "green",
+        "wallMs": 950.2563420000006,
+        "processMs": 439.52617699999973,
+        "prepAndReportMs": 32.36652900000263,
+        "remainingMs": 478.3636359999982,
+        "processes": 7,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "two tools in one layer",
+        "traced": false,
+        "side": "A",
+        "base": "74d6e0feeb247eca2dc6ea8ce99a09d13e6d957f",
+        "head": "3d84c1a559edccc80da9be45351d4dedf38869c5",
+        "verdict": "green",
+        "wallMs": 1178.7028869999995,
+        "processMs": 728.8002139999917,
+        "prepAndReportMs": 311.09302500001286,
+        "remainingMs": 138.80964799999492,
+        "processes": 12,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "more",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "3 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L1.more",
+            "status": "pass",
+            "reason": "app.L1 more: 1 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite green",
+        "traced": false,
+        "side": "A",
+        "base": "592ea239c9731860723e1a4f241a5574c18bb49a",
+        "head": "9e3ad3eaac8687aa3c1da04a437a8c409333b07f",
+        "verdict": "green",
+        "wallMs": 1327.6699340000014,
+        "processMs": 966.2661550000012,
+        "prepAndReportMs": 215.20799099999567,
+        "remainingMs": 146.19578800000454,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 10 tests, 1 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite green",
+        "traced": false,
+        "side": "B",
+        "base": "592ea239c9731860723e1a4f241a5574c18bb49a",
+        "head": "9e3ad3eaac8687aa3c1da04a437a8c409333b07f",
+        "verdict": "green",
+        "wallMs": 935.6486089999999,
+        "processMs": 552.0956969999934,
+        "prepAndReportMs": 21.13174200001231,
+        "remainingMs": 362.42116999999416,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 10 tests, 1 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite green",
+        "traced": false,
+        "side": "B",
+        "base": "592ea239c9731860723e1a4f241a5574c18bb49a",
+        "head": "9e3ad3eaac8687aa3c1da04a437a8c409333b07f",
+        "verdict": "green",
+        "wallMs": 1028.3265680000004,
+        "processMs": 634.764599999995,
+        "prepAndReportMs": 23.156250000003638,
+        "remainingMs": 370.4057180000018,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 10 tests, 1 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite green",
+        "traced": false,
+        "side": "A",
+        "base": "592ea239c9731860723e1a4f241a5574c18bb49a",
+        "head": "9e3ad3eaac8687aa3c1da04a437a8c409333b07f",
+        "verdict": "green",
+        "wallMs": 1470.520359000002,
+        "processMs": 1078.897133999999,
+        "prepAndReportMs": 231.924117999999,
+        "remainingMs": 159.699107000004,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 10 tests, 1 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite red",
+        "traced": false,
+        "side": "A",
+        "base": "246f974c042aeaa872f5d24d1f4440b17c387d90",
+        "head": "0b6776c61234584d71e61acf43fe0cf7a99d76e1",
+        "verdict": "red",
+        "wallMs": 1419.3150700000006,
+        "processMs": 1045.6834910000034,
+        "prepAndReportMs": 220.71915600000284,
+        "remainingMs": 152.9124229999943,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: test::introduced failure"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite red",
+        "traced": false,
+        "side": "B",
+        "base": "246f974c042aeaa872f5d24d1f4440b17c387d90",
+        "head": "0b6776c61234584d71e61acf43fe0cf7a99d76e1",
+        "verdict": "red",
+        "wallMs": 1012.563857000001,
+        "processMs": 612.3407049999987,
+        "prepAndReportMs": 23.91096700000344,
+        "remainingMs": 376.31218499999886,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: test::introduced failure"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite red",
+        "traced": false,
+        "side": "B",
+        "base": "246f974c042aeaa872f5d24d1f4440b17c387d90",
+        "head": "0b6776c61234584d71e61acf43fe0cf7a99d76e1",
+        "verdict": "red",
+        "wallMs": 1029.4454370000021,
+        "processMs": 632.6196100000016,
+        "prepAndReportMs": 23.025860000008834,
+        "remainingMs": 373.79996699999174,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: test::introduced failure"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS benchmark suite red",
+        "traced": false,
+        "side": "A",
+        "base": "246f974c042aeaa872f5d24d1f4440b17c387d90",
+        "head": "0b6776c61234584d71e61acf43fe0cf7a99d76e1",
+        "verdict": "red",
+        "wallMs": 1450.5455480000019,
+        "processMs": 1083.2562529999923,
+        "prepAndReportMs": 226.6815659999993,
+        "remainingMs": 140.6077290000103,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "11 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "fail",
+            "reason": "app.L1 unit: 1 new failure(s) vs the base: test::introduced failure"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS Vitest with copied modules",
+        "traced": false,
+        "side": "A",
+        "base": "c00069f2ca417aa78ff67ba2d607c4561634f9c6",
+        "head": "13d440a7a0d35b9f0b195b70ced141b99efe3383",
+        "verdict": "green",
+        "wallMs": 8087.086522999998,
+        "processMs": 4431.419324000002,
+        "prepAndReportMs": 3118.0081939999945,
+        "remainingMs": 537.6590050000013,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "29 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 28 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS Vitest with copied modules",
+        "traced": false,
+        "side": "B",
+        "base": "c00069f2ca417aa78ff67ba2d607c4561634f9c6",
+        "head": "13d440a7a0d35b9f0b195b70ced141b99efe3383",
+        "verdict": "green",
+        "wallMs": 15064.012608999998,
+        "processMs": 3735.0593229999868,
+        "prepAndReportMs": 84.29153900001256,
+        "remainingMs": 11244.661746999998,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "29 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 28 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS Vitest with copied modules",
+        "traced": false,
+        "side": "B",
+        "base": "c00069f2ca417aa78ff67ba2d607c4561634f9c6",
+        "head": "13d440a7a0d35b9f0b195b70ced141b99efe3383",
+        "verdict": "green",
+        "wallMs": 12809.953647000002,
+        "processMs": 2769.1221250000017,
+        "prepAndReportMs": 64.77370499999233,
+        "remainingMs": 9976.057817000008,
+        "processes": 5,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "29 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 28 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "APOS Vitest with copied modules",
+        "traced": false,
+        "side": "A",
+        "base": "c00069f2ca417aa78ff67ba2d607c4561634f9c6",
+        "head": "13d440a7a0d35b9f0b195b70ced141b99efe3383",
+        "verdict": "green",
+        "wallMs": 8310.097544000004,
+        "processMs": 4289.454010000016,
+        "prepAndReportMs": 3353.274039999975,
+        "remainingMs": 667.3694940000132,
+        "processes": 8,
+        "plan": {
+          "stage": "submit",
+          "runs": [
+            {
+              "part": "app",
+              "layer": "L1",
+              "tool": "unit",
+              "format": "junit",
+              "why": "floor"
+            },
+            {
+              "part": "app",
+              "layer": "L2",
+              "tool": "acceptance",
+              "format": "junit",
+              "why": "floor"
+            }
+          ],
+          "skipped": ["L0 không chạy ở khâu submit: setup không có công cụ cho lớp này"]
+        },
+        "checks": [
+          {
+            "checkId": "CHK-1",
+            "status": "pass",
+            "reason": "exit 0 on delivery"
+          },
+          {
+            "checkId": "APOS-LOCKED",
+            "status": "pass",
+            "reason": "1 locked files unchanged; the package's locked tests pass"
+          },
+          {
+            "checkId": "APOS-INVENTORY",
+            "status": "pass",
+            "reason": "29 test layer executions at the base are all still there"
+          },
+          {
+            "checkId": "APOS-INFRA",
+            "status": "pass",
+            "reason": "test infrastructure unchanged since the lock"
+          },
+          {
+            "checkId": "APOS-SCOPE",
+            "status": "pass",
+            "reason": "every changed file is inside the package paths"
+          },
+          {
+            "checkId": "app.L1.unit",
+            "status": "pass",
+            "reason": "app.L1 unit: 28 tests, 0 failing as at the base"
+          },
+          {
+            "checkId": "app.L2.acceptance",
+            "status": "pass",
+            "reason": "app.L2 acceptance: 1 tests, 0 failing as at the base"
+          }
+        ]
+      },
+      {
+        "name": "dependency identity cost",
+        "treeMs": 253.1034240000008,
+        "npmMs": 243.94427399999404
+      },
+      {
+        "name": "dependency identity cost",
+        "treeMs": 257.5010949999996,
+        "npmMs": 239.00742300000275
+      },
+      {
+        "name": "dependency identity cost",
+        "treeMs": 244.33448099999805,
+        "npmMs": 242.57320600000094
+      }
+    ]
+  }
+}

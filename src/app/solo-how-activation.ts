@@ -20,6 +20,9 @@ export class SoloHowActivation {
       throw new UserError('Current HOW candidate identity required');
     if (candidate.weakened.length && state.soloHowApproval?.candidateId !== candidateId)
       throw new UserError('The HOW candidate needs a tests-weakened approval');
+    const history = this.deps.historical?.(goalId, candidate.commit);
+    if (history?.violations.length)
+      throw new UserError(history.reasons.map(reason => `APOS-HISTORICAL fail: ${reason}`).join('; '));
     const preview = new SoloHowPreview(this.store, this.deps).inspect(goalId, candidate.proposal, candidate.commit);
     if (preview.problems.length) throw new UserError(`Candidate checks failed: ${preview.problems.join('; ')}`);
     const inspection = { files: preview.files, asserts: preview.asserts, infra: preview.infra, map: preview.map };
@@ -37,6 +40,14 @@ export class SoloHowActivation {
         candidateId,
         by,
         expectedGoalEventsDigest: preview.expectedGoalEventsDigest,
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
       }),
     );
   }

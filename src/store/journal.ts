@@ -18,6 +18,7 @@ import { assertRiskGateAppend } from '../domain/risk-gate-append.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertCloseBinding } from './close-binding.js';
+import { assertHistoricalReceipt, historicalDigest } from './historical-receipt.js';
 import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
 import { EventLog, controllerHome, homeConflict } from './event-log.js';
 import { ProjectLog } from './project-log.js';
@@ -195,6 +196,9 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
+    const historicalDigestForEvent = () => this.historicalDigestLocked(event.goalId);
+    const historicalEvents = this.store.events(event.goalId);
+    assertHistoricalReceipt(event, current, historicalDigestForEvent, this.repoPath, historicalEvents);
     if (event.type === 'package-revised')
       assertPackageCheckCoverage(current, (event.data as { spec?: unknown } | undefined)?.spec);
     if (event.type === 'merge-authorized') assertMergeAuthorizationHistory(event, this.store.events(event.goalId));
@@ -320,6 +324,14 @@ export class ProjectJournal implements GoalRepository {
       throw new Error('Controller event factory required to publish milestones');
     assertRiskApproval(this.repoPath, () => this.projectLog.history(), current, event);
     return applyEvent(current, event);
+  }
+
+  private historicalDigestLocked = (consumer: string): string =>
+    historicalDigest(this.log, this.store, this.projectLog, this.unreadable, consumer);
+
+  /** Snapshot identity for cross-Goal checks; append validates this under the journal lock. */
+  historicalDigest(consumer: string): string {
+    return this.read(() => this.historicalDigestLocked(consumer));
   }
 
   /** Commits the readable Goal record (see `goalDocuments`) and records the milestone. */

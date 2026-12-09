@@ -9,10 +9,16 @@ import type { LayerSpec } from '../domain/project-setup.js';
 import { parseSetupObject } from '../domain/project-setup.js';
 import { cleanupRiskFixtures, riskFixture } from './risk-runtime.test-support.js';
 import { GateService } from './gate-service.js';
+import { GitWorktreeFactory } from './gate-workspace.js';
 
-afterEach(cleanupRiskFixtures);
+afterEach(() => {
+  vi.restoreAllMocks();
+  cleanupRiskFixtures();
+});
 
 it('requires equivalent setup, effective invocation, scope and sample for a hit', () => {
+  // An eligible read checks out first to identify prepared dependencies; these commits are not real.
+  vi.spyOn(GitWorktreeFactory.prototype, 'checkout').mockReturnValue({ path: '.', dispose: () => {} });
   const plain: CommandExecutor = { shell: '/bin/sh', run: () => ({ exitCode: 0, timedOut: false, output: '' }) };
   const runner = (executor: CommandExecutor, timeoutMs = 1000) => {
     const r = new ToolRunner('.', { artifactRoot: '.', executor, timeoutMs });

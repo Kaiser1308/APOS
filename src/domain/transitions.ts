@@ -33,6 +33,7 @@ import { applyTestLockEvent, type TestLock, type TestRevisionPending } from './t
 import { applySoloHowActivation } from './solo-how-activation.js';
 import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.js';
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
+import { historicalAuthorizationSchema } from './historical-authorization.js';
 import { assertRiskIntegrationEvidence, assertRiskTestingPhase } from './risk-invariants.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
@@ -78,6 +79,7 @@ export const GOAL_EVENT_TYPES = [
   'merge-completed',
   'tests-locked',
   'tests-revision-pending',
+  'historical-authorized',
   'exception-approved',
   'close-gate-recorded',
   'hotfix-accepted',
@@ -283,6 +285,9 @@ const fresh = (spec: GoalSpec, appetite?: Appetite): GoalState => ({
  */
 function applyToLegacy(state: GoalState, event: GoalEvent): GoalState {
   switch (event.type) {
+    case 'historical-authorized':
+      historicalAuthorizationSchema.parse(event.data);
+      return state;
     case 'goal-revised':
       return { ...state, spec: parseGoalSpec(event.data), legacyOutcome: undefined };
     case 'verified':
@@ -347,6 +352,9 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
   }
   requireThat(state.status !== 'closed' && state.status !== 'stopped', 'Goal is terminal');
   switch (event.type) {
+    case 'historical-authorized':
+      historicalAuthorizationSchema.parse(event.data);
+      return state;
     case 'goal-approved':
     case 'risk-goal-approved': {
       requireThat(state.status === 'draft', 'Goal not awaiting approval');

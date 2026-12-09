@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -53,6 +54,35 @@ describe('draftSetup', () => {
       close: ['L0', 'L1', 'L2', 'L3', 'L4', 'L5'],
     });
     expect(setup.mutation).toEqual({ minScore: 70 });
+  });
+  it('turns shareInGate on for eligible tools only and says why for every tool', () => {
+    const dir = repo(ts);
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'add', '--', 'package.json', 'tsconfig.json']);
+    const { setup, sharing } = draftSetup(dir, STACKS);
+    const app = setup.parts.app!;
+    const share = (layer: 'L0' | 'L1' | 'L2') => app.layers[layer]?.[0]?.shareInGate;
+    // L2 is a plain checkout-relative vitest run with a junit report; L1 excludes with a brace glob; L0 only exits.
+    expect([share('L0'), share('L1'), share('L2')]).toEqual([undefined, undefined, true]);
+    expect(sharing).toHaveLength(Object.values(app.layers).flat().length);
+    expect(sharing).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^app\.L0\.tsc: shareInGate not suggested: format exit/),
+        expect.stringMatching(/^app\.L1\.vitest: shareInGate not suggested: .*checkout-relative/),
+        expect.stringMatching(
+          /^app\.L2\.vitest-acceptance: shareInGate suggested: .*remov\w* the field turns sharing off/,
+        ),
+      ]),
+    );
+  });
+  it('does not enable sharing when dependency prediction is unavailable', () => {
+    const { setup, sharing } = draftSetup(repo(ts), STACKS);
+    expect(setup.parts.app?.layers.L2?.[0]?.shareInGate).toBeUndefined();
+    expect(sharing).toContainEqual(
+      expect.stringMatching(
+        /^app\.L2\.vitest-acceptance: shareInGate not suggested: dependency prediction unavailable/,
+      ),
+    );
   });
   it("copies the stack's test paths and patterns into the part, so the setup pins them", () => {
     for (const [files, stack] of [

@@ -75,3 +75,21 @@ it('--check without a development copy validates the bundled skills instead of c
   writeFileSync(broken, readFileSync(broken, 'utf8').replace(/^apos-contract:.*$/m, ''));
   expect(check(stable).code).toBe(1);
 });
+
+it('bundles the apos-config skill and checks it like the role skills', () => {
+  const text = readFileSync(join(bundled, 'apos-config', 'SKILL.md'), 'utf8');
+  expect(text).toMatch(/^name: apos-config$/m);
+  expect(text).toMatch(/^apos-contract: 3$/m);
+  const stable = copyOfStable();
+  const file = join(stable, 'apos-config', 'SKILL.md');
+  writeFileSync(file, text.replace(/^apos-contract:.*$/m, ''));
+  const env = { ...process.env };
+  delete env.APOS_DEV_SKILLS;
+  let out = '';
+  try {
+    execFileSync(process.execPath, [script, '--check', '--to', stable], { encoding: 'utf8', env, stdio: 'pipe' });
+  } catch (error) {
+    out = (error as { stderr: string }).stderr;
+  }
+  expect(out).toMatch(/bundled skill apos-config is missing or does not declare apos-contract/);
+});

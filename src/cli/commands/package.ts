@@ -9,6 +9,8 @@ import { assuranceService, pinnedSetupOf } from '../test-lock-wiring.js';
 import { ExceptionService } from '../../app/exceptions.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import type { CliContext } from '../context.js';
+import { historicalCheck } from '../../app/historical-gate.js';
+import { yamlCodec } from '../../domain/setup-codec.js';
 
 export function registerPackage(ctx: CliContext): void {
   const { program, options, write, repo, withJournalAsync, withJournal, readJsonFile, assertHuman } = ctx;
@@ -70,7 +72,12 @@ export function registerPackage(ctx: CliContext): void {
             ...options.gate,
             assurance: assuranceService(ctx, journal, goalId),
           });
-          const service = new PackageService(journal, { gate, repoPath: repo(), inspector: options.inspector });
+          const service = new PackageService(journal, {
+            gate,
+            repoPath: repo(),
+            inspector: options.inspector,
+            historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
+          });
           const held = await gateLease(ctx, () => service.submit(goalId, packageId, commit, flags.by));
           if (!held.ran)
             throw new UserError(

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -20,6 +21,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { assertGitRoot } from '../store/project-history.js';
 import { UserError } from '../domain/errors.js';
 import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
+import { copiedDependencies } from './dependency-fingerprint.js';
 
 export interface Workspace {
   readonly path: string;
@@ -27,6 +29,11 @@ export interface Workspace {
   readonly preparation?: string;
   /** Preparation read mutable inputs outside the commit (copied modules or ran npm ci). */
   readonly externalPreparation?: boolean;
+  /**
+   * Identity of the externally prepared dependencies this checkout received, computed on first call and before any
+   * tool runs in it. Undefined when the preparation cannot be attested (npm ci, or the tree could not be read).
+   */
+  dependencies?(): string | undefined;
   dispose(): void;
 }
 export interface WorkspaceFactory {
@@ -42,7 +49,7 @@ export type WorktreeOptions = {
 const INSTALL_COMMAND = 'npm ci --no-audit --no-fund';
 const DEFAULT_INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-type Preparation = { note?: string; external?: boolean };
+type Preparation = { note?: string; external?: boolean; copiedLockSha256?: string };
 
 function isDirectory(path: string): boolean {
   try {
@@ -130,15 +137,58 @@ const ROOT_INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare']
  * A root install script can generate files into node_modules from checkout sources, so the main
  * checkout's tree may hold its own generated code (reported on PR #37). Unreadable means a fresh install.
  */
-function hasRootInstallScript(packageJsonPath: string): boolean {
-  if (!existsSync(packageJsonPath)) return false;
+function hasRootInstallScript(packageJson: string | undefined): boolean {
+  if (packageJson === undefined) return false;
   try {
-    const { scripts } = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { scripts?: unknown };
+    const { scripts } = JSON.parse(packageJson) as { scripts?: unknown };
     return typeof scripts === 'object' && scripts !== null && ROOT_INSTALL_SCRIPTS.some(name => name in scripts);
   } catch {
     return true;
   }
 }
+
+/** What decides how a checkout's Node dependencies are prepared; texts are undefined when the file is absent. */
+export type DependencyFacts = {
+  /** Allows callers to check presence without reading a package.json until necessary. */
+  hasPackageJson?: boolean;
+  hasLock?: boolean;
+  /** The checkout's root package.json and package-lock.json. */
+  packageJson?: string;
+  lock?: string;
+  /** node_modules is committed at the checkout's commit. */
+  committedModules: boolean;
+  /** The main checkout has a node_modules directory, and its package-lock.json and package.json. */
+  mainModules: boolean;
+  mainLock?: string;
+  mainPackageJson?: string;
+};
+/** `absent`: no package.json; `none`: no lockfile, nothing prepared; `install`: npm ci. */
+export type DependencyPlan = {
+  kind: 'absent' | 'none' | 'committed' | 'copy' | 'install' | 'unavailable';
+  reason: string;
+};
+
+/** How prepareDependencies treats a checkout, decided from the files alone. */
+export function planDependencies(facts: DependencyFacts): DependencyPlan {
+  if (!(facts.hasPackageJson ?? facts.packageJson !== undefined))
+    return { kind: 'absent', reason: 'no root package.json' };
+  if (!(facts.hasLock ?? facts.lock !== undefined))
+    return { kind: 'none', reason: 'package.json without package-lock.json' };
+  if (facts.committedModules) return { kind: 'committed', reason: 'node_modules is committed' };
+  if (!facts.mainModules) return { kind: 'install', reason: 'main checkout has no node_modules' };
+  const mainLock = facts.mainLock;
+  if (mainLock === undefined) return { kind: 'install', reason: 'package-lock.json differs from the main checkout' };
+  const lock = facts.lock;
+  if (lock === undefined || !sameText(mainLock, lock))
+    return { kind: 'install', reason: 'package-lock.json differs from the main checkout' };
+  if (hasLocalLinks(lock))
+    return { kind: 'install', reason: 'package-lock.json has workspace or file: links into the checkout' };
+  if (hasRootInstallScript(facts.packageJson) || hasRootInstallScript(facts.mainPackageJson))
+    return { kind: 'install', reason: 'package.json has a root install script that may generate into node_modules' };
+  return { kind: 'copy', reason: 'node_modules copied from the main checkout (package-lock.json identical)' };
+}
+
+const textOf = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
 
 /**
  * Seen live (GOAL-G3, WP-SIGNALS): CHK-2 `npm run check` went red with "prettier is not recognized"
@@ -161,27 +211,57 @@ export function prepareDependencies(
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   if (committedDirectory && isDirectory(targetModules)) assertIsolatedDependencies(realpathSync(targetModules));
-  if (!existsSync(join(path, 'package.json'))) return {};
-  const lockPath = join(path, 'package-lock.json');
-  if (!existsSync(lockPath))
-    return { note: '# dependencies: package.json without package-lock.json; nothing prepared' };
-  if (committedDirectory) return { note: '# dependencies: node_modules is committed at this commit; left as is' };
   const mainModules = join(repo, 'node_modules');
-  const mainLock = join(repo, 'package-lock.json');
-  let reason: string;
-  if (!isDirectory(mainModules)) reason = 'main checkout has no node_modules';
-  else if (!existsSync(mainLock) || !sameText(readFileSync(mainLock, 'utf8'), readFileSync(lockPath, 'utf8')))
-    reason = 'package-lock.json differs from the main checkout';
-  else if (hasLocalLinks(readFileSync(lockPath, 'utf8')))
-    reason = 'package-lock.json has workspace or file: links into the checkout';
-  else if (hasRootInstallScript(join(path, 'package.json')) || hasRootInstallScript(join(repo, 'package.json')))
-    reason = 'package.json has a root install script that may generate into node_modules';
-  else {
+  let mainLockBytes: Buffer | undefined;
+  const plan = planDependencies({
+    hasPackageJson: existsSync(join(path, 'package.json')),
+    hasLock: existsSync(join(path, 'package-lock.json')),
+    get packageJson() {
+      const file = join(path, 'package.json');
+      if (!existsSync(file)) return undefined;
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return '';
+      }
+    },
+    get lock() {
+      return textOf(join(path, 'package-lock.json'));
+    },
+    committedModules: committedDirectory,
+    get mainModules() {
+      return isDirectory(mainModules);
+    },
+    get mainLock() {
+      try {
+        mainLockBytes = readFileSync(join(repo, 'package-lock.json'));
+      } catch {
+        return undefined;
+      }
+      return mainLockBytes.toString('utf8');
+    },
+    get mainPackageJson() {
+      const file = join(repo, 'package.json');
+      if (!existsSync(file)) return undefined;
+      try {
+        return readFileSync(file, 'utf8');
+      } catch {
+        return '';
+      }
+    },
+  });
+  if (plan.kind === 'absent') return {};
+  if (plan.kind === 'none') return { note: '# dependencies: package.json without package-lock.json; nothing prepared' };
+  if (plan.kind === 'committed')
+    return { note: '# dependencies: node_modules is committed at this commit; left as is' };
+  let reason = plan.reason;
+  if (plan.kind === 'copy' && mainLockBytes) {
     try {
       const sourceRoot = realpathSync(mainModules);
       copyDependencies(sourceRoot, targetModules, sourceRoot, targetModules);
       return {
         external: true,
+        copiedLockSha256: createHash('sha256').update(mainLockBytes).digest('hex'),
         note: '# dependencies: copied node_modules from the main checkout (package-lock.json identical)',
       };
     } catch (error) {
@@ -229,22 +309,32 @@ export class GitWorktreeFactory implements WorkspaceFactory {
 
   checkout(repoPath: string, commit: string): Workspace {
     const repo = assertGitRoot(repoPath);
-    const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', `${commit}^{commit}`], {
+    const full = execFileSync(
+      'git',
+      ['--no-replace-objects', '-C', repo, 'rev-parse', '--verify', `${commit}^{commit}`],
+      {
+        encoding: 'utf8',
+      },
+    ).trim();
+    const path = mkdtempSync(join(tmpdir(), 'apos-gate-'));
+    execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'add', '--detach', '--force', path, full], {
+      stdio: 'ignore',
+    });
+    const head = execFileSync('git', ['--no-replace-objects', '-C', path, 'rev-parse', 'HEAD'], {
       encoding: 'utf8',
     }).trim();
-    const path = mkdtempSync(join(tmpdir(), 'apos-gate-'));
-    execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', '--force', path, full], { stdio: 'ignore' });
-    const head = execFileSync('git', ['-C', path, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     const dispose = () => {
       try {
-        execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', path], { stdio: 'ignore' });
+        execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'remove', '--force', path], {
+          stdio: 'ignore',
+        });
       } catch {
         /* finished below */
       }
       // Seen on Windows after `npm ci` with workspaces: git exits 0 but leaves the workspace junctions behind.
       if (existsSync(path)) {
         rmSync(path, { recursive: true, force: true });
-        execFileSync('git', ['-C', repo, 'worktree', 'prune'], { stdio: 'ignore' });
+        execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'prune'], { stdio: 'ignore' });
       }
     };
     if (head !== full) {
@@ -253,7 +343,18 @@ export class GitWorktreeFactory implements WorkspaceFactory {
     }
     try {
       const prepared = prepareDependencies(repo, path, this.executor, this.installTimeoutMs);
-      return { path, preparation: prepared.note, externalPreparation: prepared.external, dispose };
+      const lock = prepared.copiedLockSha256;
+      let dependencies: { value: string | undefined } | undefined;
+      return {
+        path,
+        preparation: prepared.note,
+        externalPreparation: prepared.external,
+        dispose,
+        ...(lock && {
+          dependencies: () =>
+            (dependencies ??= { value: copiedDependencies(path, join(path, 'node_modules'), lock) }).value,
+        }),
+      };
     } catch (error) {
       dispose();
       throw error;

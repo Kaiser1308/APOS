@@ -14,6 +14,8 @@ import { pinnedSetupOf } from '../test-lock-wiring.js';
 import { planLayerProblems } from '../lead-layers.js';
 import { riskStageProblems } from '../../domain/risk-approval.js';
 import type { CliContext } from '../context.js';
+import { historicalCheck } from '../../app/historical-gate.js';
+import { yamlCodec } from '../../domain/setup-codec.js';
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
 
@@ -214,6 +216,7 @@ export function registerLead(ctx: CliContext): void {
           repoPath: repo(),
           runner: runnerFor(ctx, journal, id, 'how-activation'),
           inspector: options.inspector,
+          historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
           loadSetup: state => {
             const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
             if (!setup) throw new UserError(`${id} has no pinned setup`);

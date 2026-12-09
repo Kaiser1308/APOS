@@ -11,6 +11,7 @@ import type { ProjectSetup } from '../domain/project-setup.js';
 import type { SetupApproved } from '../domain/setup-history.js';
 import type { ProjectJournal } from '../store/journal.js';
 import type { CliContext } from './context.js';
+import { historicalCheck } from '../app/historical-gate.js';
 
 /** The pinned setup of a Goal, read from the commit it was approved at; undefined when the Goal has none. */
 export function pinnedSetupOf(ctx: CliContext, journal: ProjectJournal, setupVersion: number | undefined) {
@@ -59,6 +60,7 @@ export function testLockService(ctx: CliContext, journal: ProjectJournal, goalId
     repoPath: ctx.repo(),
     runner,
     inspector: ctx.options.inspector,
+    historical: historicalCheck(ctx.repo(), journal, ctx.options.codec ?? yamlCodec),
     loadSetup: state => {
       const setup = pinnedSetupOf(ctx, journal, state.setupVersion);
       if (!setup) throw new UserError(`${goalId} is not pinned to a setup: there are no tests to lock`);

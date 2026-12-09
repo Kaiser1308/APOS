@@ -1,11 +1,11 @@
-# EXEC-QA-001 v1: solo-phased
+# EXEC-QA-001 v2: solo-phased
 
 One read-only QA lookup serves goal show and goal approve. Phase 1, domain (src/domain/qa-*.ts, pure): the canonical contractDigest, the header parser and the status decision. Phase 2, app (src/app/qa-*.ts): the bounded, no-follow file reads. Phase 3, CLI (src/cli/goal-qa*.ts plus a few lines in src/cli/commands/goal.ts): rendering and wiring. Phase 4: the template, the guide and the reviewer and PM skills. Nothing is written to the journal, no tool or test runs, and src/cli/combined-approval.ts, bug approve and maintenance approve are not touched. New logic goes in new files: goal.ts is 317 lines and every non-test file stays under 400. FROZEN CONTRACT for the Tester (CLI only, through runCli from src/cli.ts). (a) contractDigest is the lowercase hex SHA-256 of the UTF-8 JSON of the parsed GoalSpec with the top-level source field removed. Object keys are sorted by name at every level and array order is kept. sourceDigest is the stored spec.source.sha256. (b) The derived report path is .apos/goals/<id>/reviews/qa-pre-<first 12 hex of contractDigest>.md, relative to the repo root with forward slashes. Line 1 of the report must be a one-line Markdown comment of the form <!-- JSON -->: optional spaces inside the comment delimiters, a trailing CR tolerated, and no BOM. The JSON object must have schemaVersion (the number 1), mode (the string pre-approval), goalId, goalVersion (an integer), contractDigest and sourceDigest (full 64-hex strings, compared in full) and disposition (ready-to-present, needs-clarification or review-incomplete). Extra keys are ignored. (c) The status is one of current, missing, stale, incomplete or invalid. current: the derived file is a regular file within the limits, its header is valid, all four identity fields match and the disposition is ready-to-present or needs-clarification. incomplete: the same, but the disposition is review-incomplete. stale: the derived file has a valid header whose identity differs, or the derived file is absent while another regular file named qa-pre-<12 lowercase hex>.md exists in reviews. Old reports are never opened to guess which one is current. missing: no reviews directory, an empty one, or only qa-post-* or other names. invalid: a malformed or missing header, a wrong schemaVersion or disposition, mode post-build in a qa-pre file, a file larger than 131072 bytes (131072 itself is allowed), a symlink at .apos, .apos/goals, .apos/goals/<id>, reviews or the file, a file that is not regular (for example a directory at the derived name), a read or list error, or a directory listing that stops at 256 entries before the status is decided. Report text is never executed and never followed as a path. (d) goal show --json adds a top-level qa object for every Goal status: {status, contractDigest, sourceDigest, path, reportDigest, disposition}. path, reportDigest (the SHA-256 of the file bytes) and disposition are non-null only when status is current. All other fields, the single JSON document, the verdict and the exit code stay as they were. (e) goal show text has one QA block with the status word, both full digests and, when current, the relative path, the reportDigest, the disposition and the marker 'tự khai (self-reported)'. When missing, it shows the expected relative path to save the report at. (f) goal approve writes the same advisory to stderr only. It is written after every existing check that runs before confirmation (Goal exists, setup or opt-out resolution, refactor, maintenance and removal problems, the risk line) and after a new read-only call to goalApprovalBlockers(spec), and immediately before assertHuman. When any of those checks refuses, the refusal is unchanged and no QA advisory is printed. The refusals inside GoalRegistryService.approve keep their messages. stdout of approve is byte-identical with or without a report, and the setup pin, risk, flags and noSetup reason are recorded exactly as before. With a current report, approval still requires the Human confirmation or --on-behalf.
 
 ```json
 {
   "id": "EXEC-QA-001",
-  "version": 1,
+  "version": 2,
   "goalId": "GOAL-QA-001",
   "goalVersion": 2,
   "mode": "solo-phased",
@@ -35,7 +35,9 @@ One read-only QA lookup serves goal show and goal approve. Phase 1, domain (src/
     "skills/apos-reviewer/**",
     "skills/apos-pm/**",
     ".agents/skills/apos-reviewer/**",
-    ".claude/skills/apos-reviewer/**"
+    ".claude/skills/apos-reviewer/**",
+    "src/cli/goal-setup-pin.test.ts",
+    "src/e2e/historical-lock-stays.test.ts"
   ],
   "stubPaths": [
     "src/cli.ts"

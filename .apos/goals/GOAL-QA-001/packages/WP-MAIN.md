@@ -1,11 +1,11 @@
-# WP-MAIN v1: Khi xem hoặc duyệt Goal, APOS hiển thị tình trạng báo cáo QA trước duyệt của đúng Goal hiện tại và cảnh báo nếu thiếu, không thay đổi điều kiện duyệt.
+# WP-MAIN v2: Khi xem hoặc duyệt Goal, APOS hiển thị tình trạng báo cáo QA trước duyệt của đúng Goal hiện tại và cảnh báo nếu thiếu, không thay đổi điều kiện duyệt.
 
 ```json
 {
   "id": "WP-MAIN",
   "goalId": "GOAL-QA-001",
   "goalVersion": 2,
-  "version": 1,
+  "version": 2,
   "owner": "lead",
   "outcome": "Khi xem hoặc duyệt Goal, APOS hiển thị tình trạng báo cáo QA trước duyệt của đúng Goal hiện tại và cảnh báo nếu thiếu, không thay đổi điều kiện duyệt.",
   "scope": [
@@ -20,7 +20,7 @@
   ],
   "dependencies": [],
   "interfaces": [
-    "EXEC-QA-001@v1"
+    "EXEC-QA-001@v2"
   ],
   "acceptance": [
     {
@@ -77,7 +77,9 @@
     "skills/apos-reviewer/**",
     "skills/apos-pm/**",
     ".agents/skills/apos-reviewer/**",
-    ".claude/skills/apos-reviewer/**"
+    ".claude/skills/apos-reviewer/**",
+    "src/cli/goal-setup-pin.test.ts",
+    "src/e2e/historical-lock-stays.test.ts"
   ],
   "stubPaths": [
     "src/cli.ts"

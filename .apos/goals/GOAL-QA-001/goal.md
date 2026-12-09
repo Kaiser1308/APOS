@@ -1,6 +1,6 @@
 # GOAL-QA-001 v2: Khi xem hoặc duyệt Goal, APOS hiển thị tình trạng báo cáo QA trước duyệt của đúng Goal hiện tại và cảnh báo nếu thiếu, không thay đổi điều kiện duyệt.
 
-Status: approved
+Status: testing
 
 ```json
 {

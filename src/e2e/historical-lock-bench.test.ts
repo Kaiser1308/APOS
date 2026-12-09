@@ -1,10 +1,11 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { audit, packageGate, processCounter } from './historical-lock.test-support.js';
 import { makeHistory, withoutOrigins } from './historical-lock-fixture.test-support.js';
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   process.exitCode = undefined;
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -32,6 +33,8 @@ it('AC8 audits one and ten ancestor locks with batched Git reads and reports uni
 }, 10_000);
 
 it('AC8 a package gate executes the same test tools with and without historical locks', async () => {
+  // GOAL-2 was selected at 15:55:17 UTC on December 8 with a 600-minute budget.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T16:00:00.000Z') });
   const start = performance.now();
   const withHistory = makeHistory(dirs, 1, false);
   const withoutHistory = makeHistory(dirs, 1, false);

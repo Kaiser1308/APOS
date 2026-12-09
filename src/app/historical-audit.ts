@@ -6,6 +6,7 @@ import {
   type HistoricalSource,
 } from '../domain/historical-lock.js';
 import { parseTestLock } from '../domain/test-lock.js';
+import { applyEvent, type GoalState } from '../domain/transitions.js';
 import { replaySetupHistory } from '../domain/setup-history.js';
 import { parseProjectSetup } from '../domain/project-setup.js';
 import { rootedGlobs } from '../domain/glob.js';
@@ -30,20 +31,25 @@ export function auditHistorical(
   consumer?: string,
 ) {
   const history = replaySetupHistory(projectEvents);
-  const locks: HistoricalLock[] = [];
+  const locks: (HistoricalLock & { setupVersion?: number })[] = [];
   const authorizations: OwnedAuthorization[] = [];
-  const versions = new Map<string, number | undefined>();
   for (const goal of journal.listGoals()) {
     const events = journal.events(goal.spec.id);
     authorizations.push(...historicalAuthorizations(events).map(item => ({ ...item, consumerGoal: goal.spec.id })));
     if (goal.spec.id === consumer) continue;
-    versions.set(goal.spec.id, goal.setupVersion);
+    let atLock: GoalState | undefined;
     for (const event of events) {
+      atLock = applyEvent(atLock, event);
       if (event.type === 'tests-locked')
-        locks.push({ originGoal: goal.spec.id, lock: parseTestLock(event.data), manifests: [] });
+        locks.push({
+          originGoal: goal.spec.id,
+          lock: parseTestLock(event.data),
+          manifests: [],
+          setupVersion: atLock.setupVersion,
+        });
     }
   }
-  const approvals = history.approvals.filter(item => [...versions.values()].includes(item.version));
+  const approvals = history.approvals.filter(item => locks.some(lock => lock.setupVersion === item.version));
   const paths = [...new Set(locks.flatMap(item => Object.keys({ ...item.lock.infra, ...item.lock.files })))];
   const origins = locks.flatMap(item =>
     Object.keys({ ...item.lock.infra, ...item.lock.files }).map(path => `${item.lock.commit}:${path}`),
@@ -90,7 +96,7 @@ export function auditHistorical(
       Object.values(parsed.setup.parts).flatMap(part => rootedGlobs(part.root, part.manifests ?? [])),
     );
   }
-  for (const item of locks) item.manifests = manifests.get(versions.get(item.originGoal) ?? 0) ?? [];
+  for (const item of locks) item.manifests = manifests.get(item.setupVersion ?? 0) ?? [];
   for (const item of locks) {
     if (!git.ancestors.has(item.lock.commit.toLowerCase())) continue;
     for (const [path, hash] of Object.entries({ ...item.lock.infra, ...item.lock.files })) {

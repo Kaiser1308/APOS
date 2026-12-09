@@ -1,0 +1,108 @@
+[
+  {
+    "acceptanceId": "AC-1",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-repro.test.ts::historical lock reproduction > AC1 GOAL-2 weakening GOAL-1 locked assertion is red at package submit and cannot close",
+      "src/e2e/historical-lock-repro.test.ts::historical lock reproduction > AC1 the same GOAL-2 delivery with GOAL-1 test byte identical has no historical violation"
+    ]
+  },
+  {
+    "acceptanceId": "AC-2",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 a whitespace only change to a locked test file is a violation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 a line ending change to a locked test file is a violation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 deleting a locked test file is a violation with new hash none",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 renaming a test inside a locked file is a violation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 adding a skip marker inside a locked file is a violation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 changing a recorded infra file is a violation naming the infra path",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are violations > AC2 deleting a recorded infra file is a violation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are free > AC2 a lock on a branch that does not contain the candidate gives no obligation",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are free > AC2 a file no lock recorded is free to change even under the tests paths and a new file is free",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, changes that are free > AC2 the committed blob is judged and not the working tree",
+      "src/e2e/historical-lock-bytes.test.ts::historical lock bytes, manifests > AC2 a manifest path recorded as infra is never protected"
+    ]
+  },
+  {
+    "acceptanceId": "AC-3",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-status.test.ts::historical lock and the origin Goal status > AC3 the same violation names GOAL-A while it is executing verified reopened and closed",
+      "src/e2e/historical-lock-status.test.ts::historical lock and the origin Goal status > AC3 GOAL-A stopped right after its lock commit was merged still protects its file"
+    ]
+  },
+  {
+    "acceptanceId": "AC-4",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-lineage.test.ts::historical lock lineage > AC4 the latest ancestor revision of a lineage decides and superseded revisions do not bind",
+      "src/e2e/historical-lock-lineage.test.ts::historical lock conflicts > AC4 conflicting hashes fail closed and pass only with one authorization per origin lock at the same commit"
+    ]
+  },
+  {
+    "acceptanceId": "AC-5",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 tests submit is refused before any lock when the tester commit weakens an ancestor locked test",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 tests revise is refused when the revision changes an ancestor locked test",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 lead activate-how does not activate a staged HOW candidate that changes an ancestor locked test",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 a goal approved with no setup in a project whose only setup is a risk setup is red naming GOAL-A",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 a goal pinned to a setup version whose floor omits the layer of T is red naming GOAL-A",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 the integration gate is red when only the integration commit changes T",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 outcome close is red for a change that no earlier gate accepted",
+      "src/e2e/historical-lock-points.test.ts::historical lock at every acceptance point > AC5 the post-merge gate enforces the target obligations and leaves the goal unclosed"
+    ]
+  },
+  {
+    "acceptanceId": "AC-6",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 an exact human authorization lets C pass for T and is recorded on the consumer goal only",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 an agent alone or no confirmation cannot authorize",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 an authorization binds the exact commit and bytes and refuses globs and a wrong goal version",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 a tests-weakened exception is not enough",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 the same exact authorization recorded twice is one effective authorization",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 a deletion authorized with new none passes at C",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 a used authorization carries the new hash to descendants of C after the goal is stopped",
+      "src/e2e/historical-lock-authorize.test.ts::historical lock authorization > AC6 an authorization never used is void once the goal is revised"
+    ]
+  },
+  {
+    "acceptanceId": "AC-7",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 on a clean history the audit exits 0 reports no drift and writes nothing",
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 drift is listed with origin lock and hashes and blocks the next gate until the file is restored",
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 drift is resolved for a candidate by a human authorization at that commit",
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 a lock commit missing from a complete repository is unreachable and blocks nothing",
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 a shallow clone missing an applicable lock commit fails closed and says to fetch the full history",
+      "src/e2e/historical-lock-audit.test.ts::historical lock audit > AC7 a shallow clone that has every lock commit gates normally"
+    ]
+  },
+  {
+    "acceptanceId": "AC-8",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-bench.test.ts::AC8 audits one and ten ancestor locks with batched Git reads and reports unique files and bytes",
+      "src/e2e/historical-lock-bench.test.ts::AC8 a package gate executes the same test tools with and without historical locks"
+    ]
+  },
+  {
+    "acceptanceId": "AC-9",
+    "part": "apos",
+    "layer": "L2",
+    "testIds": [
+      "src/e2e/historical-lock-stays.test.ts::AC9 unchanged locked bytes and source and manifest changes keep the package gate green",
+      "src/e2e/historical-lock-stays.test.ts::AC9 a journal captured by d92a558 replays the same closed state and recorded verdict"
+    ]
+  }
+]

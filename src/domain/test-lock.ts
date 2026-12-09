@@ -39,6 +39,7 @@ const lockSchema = z.object({
   reason: z.string().min(1).optional(),
 });
 export type TestLock = z.infer<typeof lockSchema>;
+export const parseTestLock = (value: unknown): TestLock => lockSchema.parse(value);
 
 export type TestRevisionPending = { commit: string; reason: string; problems: string[]; by: string };
 

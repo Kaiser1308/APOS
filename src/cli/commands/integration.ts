@@ -9,6 +9,8 @@ import { UserError } from '../../domain/errors.js';
 import { integrationGateProblem } from '../../domain/integration-gate.js';
 import { assuranceService } from '../test-lock-wiring.js';
 import type { CliContext } from '../context.js';
+import { historicalCheck } from '../../app/historical-gate.js';
+import { yamlCodec } from '../../domain/setup-codec.js';
 
 /** What did not pass, one line each, as `package submit` prints it: a red layer is named. */
 const reasonsOf = (report: GateReport): string[] =>
@@ -45,12 +47,18 @@ export function registerIntegration(ctx: CliContext): void {
             inspector: options.inspector,
             ...options.gate,
             assurance: assuranceService(ctx, journal, goalId),
+            historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
           }).run(goalId, repo(), {
             deliveryCommit: commit,
           });
           process.exitCode = exitFor(verdictOf(report.result));
           if (json) {
-            write(JSON.stringify(jsonResult('integration gate', state, verdictOf(report.result), report)));
+            write(
+              JSON.stringify({
+                ...jsonResult('integration gate', state, verdictOf(report.result), report),
+                historicalViolations: report.historicalViolations ?? [],
+              }),
+            );
             return;
           }
           write(`Integration gate ${report.result} on ${commit}`);
@@ -80,6 +88,7 @@ export function registerIntegration(ctx: CliContext): void {
             inspector: options.inspector,
             ...options.gate,
             assurance: assuranceService(ctx, journal, goalId),
+            historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
           }).run(goalId, repo(), { deliveryCommit: input.commitRef });
           write(`Integration gate ${report.result} on ${input.commitRef}`);
           for (const line of reasonsOf(report)) write(line);
@@ -102,6 +111,7 @@ export function registerIntegration(ctx: CliContext): void {
             inspector: options.inspector,
             ...options.gate,
             assurance: assuranceService(ctx, journal, goalId),
+            historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
           }).runPostMerge(goalId, repo());
           write(`Merged ${goalId}: ${mergeCommit}; post-merge gate ${report.result}`);
         });

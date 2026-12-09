@@ -369,6 +369,24 @@ For a Goal pinned to a setup whose parts say where their tests are (`tests.paths
 
 7. **Tests go through the declared entries.** For a stack whose catalogue has an `entryRule` (Python and TypeScript), `tests submit` and `tests revise` refuse an acceptance (L2) test that imports an internal module of the repo that is not a declared stub or part of the tests, naming the file and line. A stack with no rule is not checked and the assurance table says "chưa kiểm". Libraries and the standard library are never judged.
 
+### Historical lock byte integrity
+
+Locks from earlier Goals protect their recorded test files and test infrastructure whenever the lock commit is an ancestor of the candidate, regardless of the origin Goal's status or the later Goal's setup. Within one Goal's `revisionOf` lineage the latest ancestor revision applies. Different Goals can protect the same path; conflicting hashes fail closed until the Human authorizes each conflicting origin lock for the same candidate. Setup manifest and lockfile paths are excluded. The check reads committed bytes, runs at test submission and revision, HOW activation, package and integration gates, close and the actual post-merge commit, and starts no inherited test tools.
+
+Use `apos tests audit-history [--commit <sha>] [--json]` to report drift without writing to the journal. It defaults to HEAD; exit 0 is clean, 1 is drift or conflict, and 3 means a shallow history cannot decide: fetch the full history. Missing lock objects in a complete repository are reported as unreachable. Restore the protected bytes or ask the Human for the exact replacement or deletion:
+
+A package submit refused during the shallow-history preflight does not record a gate result or use an authorization; fetch the full history and submit again.
+
+```sh
+apos tests authorize-history GOAL-2 --origin-goal GOAL-1 --lock <full-lock-sha> --path <path> --old <sha256> --new <sha256-or-none> --commit <full-candidate-sha> --reason "<why>" --on-behalf "<where the Human agreed>"
+```
+
+The authorization binds the consumer Goal and version, origin lock, path, hashes and exact commit. The Human confirms in a terminal or gives `--on-behalf`; this flag records a claim of approval, not authentication. A green gate using the authorization carries the new bytes to descendants; an unused authorization is void after the consumer is revised or stopped. A `tests-weakened` exception does not replace it. Inspect recorded authorizations with `goal show --json`.
+
+Use `--new none` only when retiring a path permanently in that lineage. Its protected value becomes `none`, and the current command requires a SHA-256 for `--old`, so it cannot authorize restoring that same path on a descendant. Use a new path if the file is needed again.
+
+This is byte integrity, not assurance that inherited tests execute or report the same IDs. It cannot detect runtime-generated test names or skips, external test selection, environment or runner changes, runner exclusions, or new and unlisted configuration files. An external squash or rebase merge drops the ancestry that carries protection; use merge commits when this guarantee is needed. Testers should add new test files instead of editing locked ones, and put acceptance oracles in the locked acceptance layer. Older APOS builds do not enforce historical byte integrity and cannot safely write Goals containing events they do not understand; use an updated build.
+
 **Counting assertions is rough.** It counts lines that match a regular expression of the stack (`assertPatterns`), so a test can be weakened without the count falling, or the count can fall for a harmless reason. It is a tripwire, not a proof; mutation testing is the second net (see [Mutation](#mutation)).
 
 ## Project setup
@@ -527,6 +545,8 @@ Global option: `--repo <path>` (managed Git project; default: the current direct
 | `lead commit <id> [--by <name>]` | Accept the plan. Solo gets `WP-MAIN`. A Goal pinned to a setup with test paths goes to `testing` first. |
 | `tests submit <goalId> --commit <sha> [--by <name>] [--json]` | Tester: check the tests are red for the right reason and lock them. Exit 0 locked, 1 refused. |
 | `tests revise <goalId> --commit <sha> --reason <text> [--by <name>]` | Replace the lock. Exit 0 locked, 1 refused, 3 weaker than the lock and waiting for an exception. |
+| `tests audit-history [--commit <sha>] [--json]` | Read-only historical-byte audit: exit 0 clean, 1 drift or conflict, 3 incomplete shallow history. |
+| `tests authorize-history <goalId> --origin-goal <id> --lock <sha> --path <path> --old <sha256> --new <sha256\|none> --commit <sha> --reason <text> [--goal-version <n>] [--on-behalf <text>] [--json]` | **H.** Authorize one exact historical replacement or deletion for this Goal version and candidate. |
 | `tests show <goalId>` | The locked commit, tests per layer, the criterion-to-test map. |
 | `exception approve <goalId> --kind <kind> --ref <ref> --reason <text> (--by agent:<name> \| --human)` | An agent, or the Human (**H** with `--human`), approves a sensitive-file change, weakened locked tests, a change to test infrastructure, cutting a floor layer, or overriding a review block (`review-overridden`, `--ref <package>:<review commit>`). For a staged Solo HOW with weaker tests, use its full candidate identity as `--ref`; approval records the decision but does not activate the candidate; run `lead activate-how` to recheck and activate it. If Goal history changed after staging, discard and inspect again. |
 | `goal show <id> [--json]` | Status, pinned setup, locked tests and the [assurance table](#the-assurance-table) of one Goal. |

@@ -4,6 +4,19 @@ import type { GoalState } from './transitions.js';
 import type { LayerId } from './layers.js';
 import type { LayerWhy, Stage } from './layer-plan.js';
 import type { RiskEvidence } from './risk-evidence.js';
+import type { HistoricalSource } from './historical-lock.js';
+import type { HistoricalGitProof } from './historical-git-proof.js';
+
+export type HistoricalViolation =
+  | {
+      kind: 'modified' | 'deleted' | 'shallow';
+      path: string;
+      originGoal: string;
+      lockCommit: string;
+      expected: string;
+      actual: string;
+    }
+  | { kind: 'conflict'; path: string; sources: HistoricalSource[] };
 
 /** One execution of one check on one commit, in a fresh workspace. */
 export type CheckRun = {
@@ -70,6 +83,10 @@ export type LayerPlanRecord = {
 export type GateResult = 'green' | 'red' | 'unverifiable' | 'needs-human' | 'pending';
 export type GateEnvironment = { platform: string; shell: string; node: string };
 export type GateReport = {
+  historicalViolations?: HistoricalViolation[];
+  historicalDigest?: string;
+  historicalUsed?: string[];
+  historicalGit?: HistoricalGitProof;
   gateId: string;
   goalId: string;
   goalVersion: number;

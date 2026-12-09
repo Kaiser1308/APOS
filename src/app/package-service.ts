@@ -12,9 +12,15 @@ import { UserError } from '../domain/errors.js';
 import type { GateService } from './gate-service.js';
 import { GitCommitInspector } from './integration.js';
 import { exceptionsSeenUnder, hasPassingRiskEvidence } from './package-risk-preview.js';
+import type { HistoricalCheck, HistoricalViolation } from './historical-gate.js';
 
-export type SubmitResult = { result: GateResult; reasons: string[]; warnings: string[] };
-type Delivery = { gate: GateService; repoPath: string; inspector?: CommitInspector };
+export type SubmitResult = {
+  result: GateResult;
+  reasons: string[];
+  warnings: string[];
+  historicalViolations?: HistoricalViolation[];
+};
+type Delivery = { gate: GateService; repoPath: string; inspector?: CommitInspector; historical?: HistoricalCheck };
 
 /** The Lead's plan edits (which packages a Goal has) and the delivery of a package: `submit`. */
 export class PackageService {
@@ -153,6 +159,14 @@ export class PackageService {
     const base = state.testLock?.commit ?? planBase;
     if (!base) throw new UserError(`${goalId} has no proposal.baseCommit to gate against`);
     if (!inspector.exists(repoPath, commit)) throw new UserError(`Commit ${commit} does not exist in this repository`);
+    const history = this.delivery.historical?.(goalId, commit);
+    if (history?.violations.some(item => item.kind === 'shallow'))
+      return {
+        result: 'red',
+        reasons: history.reasons.map(reason => `APOS-HISTORICAL fail: ${reason}`),
+        warnings: [],
+        historicalViolations: history.violations,
+      };
     if (!inspector.contains(repoPath, base, commit))
       throw new UserError(
         state.testLock
@@ -194,7 +208,33 @@ export class PackageService {
         preview = gate.previewPackageRisk(state, events, packageId, repoPath, commit, base);
       if (!preview?.id || approved.riskAssessment?.id !== preview.id) approved = undefined;
     }
-    const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base, preview?.snapshot);
+    const original = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base, preview?.snapshot, history);
+    const checks = history
+      ? [
+          ...original.checks.filter(check => check.checkId !== 'APOS-HISTORICAL'),
+          {
+            checkId: 'APOS-HISTORICAL',
+            status: history.violations.length ? ('fail' as const) : ('pass' as const),
+            reason: history.reasons.join('; ') || 'historical locked bytes match',
+            base: [],
+            delivery: [],
+            newFailures: [],
+          },
+        ]
+      : original.checks;
+    const report = {
+      ...original,
+      checks,
+      result: summarizeGate(checks),
+      ...(history
+        ? {
+            historicalViolations: history.violations,
+            historicalDigest: history.digest,
+            historicalUsed: history.used,
+            historicalGit: history.gitProof,
+          }
+        : {}),
+    };
     const submissionId = randomUUID();
     // Stamped with the time of the budget check above, so a long gate cannot push the submission past the budget.
     const submitted = newEvent(
@@ -209,6 +249,13 @@ export class PackageService {
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(state)),
         expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
       },
       checkedAt,
     );
@@ -219,6 +266,13 @@ export class PackageService {
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(applyEvent(state, submitted))),
         expectedGoalEventsDigest: sourceDigest(JSON.stringify([...eventIds, submitted.id])),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')
@@ -233,6 +287,7 @@ export class PackageService {
         .filter(check => check.status !== 'pass')
         .map(check => `${check.checkId} ${check.status}: ${check.reason}`),
       warnings: report.warnings ?? [],
+      ...(history ? { historicalViolations: history.violations } : {}),
     };
   }
 }

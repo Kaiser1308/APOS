@@ -309,22 +309,32 @@ export class GitWorktreeFactory implements WorkspaceFactory {
 
   checkout(repoPath: string, commit: string): Workspace {
     const repo = assertGitRoot(repoPath);
-    const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', `${commit}^{commit}`], {
+    const full = execFileSync(
+      'git',
+      ['--no-replace-objects', '-C', repo, 'rev-parse', '--verify', `${commit}^{commit}`],
+      {
+        encoding: 'utf8',
+      },
+    ).trim();
+    const path = mkdtempSync(join(tmpdir(), 'apos-gate-'));
+    execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'add', '--detach', '--force', path, full], {
+      stdio: 'ignore',
+    });
+    const head = execFileSync('git', ['--no-replace-objects', '-C', path, 'rev-parse', 'HEAD'], {
       encoding: 'utf8',
     }).trim();
-    const path = mkdtempSync(join(tmpdir(), 'apos-gate-'));
-    execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', '--force', path, full], { stdio: 'ignore' });
-    const head = execFileSync('git', ['-C', path, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     const dispose = () => {
       try {
-        execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', path], { stdio: 'ignore' });
+        execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'remove', '--force', path], {
+          stdio: 'ignore',
+        });
       } catch {
         /* finished below */
       }
       // Seen on Windows after `npm ci` with workspaces: git exits 0 but leaves the workspace junctions behind.
       if (existsSync(path)) {
         rmSync(path, { recursive: true, force: true });
-        execFileSync('git', ['-C', repo, 'worktree', 'prune'], { stdio: 'ignore' });
+        execFileSync('git', ['--no-replace-objects', '-C', repo, 'worktree', 'prune'], { stdio: 'ignore' });
       }
     };
     if (head !== full) {

@@ -9,15 +9,22 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 import { GitCommitInspector } from './integration.js';
 import type { ToolRunner } from './layer-runner.js';
 import { inspectTests } from './test-lock-checks.js';
+import type { HistoricalCheck, HistoricalViolation } from './historical-gate.js';
 
 /** `pending`: the revision is sound but weaker than the lock, and waits for an approved `tests-weakened` exception. */
-export type TestLockResult = { ok: boolean; problems: string[]; pending?: boolean };
+export type TestLockResult = {
+  ok: boolean;
+  problems: string[];
+  pending?: boolean;
+  historicalViolations?: HistoricalViolation[];
+};
 export type TestLockDeps = {
   repoPath: string;
   runner: ToolRunner;
   /** The setup the Goal is pinned to; throws a UserError when it has none. */
   loadSetup: (state: GoalState) => ProjectSetup;
   inspector?: CommitInspector;
+  historical?: HistoricalCheck;
 };
 
 /** The tester's side of the Goal: submit the acceptance tests, have them checked, and lock them. */
@@ -59,6 +66,13 @@ export class TestLockService {
    */
   async submit(goalId: string, commit: string, by: string): Promise<TestLockResult> {
     const { state, base, setup, expectedGoalEventsDigest } = this.prepare(goalId, commit, 'testing');
+    const history = this.deps.historical?.(goalId, commit);
+    if (history?.violations.length)
+      return {
+        ok: false,
+        problems: history.reasons.map(reason => `APOS-HISTORICAL fail: ${reason}`),
+        historicalViolations: history.violations,
+      };
     const seen = inspectTests({
       store: this.store,
       repo: this.deps.repoPath,
@@ -80,6 +94,14 @@ export class TestLockService {
         unchecked: seen.unchecked,
         by,
         expectedGoalEventsDigest,
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
       }),
     );
     return { ok: true, problems: [] };
@@ -94,6 +116,13 @@ export class TestLockService {
   async revise(goalId: string, commit: string, reason: string, by: string): Promise<TestLockResult> {
     if (!reason.trim()) throw new UserError('--reason is required: the log keeps why the locked tests changed');
     const { state, setup, expectedGoalEventsDigest } = this.prepare(goalId, commit, 'executing');
+    const history = this.deps.historical?.(goalId, commit);
+    if (history?.violations.length)
+      return {
+        ok: false,
+        problems: history.reasons.map(reason => `APOS-HISTORICAL fail: ${reason}`),
+        historicalViolations: history.violations,
+      };
     const before = state.testLock;
     if (!before) throw new UserError(`${goalId} has no locked tests yet: submit them with \`apos tests submit\``);
     const seen = inspectTests({
@@ -117,6 +146,13 @@ export class TestLockService {
             problems: seen.weakened,
             by,
             expectedGoalEventsDigest,
+            ...(history
+              ? {
+                  expectedHistoricalDigest: history.digest,
+                  expectedHistoricalCommit: history.commit,
+                  expectedHistoricalGit: history.gitProof,
+                }
+              : {}),
           }),
         );
       return { ok: false, pending: true, problems: seen.weakened };
@@ -131,6 +167,14 @@ export class TestLockService {
         unchecked: seen.unchecked,
         by,
         expectedGoalEventsDigest,
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
         revisionOf: before.commit,
         reason,
       }),

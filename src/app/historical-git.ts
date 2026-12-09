@@ -14,6 +14,7 @@ export function readHistoricalGit(
   const git = (args: string[], input?: string) =>
     execFileSync('git', ['-C', repo, ...args], {
       ...(input === undefined ? {} : { input }),
+      env: { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' },
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

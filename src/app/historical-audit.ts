@@ -23,6 +23,7 @@ export function auditHistorical(
   const locks: HistoricalLock[] = [];
   const versions = new Map<string, number | undefined>();
   for (const goal of journal.listGoals()) {
+    if (goal.spec.id === consumer) continue;
     versions.set(goal.spec.id, goal.setupVersion);
     for (const event of journal.events(goal.spec.id)) {
       if (event.type === 'tests-locked')

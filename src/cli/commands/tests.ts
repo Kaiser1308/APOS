@@ -71,6 +71,7 @@ export function registerTests(ctx: CliContext): void {
               ...jsonResult('tests submit', journal.getGoal(goalId), verdict),
               deliveryCommit: flags.commit,
               problems: held.value.ok ? [] : held.value.problems,
+              historicalViolations: held.value.historicalViolations ?? [],
             }),
           );
           return;

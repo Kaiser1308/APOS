@@ -24,10 +24,9 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import { untrustedProtectedFiles } from './protected-milestones.js';
 import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
-import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
+import { GitWorktreeFactory } from './gate-workspace.js';
 import { packageAssurance } from './package-assurance.js';
 import { GateSamples, type Sample } from './gate-samples.js';
-import type { AssuranceService } from './assurance-service.js';
 import { committedSourceDigest } from './git-files.js';
 import { recordCloseGate } from './close-gate.js';
 import {
@@ -38,21 +37,12 @@ import {
 } from './package-risk-preview.js';
 import { finishRiskRuntime, riskProblem } from './risk-runtime.js';
 import { hotfixCheck } from '../domain/hotfix.js';
-
+import { historicalResult, type HistoricalCheck, type HistoricalReceipt } from './historical-gate.js';
 export { committedSourceDigest };
 export { ShellExecutor, type CommandExecutor, type ExecResult } from './shell-executor.js';
 export { GitWorktreeFactory, type Workspace, type WorkspaceFactory } from './gate-workspace.js';
-export type GateOptions = {
-  inspector?: CommitInspector;
-  workspaces?: WorkspaceFactory;
-  executor?: CommandExecutor;
-  /** Logs live outside the managed repo so owners cannot edit or commit them. */
-  artifactRoot?: string;
-  sourceDigest?: (repoPath: string, goalId: string) => string | undefined;
-  /** The locked-tests, inventory and scope checks of a package gate; without it a gate runs the Goal's checks only. */
-  assurance?: Pick<AssuranceService, 'checks' | 'layerChecks'> & Partial<Pick<AssuranceService, 'prepareRisk'>>;
-  now?: () => string;
-};
+import type { GateOptions } from './gate-options.js';
+export type { GateOptions } from './gate-options.js';
 export class GateService {
   private readonly inspector: CommitInspector;
   private readonly commands: GateCommandRunner;
@@ -61,7 +51,7 @@ export class GateService {
   private readonly digest: (repoPath: string, goalId: string) => string | undefined;
   private readonly now: () => string;
   private readonly assurance: GateOptions['assurance'];
-
+  private readonly historical: HistoricalCheck | undefined;
   constructor(
     private readonly store: GoalRepository,
     options: GateOptions = {},
@@ -84,12 +74,12 @@ export class GateService {
         : committedSourceDigest);
     this.now = options.now ?? (() => new Date().toISOString());
     this.assurance = options.assurance;
+    this.historical = options.historical;
   }
   /** Reruns the Goal's checks on the merge commit, against the target head the merge was made on. */
   runPostMerge(goalId: string, repoPath: string): GateReport {
-    const initial = this.store.getGoal(goalId);
-    const events = initial?.risk ? this.store.events(goalId) : [];
-    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
+    const events = this.store.events(goalId);
+    const state = this.store.getGoal(goalId);
     if (state?.status !== 'verified' || !state.merge)
       throw new Error('Merged, verified Goal required for the post-merge gate');
     const parent = execFileSync('git', ['-C', assertGitRoot(repoPath), 'rev-parse', `${state.merge.mergeCommit}^1`], {
@@ -128,6 +118,7 @@ export class GateService {
     head: string,
     base: string,
     snapshot?: PackageRiskSnapshot,
+    history?: HistoricalReceipt,
   ): GateReport {
     const reuse = snapshot && snapshotMatches(snapshot, goalId, packageId, head, base) ? snapshot : undefined;
     const initial = reuse?.state ?? this.store.getGoal(goalId);
@@ -189,6 +180,7 @@ export class GateService {
     if (risk?.problem) checks.push(risk.problem);
     if (risk?.prepared && !finished) checks.push(riskProblem('risk layer plan unavailable'));
     checks.push(...(finished?.checks ?? []));
+    if (history) checks.push(historicalResult(history));
     const report: GateReport = {
       gateId: `GATE-${randomUUID()}`,
       goalId,
@@ -199,6 +191,7 @@ export class GateService {
       attemptKey: `${item.spec.id}@${item.spec.version}:${item.attempts}`,
       ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
       phase: 'delivery',
+      ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
       ...(layered?.layers ? { layers: layered.layers } : {}),
       ...(finished ? { riskAssessment: finished.evidence } : {}),
       changedFiles,
@@ -217,9 +210,8 @@ export class GateService {
     return report;
   }
   run(goalId: string, repoPath: string, input: { deliveryCommit: string; baseCommit?: string }): GateReport {
-    const initial = this.store.getGoal(goalId);
-    const events = initial?.risk ? this.store.events(goalId) : [];
-    const state = initial?.risk ? this.store.getGoal(goalId) : initial;
+    const events = this.store.events(goalId);
+    const state = this.store.getGoal(goalId);
     if (!state || state.status !== 'executing') throw new Error('Executing Goal required for gate');
     if (state.risk && state.proposal?.mode !== 'multi-wp')
       throw new UserError('Risk solo delivery must use package submit');
@@ -254,7 +246,7 @@ export class GateService {
     }
     if (!this.inspector.contains(repoPath, baseCommit, input.deliveryCommit))
       throw new Error('Delivery commit does not descend from the base commit');
-
+    const history = this.historical?.(goalId, input.deliveryCommit);
     const attempt = attemptKey(state);
     const gateId = `GATE-${randomUUID()}`;
     const artifacts = join(this.artifactRoot, goalId, gateId);
@@ -336,6 +328,7 @@ export class GateService {
     if (risk?.problem) checks.push(risk.problem);
     if (risk?.prepared && !finished) checks.push(riskProblem('risk layer plan unavailable'));
     checks.push(...(finished?.checks ?? []));
+    if (history) checks.push(historicalResult(history));
     const report: GateReport = {
       gateId,
       goalId,
@@ -346,6 +339,7 @@ export class GateService {
       attemptKey: attempt,
       ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
       phase,
+      ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
       ...(layered?.layers ? { layers: layered.layers } : {}),
       ...(finished ? { riskAssessment: finished.evidence } : {}),
       changedFiles,
@@ -368,9 +362,11 @@ export class GateService {
       newEvent(
         goalId,
         'gate-recorded',
-        state.risk
-          ? { ...report, expectedGoalEventsDigest: sourceDigest(JSON.stringify(events.map(event => event.id))) }
-          : report,
+        {
+          ...report,
+          expectedGoalEventsDigest: sourceDigest(JSON.stringify(events.map(event => event.id))),
+          ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        },
         this.now(),
       ),
     );
@@ -385,6 +381,7 @@ export class GateService {
       shell: this.executor.shell,
       artifactRoot: this.artifactRoot,
       now: this.now,
+      historical: this.historical,
     });
   }
   confirmManual(

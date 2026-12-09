@@ -9,6 +9,7 @@ import { attemptKey, sourceDigest, summarizeGate, type GateReport } from '../dom
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { AssuranceService } from './assurance-service.js';
+import { historicalResult, type HistoricalCheck } from './historical-gate.js';
 
 /**
  * The layers of the close stage, on the commit the Goal was verified on. Recorded as its own event: the Goal is already
@@ -25,6 +26,7 @@ export function recordCloseGate(
     artifactRoot: string;
     now: () => string;
     expectedGoalEventsDigest?: string;
+    historical?: HistoricalCheck;
   },
 ): GateReport | undefined {
   const events = store.events(goalId);
@@ -36,6 +38,7 @@ export function recordCloseGate(
     throw new UserError('A verified Goal is required for the close stage');
   if (!deps.assurance && !state.risk) return undefined;
   const head = state.verifiedCommit;
+  const history = deps.historical?.(goalId, head);
   const planBase = state.proposal?.baseCommit;
   const base = state.testLock?.commit ?? planBase;
   let changedFiles: string[] = [];
@@ -70,20 +73,17 @@ export function recordCloseGate(
           riskTools: risk?.prepared?.assessment.tools,
         });
   if (!layered.layers) {
-    if (
-      !state.risk &&
-      !risk?.problem &&
-      !risk?.prepared &&
-      !layered.checks.some(check => check.checkId === 'APOS-RISK')
-    )
-      return undefined;
+    const noSetup =
+      !state.risk && !risk?.problem && !risk?.prepared && !layered.checks.some(check => check.checkId === 'APOS-RISK');
+    if (noSetup && !history) return undefined;
     layered.layers = { stage: 'close', runs: [], skipped: [] };
-    layered.checks.push(riskProblem('risk layer plan unavailable'));
+    if (!noSetup) layered.checks.push(riskProblem('risk layer plan unavailable'));
   }
   const finished = risk?.prepared ? finishRiskRuntime(risk.prepared, layered.layers) : undefined;
   if (state.risk && !risk) layered.checks.push(riskProblem('risk assessment machinery unavailable'));
   if (risk?.problem) layered.checks.push(risk.problem);
   layered.checks.push(...(finished?.checks ?? []));
+  if (history) layered.checks.push(historicalResult(history));
   const report: GateReport = {
     gateId: `GATE-${randomUUID()}`,
     goalId,
@@ -94,6 +94,7 @@ export function recordCloseGate(
     attemptKey: attemptKey(state),
     ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
     phase: 'close',
+    ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
     layers: layered.layers,
     ...(finished ? { riskAssessment: finished.evidence } : {}),
     changedFiles,
@@ -109,7 +110,11 @@ export function recordCloseGate(
     newEvent(
       goalId,
       'close-gate-recorded',
-      { ...report, expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)) },
+      {
+        ...report,
+        expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
+        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+      },
       deps.now(),
     ),
   );

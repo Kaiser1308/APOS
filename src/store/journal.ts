@@ -196,7 +196,9 @@ export class ProjectJournal implements GoalRepository {
     if (!isWritableEventType(event.type))
       throw new UserError(`${event.type} is not an APOS v3 event: APOS no longer runs agents`);
     const current = this.store.getGoal(event.goalId);
-    assertHistoricalReceipt(event, current, () => this.historicalDigestLocked(event.goalId));
+    const historicalDigestForEvent = () => this.historicalDigestLocked(event.goalId);
+    const historicalEvents = this.store.events(event.goalId);
+    assertHistoricalReceipt(event, current, historicalDigestForEvent, this.repoPath, historicalEvents);
     if (event.type === 'package-revised')
       assertPackageCheckCoverage(current, (event.data as { spec?: unknown } | undefined)?.spec);
     if (event.type === 'merge-authorized') assertMergeAuthorizationHistory(event, this.store.events(event.goalId));
@@ -324,9 +326,8 @@ export class ProjectJournal implements GoalRepository {
     return applyEvent(current, event);
   }
 
-  private historicalDigestLocked(consumer: string): string {
-    return historicalDigest(this.log, this.store, this.projectLog, this.unreadable, consumer);
-  }
+  private historicalDigestLocked = (consumer: string): string =>
+    historicalDigest(this.log, this.store, this.projectLog, this.unreadable, consumer);
 
   /** Snapshot identity for cross-Goal checks; append validates this under the journal lock. */
   historicalDigest(consumer: string): string {

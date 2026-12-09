@@ -4,6 +4,7 @@ import type { SetupCodec } from '../domain/setup-codec.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { ProjectEvent } from '../domain/setup-history.js';
 import type { CheckResult, HistoricalViolation } from '../domain/gate.js';
+import type { HistoricalGitProof } from '../domain/historical-git-proof.js';
 export type { HistoricalViolation } from '../domain/gate.js';
 
 export type HistoricalReceipt = {
@@ -11,8 +12,21 @@ export type HistoricalReceipt = {
   commit: string;
   violations: HistoricalViolation[];
   reasons: string[];
+  used: string[];
+  gitProof: HistoricalGitProof;
 };
 export type HistoricalCheck = (goalId: string, commit: string) => HistoricalReceipt;
+export const historicalFields = (history: HistoricalReceipt) => ({
+  historicalViolations: history.violations,
+  historicalDigest: history.digest,
+  historicalUsed: history.used,
+  historicalGit: history.gitProof,
+});
+export const historicalGuard = (history: HistoricalReceipt) => ({
+  expectedHistoricalDigest: history.digest,
+  expectedHistoricalCommit: history.commit,
+  expectedHistoricalGit: history.gitProof,
+});
 export const historicalResult = (history: HistoricalReceipt): CheckResult => ({
   checkId: 'APOS-HISTORICAL',
   status: history.violations.length ? 'fail' : 'pass',
@@ -49,6 +63,6 @@ export function historicalCheck(repo: string, journal: History, codec: SetupCode
           ? `${item.originGoal} ${item.lockCommit}: fetch the full history`
           : `${item.originGoal} ${item.lockCommit} ${item.path}: expected ${item.expected}, actual ${item.actual}`,
     );
-    return { digest, commit: audit.commit, violations, reasons };
+    return { digest, commit: audit.commit, violations, reasons, used: audit.historicalUsed, gitProof: audit.gitProof };
   };
 }

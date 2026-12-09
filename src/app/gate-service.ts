@@ -37,7 +37,13 @@ import {
 } from './package-risk-preview.js';
 import { finishRiskRuntime, riskProblem } from './risk-runtime.js';
 import { hotfixCheck } from '../domain/hotfix.js';
-import { historicalResult, type HistoricalCheck, type HistoricalReceipt } from './historical-gate.js';
+import {
+  historicalFields,
+  historicalGuard,
+  historicalResult,
+  type HistoricalCheck,
+  type HistoricalReceipt,
+} from './historical-gate.js';
 export { committedSourceDigest };
 export { ShellExecutor, type CommandExecutor, type ExecResult } from './shell-executor.js';
 export { GitWorktreeFactory, type Workspace, type WorkspaceFactory } from './gate-workspace.js';
@@ -191,7 +197,7 @@ export class GateService {
       attemptKey: `${item.spec.id}@${item.spec.version}:${item.attempts}`,
       ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
       phase: 'delivery',
-      ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
+      ...(history ? historicalFields(history) : {}),
       ...(layered?.layers ? { layers: layered.layers } : {}),
       ...(finished ? { riskAssessment: finished.evidence } : {}),
       changedFiles,
@@ -339,7 +345,7 @@ export class GateService {
       attemptKey: attempt,
       ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
       phase,
-      ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
+      ...(history ? historicalFields(history) : {}),
       ...(layered?.layers ? { layers: layered.layers } : {}),
       ...(finished ? { riskAssessment: finished.evidence } : {}),
       changedFiles,
@@ -365,7 +371,7 @@ export class GateService {
         {
           ...report,
           expectedGoalEventsDigest: sourceDigest(JSON.stringify(events.map(event => event.id))),
-          ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+          ...(history ? historicalGuard(history) : {}),
         },
         this.now(),
       ),

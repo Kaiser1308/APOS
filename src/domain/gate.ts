@@ -5,6 +5,7 @@ import type { LayerId } from './layers.js';
 import type { LayerWhy, Stage } from './layer-plan.js';
 import type { RiskEvidence } from './risk-evidence.js';
 import type { HistoricalSource } from './historical-lock.js';
+import type { HistoricalGitProof } from './historical-git-proof.js';
 
 export type HistoricalViolation =
   | {
@@ -84,6 +85,8 @@ export type GateEnvironment = { platform: string; shell: string; node: string };
 export type GateReport = {
   historicalViolations?: HistoricalViolation[];
   historicalDigest?: string;
+  historicalUsed?: string[];
+  historicalGit?: HistoricalGitProof;
   gateId: string;
   goalId: string;
   goalVersion: number;

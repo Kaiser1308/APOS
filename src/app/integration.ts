@@ -12,7 +12,11 @@ export class GitCommitInspector implements CommitInspector {
   exists(repoPath: string, ref: string): boolean {
     if (!/^[0-9a-fA-F]{40,64}$/.test(ref)) return false;
     try {
-      execFileSync('git', ['-C', assertGitRoot(repoPath), 'cat-file', '-e', `${ref}^{commit}`], { stdio: 'ignore' });
+      execFileSync(
+        'git',
+        ['--no-replace-objects', '-C', assertGitRoot(repoPath), 'cat-file', '-e', `${ref}^{commit}`],
+        { stdio: 'ignore' },
+      );
       return true;
     } catch {
       return false;
@@ -24,6 +28,7 @@ export class GitCommitInspector implements CommitInspector {
       if (!/^[0-9a-fA-F]{40,64}$/.test(baseCommit)) throw new Error('Full package base commit required');
       return decodeGitPaths(
         execFileSync('git', [
+          '--no-replace-objects',
           '-C',
           assertGitRoot(repoPath),
           'diff',
@@ -37,6 +42,7 @@ export class GitCommitInspector implements CommitInspector {
     }
     return decodeGitPaths(
       execFileSync('git', [
+        '--no-replace-objects',
         '-C',
         assertGitRoot(repoPath),
         'diff-tree',
@@ -52,9 +58,13 @@ export class GitCommitInspector implements CommitInspector {
   contains(repoPath: string, ancestor: string, descendant: string): boolean {
     if (![ancestor, descendant].every(ref => /^[0-9a-fA-F]{40,64}$/.test(ref))) return false;
     try {
-      execFileSync('git', ['-C', assertGitRoot(repoPath), 'merge-base', '--is-ancestor', ancestor, descendant], {
-        stdio: 'ignore',
-      });
+      execFileSync(
+        'git',
+        ['--no-replace-objects', '-C', assertGitRoot(repoPath), 'merge-base', '--is-ancestor', ancestor, descendant],
+        {
+          stdio: 'ignore',
+        },
+      );
       return true;
     } catch {
       return false;

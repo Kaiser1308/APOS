@@ -22,7 +22,8 @@ export function readHistoricalGit(
     .toString()
     .trim();
   const shallow = git(['rev-parse', '--is-shallow-repository']).toString().trim() === 'true';
-  const ancestors = new Set(git(['rev-list', commit]).toString().trim().split('\n').filter(Boolean));
+  const ancestry = git(['rev-list', commit]).toString();
+  const ancestors = new Set(ancestry.trim().split('\n').filter(Boolean));
   if (paths.some(path => /[\r\n\0]/.test(path))) throw new UserError('Cannot audit a path containing a newline or NUL');
   const requests = [
     ...new Set(locks),
@@ -31,6 +32,10 @@ export function readHistoricalGit(
     ...new Set(originBlobs),
   ];
   const result = git(['cat-file', '--batch'], `${requests.join('\n')}\n`);
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify({ commit, shallow, ancestry, requests }))
+    .update(result)
+    .digest('hex');
   const objects = new Map<string, Buffer | undefined>();
   let offset = 0;
   for (const request of requests) {
@@ -65,6 +70,7 @@ export function readHistoricalGit(
     ancestors,
     hashes,
     sizes,
+    fingerprint,
     originBlobs: new Map(originBlobs.map(ref => [ref, objects.get(ref)])),
     setups: new Map(setups.map(sha => [sha, objects.get(`${sha}:.apos/project.yaml`)])),
     missing: new Set(locks.filter(lock => objects.get(lock) === undefined)),

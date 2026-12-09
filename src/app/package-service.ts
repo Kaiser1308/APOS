@@ -219,7 +219,14 @@ export class PackageService {
       ...original,
       checks,
       result: summarizeGate(checks),
-      ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
+      ...(history
+        ? {
+            historicalViolations: history.violations,
+            historicalDigest: history.digest,
+            historicalUsed: history.used,
+            historicalGit: history.gitProof,
+          }
+        : {}),
     };
     const submissionId = randomUUID();
     // Stamped with the time of the budget check above, so a long gate cannot push the submission past the budget.
@@ -235,7 +242,13 @@ export class PackageService {
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(state)),
         expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
       },
       checkedAt,
     );
@@ -246,7 +259,13 @@ export class PackageService {
         submissionId,
         expectedGoalStateDigest: sourceDigest(JSON.stringify(applyEvent(state, submitted))),
         expectedGoalEventsDigest: sourceDigest(JSON.stringify([...eventIds, submitted.id])),
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
         report: { ...report, attemptKey: `${packageId}@${item.spec.version}:${item.attempts}` },
         signature: report.checks
           .filter(check => check.status !== 'pass')

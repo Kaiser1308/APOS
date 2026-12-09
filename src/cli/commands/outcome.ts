@@ -251,6 +251,7 @@ export function registerOutcome(ctx: CliContext): void {
                     closeGateId,
                     postMergeGateId: state.merge || flags.mergeTo ? closeReport?.gateId : undefined,
                     expectedHistoricalDigest: closeReport?.historicalDigest,
+                    expectedHistoricalGit: closeReport?.historicalGit,
                   }
                 : undefined;
             new VerificationService(journal).recordOutcome(id, decision, confirmation, closeBinding);

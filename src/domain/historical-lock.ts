@@ -28,7 +28,7 @@ export function historicalObligations(locks: HistoricalLock[], ancestors: Readon
     for (const [path, hash] of Object.entries({ ...item.lock.infra, ...item.lock.files })) {
       if (matchesAny(path, item.manifests)) continue;
       const sources = paths.get(path) ?? [];
-      sources.push({ originGoal: item.originGoal, lockCommit: item.lock.commit, hash });
+      sources.push({ originGoal: item.originGoal, lockCommit: item.lock.commit.toLowerCase(), hash });
       paths.set(path, sources);
     }
   }

@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { historicalObligations, compareHistorical, type HistoricalLock } from '../domain/historical-lock.js';
+import {
+  historicalObligations,
+  compareHistorical,
+  type HistoricalLock,
+  type HistoricalSource,
+} from '../domain/historical-lock.js';
 import { parseTestLock } from '../domain/test-lock.js';
 import { replaySetupHistory } from '../domain/setup-history.js';
 import { parseProjectSetup } from '../domain/project-setup.js';
@@ -8,7 +13,12 @@ import { InvariantError } from '../domain/errors.js';
 import type { SetupCodec } from '../domain/setup-codec.js';
 import type { GoalRepository } from '../ports/goal-repository.js';
 import type { ProjectEvent } from '../domain/setup-history.js';
-import { readHistoricalGit } from './historical-git.js';
+import { readHistoricalGit } from '../store/historical-git.js';
+import {
+  historicalAuthorizations,
+  resolveHistoricalAuthorizations,
+  type OwnedAuthorization,
+} from '../domain/historical-authorization.js';
 
 /** One snapshot of journal locks and one batch of Git objects feed this read-only audit. */
 export function auditHistorical(
@@ -21,11 +31,14 @@ export function auditHistorical(
 ) {
   const history = replaySetupHistory(projectEvents);
   const locks: HistoricalLock[] = [];
+  const authorizations: OwnedAuthorization[] = [];
   const versions = new Map<string, number | undefined>();
   for (const goal of journal.listGoals()) {
+    const events = journal.events(goal.spec.id);
+    authorizations.push(...historicalAuthorizations(events).map(item => ({ ...item, consumerGoal: goal.spec.id })));
     if (goal.spec.id === consumer) continue;
     versions.set(goal.spec.id, goal.setupVersion);
-    for (const event of journal.events(goal.spec.id)) {
+    for (const event of events) {
       if (event.type === 'tests-locked')
         locks.push({ originGoal: goal.spec.id, lock: parseTestLock(event.data), manifests: [] });
     }
@@ -35,22 +48,39 @@ export function auditHistorical(
   const origins = locks.flatMap(item =>
     Object.keys({ ...item.lock.infra, ...item.lock.files }).map(path => `${item.lock.commit}:${path}`),
   );
-  const git = readHistoricalGit(
-    repo,
-    candidate,
-    locks.map(item => item.lock.commit),
+  const lockCommits = locks.map(item => item.lock.commit.toLowerCase());
+  const setupCommits = [
+    ...approvals.map(item => item.commit.toLowerCase()),
+    /^[0-9a-f]{40,64}$/i.test(candidate) ? candidate.toLowerCase() : candidate,
+  ];
+  const git = readHistoricalGit(repo, candidate, lockCommits, paths, setupCommits, origins);
+  const gitProof = {
+    candidate: git.commit,
+    locks: lockCommits,
     paths,
-    [...approvals.map(item => item.commit), candidate],
-    origins,
-  );
+    setups: setupCommits,
+    originBlobs: origins,
+    fingerprint: git.fingerprint,
+  };
   const unreachable = locks
-    .filter(item => git.missing.has(item.lock.commit))
+    .filter(item => git.missing.has(item.lock.commit.toLowerCase()))
     .map(item => ({ originGoal: item.originGoal, lockCommit: item.lock.commit }));
   if (git.shallow && unreachable.length)
-    return { commit: git.commit, shallow: true, uniqueFiles: 0, uniqueBytes: 0, drift: [], conflicts: [], unreachable };
+    return {
+      commit: git.commit,
+      shallow: true,
+      uniqueFiles: 0,
+      uniqueBytes: 0,
+      drift: [],
+      conflicts: [],
+      unreachable,
+      historicalUsed: [] as string[],
+      gitProof,
+      sources: new Map<string, HistoricalSource[]>(),
+    };
   const manifests = new Map<number, string[]>();
   for (const approval of approvals) {
-    const bytes = git.setups.get(approval.commit) ?? git.setups.get(candidate);
+    const bytes = git.setups.get(approval.commit.toLowerCase()) ?? git.setups.get(setupCommits.at(-1)!);
     if (!bytes) throw new InvariantError(`Missing approved setup at ${approval.commit}`);
     const parsed = parseProjectSetup(bytes.toString('utf8'), codec);
     if (parsed.version === 1 || parsed.sha256 !== approval.sha256)
@@ -70,7 +100,16 @@ export function auditHistorical(
     }
   }
   const obligations = historicalObligations(locks, git.ancestors, consumer);
-  const compared = compareHistorical(obligations, git.hashes);
+  const resolved = resolveHistoricalAuthorizations({
+    paths: obligations,
+    actual: git.hashes,
+    ancestors: git.ancestors,
+    authorizations,
+    consumer,
+    version: consumer ? journal.getGoal(consumer)?.spec.version : undefined,
+    commit: git.commit,
+  });
+  const compared = compareHistorical(resolved.paths, git.hashes);
   const uniqueBytes = [...obligations.keys()].reduce((sum, path) => sum + (git.sizes.get(path) ?? 0), 0);
   return {
     commit: git.commit,
@@ -79,5 +118,8 @@ export function auditHistorical(
     uniqueBytes,
     ...compared,
     unreachable,
+    historicalUsed: resolved.used,
+    gitProof,
+    sources: resolved.paths,
   };
 }

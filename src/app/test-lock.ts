@@ -94,7 +94,14 @@ export class TestLockService {
         unchecked: seen.unchecked,
         by,
         expectedGoalEventsDigest,
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
       }),
     );
     return { ok: true, problems: [] };
@@ -139,7 +146,13 @@ export class TestLockService {
             problems: seen.weakened,
             by,
             expectedGoalEventsDigest,
-            ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+            ...(history
+              ? {
+                  expectedHistoricalDigest: history.digest,
+                  expectedHistoricalCommit: history.commit,
+                  expectedHistoricalGit: history.gitProof,
+                }
+              : {}),
           }),
         );
       return { ok: false, pending: true, problems: seen.weakened };
@@ -154,7 +167,14 @@ export class TestLockService {
         unchecked: seen.unchecked,
         by,
         expectedGoalEventsDigest,
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
         revisionOf: before.commit,
         reason,
       }),

@@ -9,10 +9,12 @@ import { auditHistorical } from '../../app/historical-audit.js';
 import { ReadOnlyJournal } from '../../store/readonly-journal.js';
 import { readProjectEvents } from '../../store/project-log.js';
 import { yamlCodec } from '../../domain/setup-codec.js';
+import { registerHistoricalAuthorization } from './historical-authorize.js';
 
 export function registerTests(ctx: CliContext): void {
   const { program, write, withJournal, withJournalAsync } = ctx;
   const tests = program.command('tests').description('the tester submits acceptance tests; APOS checks and locks them');
+  registerHistoricalAuthorization(tests, ctx);
 
   tests
     .command('audit-history')
@@ -32,7 +34,18 @@ export function registerTests(ctx: CliContext): void {
       );
       process.exitCode =
         result.shallow && result.unreachable.length ? 3 : result.drift.length || result.conflicts.length ? 1 : 0;
-      if (flags.json) write(JSON.stringify(result));
+      if (flags.json)
+        write(
+          JSON.stringify({
+            commit: result.commit,
+            shallow: result.shallow,
+            uniqueFiles: result.uniqueFiles,
+            uniqueBytes: result.uniqueBytes,
+            drift: result.drift,
+            conflicts: result.conflicts,
+            unreachable: result.unreachable,
+          }),
+        );
       else {
         write(`Historical audit ${result.commit}`);
         for (const item of result.drift)

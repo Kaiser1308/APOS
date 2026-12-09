@@ -94,7 +94,14 @@ export function recordCloseGate(
     attemptKey: attemptKey(state),
     ...(state.setupVersion === undefined ? {} : { setupVersion: state.setupVersion }),
     phase: 'close',
-    ...(history ? { historicalViolations: history.violations, historicalDigest: history.digest } : {}),
+    ...(history
+      ? {
+          historicalViolations: history.violations,
+          historicalDigest: history.digest,
+          historicalUsed: history.used,
+          historicalGit: history.gitProof,
+        }
+      : {}),
     layers: layered.layers,
     ...(finished ? { riskAssessment: finished.evidence } : {}),
     changedFiles,
@@ -113,7 +120,13 @@ export function recordCloseGate(
       {
         ...report,
         expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
       },
       deps.now(),
     ),

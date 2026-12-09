@@ -40,7 +40,14 @@ export class SoloHowActivation {
         candidateId,
         by,
         expectedGoalEventsDigest: preview.expectedGoalEventsDigest,
-        ...(history ? { expectedHistoricalDigest: history.digest, expectedHistoricalCommit: history.commit } : {}),
+        ...(history
+          ? {
+              expectedHistoricalDigest: history.digest,
+              expectedHistoricalCommit: history.commit,
+              expectedHistoricalGit: history.gitProof,
+            }
+          : {}),
+        ...(history?.used.length ? { historicalUsed: history.used } : {}),
       }),
     );
   }

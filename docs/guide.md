@@ -590,7 +590,7 @@ APOS runs the tests the commit adds, in the layers of their part:
 
 ### QA reviews
 
-As an operating practice, every Goal gets two reviews, as deep as its risk: **pre-approval** (does the Goal say what the source brief says) and **post-build** (does the build at an exact commit behave that way). The `apos-reviewer` skill describes both; use the [QA review template](https://github.com/Kaiser1308/APOS/blob/main/docs/templates/qa-review.md). Reports go in `.apos/goals/<id>/reviews/` (`qa-pre-<contractDigest>.md`, `qa-post-<artifactDigest>.md`) and attachments in `.apos/goals/<id>/evidence/`; milestone commits leave both folders alone. No state, gate or verdict depends on the reports. `apos goal show` reads only line 1 of the pre-approval report at the path it derives from the Goal (`qa-pre-<first 12 hex of contractDigest>.md`) and prints its status (`current`, `missing`, `stale`, `incomplete` or `invalid`), both digests and the path to save at; `--json` has the same under `qa`. `apos goal approve` prints the same advice on stderr before the Human confirms, and approves exactly as before whatever it says. A `current` report is marked `tự khai (self-reported)`: APOS checked that it names this Goal, not what it says. Copy the digests from `goal show` on the draft; the template shows line 1.
+As an operating practice, every Goal gets two reviews, as deep as its risk: **pre-approval** (does the Goal say what the source brief says) and **post-build** (does the build at an exact commit behave that way). The `apos-qa` skill describes both (QA is a separate role from the code reviewer, `apos-reviewer`, and from the Tester); use the [QA review template](https://github.com/Kaiser1308/APOS/blob/main/docs/templates/qa-review.md). Reports go in `.apos/goals/<id>/reviews/` (`qa-pre-<contractDigest>.md`, `qa-post-<artifactDigest>.md`) and attachments in `.apos/goals/<id>/evidence/`; milestone commits leave both folders alone. No state, gate or verdict depends on the reports. `apos goal show` reads only line 1 of the pre-approval report at the path it derives from the Goal (`qa-pre-<first 12 hex of contractDigest>.md`) and prints its status (`current`, `missing`, `stale`, `incomplete` or `invalid`), both digests and the path to save at; `--json` has the same under `qa`. `apos goal approve` prints the same advice on stderr before the Human confirms, and approves exactly as before whatever it says. A `current` report is marked `tự khai (self-reported)`: APOS checked that it names this Goal, not what it says. Copy the digests from `goal show` on the draft; the template shows line 1.
 
 ## Mutation
 
@@ -630,7 +630,7 @@ src/
   cli/       context, human-confirm, options and commands/ (one module per group); entry point is src/cli.ts
   ui/        read model, story, HTTP server, single-page UI
   e2e/       whole-Goal flows through the CLI
-skills/      stable role skills (apos-core, apos-pm, apos-lead, apos-worker, apos-reviewer)
+skills/      stable role skills (apos-core, apos-pm, apos-lead, apos-worker, apos-reviewer, apos-tester, apos-qa)
 docs/        architecture/, design/, fault-injection.md, superpowers/ (v3 spec and plans), archive/ (v2)
 scripts/     skills promotion
 ```

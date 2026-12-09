@@ -1,6 +1,6 @@
 # QA review: <goal id> v<version> (<pre-approval | post-build>)
 
-A report written by a reviewer. It proves neither sufficient tests nor a correct product. APOS reads only line 1 of a pre-approval report, to tell the Human whether it matches the Goal as it stands (advice: it never blocks or allows an approval); it never checks the review itself.
+A report written by QA (the `apos-qa` skill). It proves neither sufficient tests nor a correct product. APOS reads only line 1 of a pre-approval report, to tell the Human whether it matches the Goal as it stands (advice: it never blocks or allows an approval); it never checks the review itself.
 
 Save it as `.apos/goals/<id>/reviews/qa-pre-<contractDigest>.md` or `qa-post-<artifactDigest>.md`, with attachments under `.apos/goals/<id>/evidence/`. In file names use the first 12 characters of the digest. For a pre-approval report, `apos goal show <id>` prints the exact path to save it at.
 

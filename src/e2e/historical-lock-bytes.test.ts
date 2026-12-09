@@ -40,6 +40,7 @@ describe('historical lock bytes, changes that are violations', () => {
   beforeAll(async () => {
     const history = await closedThenLocked(dirs);
     p = history.p;
+    p.git('config', '--local', 'core.autocrlf', 'false');
     lockOne = history.one.lock;
     lockTwo = history.two.lock;
     infraHash = sha256(p.read(INFRA));

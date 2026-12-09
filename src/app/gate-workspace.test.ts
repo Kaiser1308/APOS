@@ -61,6 +61,39 @@ function repo(files: Record<string, string>, installed = true) {
 const packageJson = JSON.stringify({ name: 'scratch', version: '1.0.0', scripts: { check: 'node check.js' } });
 
 describe('gate worktree dependencies', () => {
+  it('falls back to npm ci when the main lock is not readable', () => {
+    const { dir } = repo({}, true);
+    mkdirSync(join(dir, 'package-lock.json'));
+    const worktree = mkdtempSync(join(tmpdir(), 'apos-ws-unreadable-lock-'));
+    dirs.push(worktree);
+    writeFileSync(join(worktree, 'package.json'), packageJson);
+    writeFileSync(join(worktree, 'package-lock.json'), lock('scratch'));
+    const executor = new RecordingExecutor();
+    const result = prepareDependencies(dir, worktree, executor, 1000);
+    expect(executor.calls).toHaveLength(1);
+    expect(result.note).toMatch(/npm ci/);
+    expect(result.copiedLockSha256).toBeUndefined();
+  });
+
+  it.each(['absent', 'no lock', 'committed'])('does not read main metadata when the candidate is %s', kind => {
+    const { dir } = repo({}, false);
+    mkdirSync(join(dir, 'package-lock.json'));
+    mkdirSync(join(dir, 'package.json'));
+    const worktree = mkdtempSync(join(tmpdir(), 'apos-ws-short-circuit-'));
+    dirs.push(worktree);
+    if (kind !== 'absent') writeFileSync(join(worktree, 'package.json'), packageJson);
+    if (kind === 'committed') {
+      mkdirSync(join(worktree, 'package-lock.json'));
+      mkdirSync(join(worktree, 'node_modules'));
+    }
+    const executor = new RecordingExecutor();
+    const result = prepareDependencies(dir, worktree, executor, 1000);
+    expect(executor.calls).toEqual([]);
+    expect(result.note ?? '').toMatch(
+      kind === 'absent' ? /^$/ : kind === 'no lock' ? /without package-lock/ : /committed/,
+    );
+  });
+
   it('keeps the original dependencies intact when a gate command runs npm ci', () => {
     const { dir, head } = repo({ 'package.json': packageJson, 'package-lock.json': lock('scratch') });
     const workspace = new GitWorktreeFactory().checkout(dir, head);

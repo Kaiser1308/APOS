@@ -4,9 +4,11 @@ import type { CatalogEntry } from '../domain/catalog.js';
 import { LAYER_IDS } from '../domain/layers.js';
 import { parseSetupObject, type PartSetup, type ProjectSetup } from '../domain/project-setup.js';
 import { UserError } from '../domain/errors.js';
+import { predictDependencies, shareAdvice } from './share-advice.js';
 
 export type DraftOptions = { parts?: Record<string, { root: string; stack?: string }> };
-export type Draft = { setup: ProjectSetup; notes: string[] };
+/** `sharing`: why each tool does or does not get `shareInGate: true` in the draft. */
+export type Draft = { setup: ProjectSetup; notes: string[]; sharing: string[] };
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'target', 'out', 'vendor']);
 
@@ -147,7 +149,13 @@ export function draftSetup(repo: string, catalog: CatalogEntry[], opts: DraftOpt
     mutation: { minScore: 70 },
   });
   if (setup.version !== 2) throw new UserError('draft produced no v2 setup');
-  return { setup: setup.setup, notes };
+  // Suggested, not decided: the Human approves the setup, and a tool keeps the field only if they leave it in.
+  const advice = shareAdvice(setup.setup, predictDependencies(repo));
+  for (const [name, part] of Object.entries(setup.setup.parts))
+    for (const [layer, tools] of Object.entries(part.layers))
+      for (const tool of tools ?? [])
+        if (advice.find(item => item.check === `${name}.${layer}.${tool.id}`)?.suggest) tool.shareInGate = true;
+  return { setup: setup.setup, notes, sharing: advice.map(item => item.reason) };
 }
 
 /** `<name>=<dir>[:<stack>]`, as given to `apos setup draft --part`. */

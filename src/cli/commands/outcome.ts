@@ -21,7 +21,7 @@ import { InvariantError, UserError } from '../../domain/errors.js';
 import { ON_BEHALF_FLAGS, ON_BEHALF_HELP } from '../human-confirm.js';
 import type { CliContext } from '../context.js';
 import type { ProjectJournal } from '../../store/journal.js';
-import { historicalCheck } from '../../app/historical-gate.js';
+import { historicalCheck, historicalSnapshot } from '../../app/historical-gate.js';
 import { yamlCodec } from '../../domain/setup-codec.js';
 
 function closeResult(
@@ -96,6 +96,7 @@ export function registerOutcome(ctx: CliContext): void {
           const state = journal.getGoal(id);
           let closeReport: GateReport | undefined;
           let closeGateId: string | undefined;
+          let closeHistoricalDigest: string | undefined;
           if (decision === 'close') {
             if (state?.status !== 'verified') throw new Error('Verified Goal required before closing');
             const auth = state.mergeAuthorization;
@@ -118,11 +119,13 @@ export function registerOutcome(ctx: CliContext): void {
             if (problems.length) throw new UserError(problems.join('; '));
             // The close-stage layers run on the commit the Goal was verified on, before anything is merged or closed.
             {
+              const { digest, hasOriginLock } = historicalSnapshot(journal, id);
+              closeHistoricalDigest = digest;
               const gate = new GateService(journal, {
                 inspector: options.inspector,
                 ...options.gate,
                 assurance: assuranceService(ctx, journal, id),
-                historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec),
+                ...(hasOriginLock ? { historical: historicalCheck(repo(), journal, options.codec ?? yamlCodec) } : {}),
               });
               try {
                 closeReport = gate.runClose(id, repo(), confirmedHistory);
@@ -250,7 +253,7 @@ export function registerOutcome(ctx: CliContext): void {
                     verifiedCommit: confirmedState?.verifiedCommit,
                     closeGateId,
                     postMergeGateId: state.merge || flags.mergeTo ? closeReport?.gateId : undefined,
-                    expectedHistoricalDigest: closeReport?.historicalDigest,
+                    expectedHistoricalDigest: closeReport?.historicalDigest ?? closeHistoricalDigest,
                     expectedHistoricalGit: closeReport?.historicalGit,
                   }
                 : undefined;

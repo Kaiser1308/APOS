@@ -37,6 +37,17 @@ export const historicalResult = (history: HistoricalReceipt): CheckResult => ({
 });
 type History = GoalRepository & { projectEvents(): ProjectEvent[]; historicalDigest(goal: string): string };
 
+/** Capture the absence of origin locks under a journal digest for a later atomic append. */
+export function historicalSnapshot(journal: History, goalId: string): { digest: string; hasOriginLock: boolean } {
+  const digest = journal.historicalDigest(goalId);
+  const hasOriginLock = journal
+    .listGoals()
+    .some(goal => goal.spec.id !== goalId && journal.events(goal.spec.id).some(event => event.type === 'tests-locked'));
+  if (journal.historicalDigest(goalId) !== digest)
+    throw new UserError('Historical history changed during the check; rerun it');
+  return { digest, hasOriginLock };
+}
+
 /** Capture the cross-Goal history before and after reading the committed objects; append checks the same digest. */
 export function historicalCheck(repo: string, journal: History, codec: SetupCodec): HistoricalCheck {
   return (goalId, commit) => {

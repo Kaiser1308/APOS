@@ -16,6 +16,7 @@ afterEach(() => {
 
 it('checks out the original candidate bytes even when Git has a replacement object', () => {
   const { p } = legacyFixture(dirs);
+  p.git('config', '--local', 'core.autocrlf', 'false');
   const path = 'replacement-check.txt';
   const candidate = p.commit({ [path]: 'original\n' }, 'original');
   const replacement = p.commit({ [path]: 'replacement\n' }, 'replacement');

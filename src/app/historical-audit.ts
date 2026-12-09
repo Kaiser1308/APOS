@@ -54,7 +54,12 @@ export function auditHistorical(
   const origins = locks.flatMap(item =>
     Object.keys({ ...item.lock.infra, ...item.lock.files }).map(path => `${item.lock.commit}:${path}`),
   );
-  const lockCommits = locks.map(item => item.lock.commit.toLowerCase());
+  const lockCommits = [
+    ...new Set([
+      ...locks.map(item => item.lock.commit.toLowerCase()),
+      ...approvals.map(item => item.commit.toLowerCase()),
+    ]),
+  ];
   const setupCommits = [
     ...approvals.map(item => item.commit.toLowerCase()),
     /^[0-9a-f]{40,64}$/i.test(candidate) ? candidate.toLowerCase() : candidate,
@@ -86,7 +91,10 @@ export function auditHistorical(
     };
   const manifests = new Map<number, string[]>();
   for (const approval of approvals) {
-    const bytes = git.setups.get(approval.commit.toLowerCase()) ?? git.setups.get(setupCommits.at(-1)!);
+    const approvedCommit = approval.commit.toLowerCase();
+    const original = git.setups.get(approvedCommit);
+    const bytes =
+      original ?? (git.shallow && git.missing.has(approvedCommit) ? git.setups.get(setupCommits.at(-1)!) : undefined);
     if (!bytes) throw new InvariantError(`Missing approved setup at ${approval.commit}`);
     const parsed = parseProjectSetup(bytes.toString('utf8'), codec);
     if (parsed.version === 1 || parsed.sha256 !== approval.sha256)

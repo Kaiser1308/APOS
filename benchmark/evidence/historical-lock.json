@@ -1,0 +1,31 @@
+{
+  "sizes": [
+    {
+      "goals": 1,
+      "uniqueFiles": 3,
+      "uniqueBytes": 1032,
+      "gitProcesses": 4,
+      "auditElapsedMs": 856.062865,
+      "gateElapsedMsWithout": 3983.2042469999997,
+      "gateElapsedMsWith": 3089.0165909999996
+    },
+    {
+      "goals": 10,
+      "uniqueFiles": 3,
+      "uniqueBytes": 1032,
+      "gitProcesses": 4,
+      "auditElapsedMs": 457.97345400000086,
+      "gateElapsedMsWithout": 3093.1880840000013,
+      "gateElapsedMsWith": 3202.393067000001
+    },
+    {
+      "goals": 100,
+      "uniqueFiles": 3,
+      "uniqueBytes": 1032,
+      "gitProcesses": 4,
+      "auditElapsedMs": 530.7911650000005,
+      "gateElapsedMsWithout": 3093.101758999999,
+      "gateElapsedMsWith": 4056.224427000001
+    }
+  ]
+}

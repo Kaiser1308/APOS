@@ -159,6 +159,14 @@ export class PackageService {
     const base = state.testLock?.commit ?? planBase;
     if (!base) throw new UserError(`${goalId} has no proposal.baseCommit to gate against`);
     if (!inspector.exists(repoPath, commit)) throw new UserError(`Commit ${commit} does not exist in this repository`);
+    const history = this.delivery.historical?.(goalId, commit);
+    if (history?.violations.some(item => item.kind === 'shallow'))
+      return {
+        result: 'red',
+        reasons: history.reasons.map(reason => `APOS-HISTORICAL fail: ${reason}`),
+        warnings: [],
+        historicalViolations: history.violations,
+      };
     if (!inspector.contains(repoPath, base, commit))
       throw new UserError(
         state.testLock
@@ -184,7 +192,6 @@ export class PackageService {
       throw new UserError(`${packageId} depends on ${notGreen.join(', ')}, which must be green first`);
     const checkedAt = new Date().toISOString();
     this.enforceTimeBudget(goalId, state, checkedAt, eventIds);
-    const history = this.delivery.historical?.(goalId, commit);
 
     // A risk-active Goal accepts only approvals given for the assessment that is about to be reused.
     let approved = this.approvedReport(

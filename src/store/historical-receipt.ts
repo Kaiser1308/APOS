@@ -20,8 +20,8 @@ export function historicalDigest(
   const goals = log
     .goals()
     .filter(id => id !== consumer)
-    .map(id => [id, store.events(id).map(event => event.id)]);
-  return sourceDigest(JSON.stringify({ goals, project: project.read().map(event => event.id) }));
+    .map(id => [id, store.events(id)]);
+  return sourceDigest(JSON.stringify({ goals, project: project.read() }));
 }
 
 /** Validate both the history snapshot and candidate under the append lock. */

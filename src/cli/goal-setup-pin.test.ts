@@ -130,9 +130,13 @@ it('approves with no setup only on an explicit opt-out, records the reason and s
   expect(state()?.status).toBe('approved');
   const approval = eventsOf().find(event => event.type === 'goal-approved');
   expect(approval?.data).toMatchObject({ noSetup: { reason: 'throwaway spike, no checks yet' } });
-  expect(err).toEqual([
+  expect(err).toHaveLength(2);
+  expect(err[0]).toMatch(
+    /^QA advisory \(does not block approval\): missing: .* \.apos\/goals\/GOAL-001\/reviews\/qa-pre-[0-9a-f]{12}\.md$/,
+  );
+  expect(err[1]).toBe(
     `${spec.id} has no setup: locked acceptance tests, the test inventory, the close floor, the layer tools and the risk policy are off for it (draft, probe and approve a setup with apos setup draft|probe|approve to have them on later Goals)`,
-  ]);
+  );
   out.length = 0;
   await invoke('goal', 'list');
   expect(out[0]).toMatch(/không có setup$/);

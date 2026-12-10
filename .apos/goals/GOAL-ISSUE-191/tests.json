@@ -7,7 +7,12 @@
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 prepares declared pnpm for both checks and locked acceptance",
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 setup probe prepares its requested committed setup",
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects an empty pnpm version before invoking checks",
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 refuses a mismatched installed pnpm before any check"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 refuses a mismatched installed pnpm before any check",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects malformed mapping before running checks",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects conflicting manager before running checks",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 missing frozen pnpm lock is rejected before checks",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 absent pnpm does not bootstrap a manager or run checks",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 script-dependent artifacts remain absent and fail the check"
     ]
   },
   {
@@ -15,7 +20,9 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-2 uses exact checkouts and keeps mutations private"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-2 uses exact checkouts and keeps mutations private",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-2 pinned setup wins over a different committed delivery setup",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-2 preparation rejects external workspace links before checks"
     ]
   },
   {
@@ -23,7 +30,9 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-3 failed preparation prevents checks and retry prepares afresh"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-3 failed preparation prevents checks and retry prepares afresh",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-3 loopback registry denial stops checks and restored access retries",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-3 a real preparation timeout blocks checks and retry starts fresh"
     ]
   },
   {
@@ -31,7 +40,8 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-4 prepared package and close gate retain locked failure"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-4 prepared package and close gate retain locked failure",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-4 a failed independent pnpm package acceptance sample prevents green"
     ]
   },
   {
@@ -40,7 +50,11 @@
     "layer": "L2",
     "testIds": [
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 npm projects copy safe dependencies into isolated checkouts",
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 npm failed fresh installation stays non-green and a retry succeeds"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 npm failed fresh installation stays non-green and a retry succeeds",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 differing npm locks trigger fresh installation",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 npm root install scripts trigger fresh installation",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 unsafe npm dependency links force a fresh installation",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-5 npm workspace links in a matching lock trigger fresh installation"
     ]
   },
   {

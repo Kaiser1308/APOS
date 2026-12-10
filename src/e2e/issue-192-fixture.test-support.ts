@@ -112,6 +112,13 @@ export function selectedProject() {
     }
     writeFileSync(file, output);
   };
+  const truncateAt = (lastType: string) => {
+    const file = join(home, 'events', 'GOAL-001.jsonl');
+    const lines = readFileSync(file, 'utf8').trim().split('\n');
+    const end = lines.findIndex(line => JSON.parse(line).event.type === lastType);
+    if (end < 0) throw new Error('missing fixture event ' + lastType);
+    writeFileSync(file, lines.slice(0, end + 1).join('\n') + '\n');
+  };
   const addEvents = (events: object[]) => {
     const file = join(home, 'events', 'GOAL-001.jsonl');
     let lines = readFileSync(file, 'utf8');
@@ -146,7 +153,7 @@ export function selectedProject() {
         reject(new Error(`UI exited ${code}`));
       });
     });
-  return { repo, home, run, runAsync, old, setNow, setSelectedAt, addEvents, ui };
+  return { repo, home, run, runAsync, old, setNow, setSelectedAt, truncateAt, addEvents, ui };
 }
 export const waitId = '00000000-0000-4000-8000-000000000192';
 export const startArgs = [

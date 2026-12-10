@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   buildCli,
@@ -611,6 +611,8 @@ it('AC-1 invalid start input never appends to a healthy journal', () => {
   for (const invalid of [
     args('not-a-uuid', 'goal', 'human-decision', 'tester', 'note'),
     args(another, 'package:WP-MISSING', 'human-decision', 'tester', 'note'),
+    args(another, 'invalid-scope', 'human-decision', 'tester', 'note'),
+    args(another, 'package:', 'human-decision', 'tester', 'note'),
     args(another, 'goal', 'other', 'tester', 'note'),
     args(another, 'goal', 'human-decision', ' ', 'note'),
     args(another, 'goal', 'human-decision', 'tester', ' '),
@@ -946,4 +948,71 @@ it('AC-1 stopped Goals reject new waits and new ends without appending', () => {
     ).status,
   ).not.toBe(0);
   expect(readEvents(p).events).toEqual(before);
+});
+
+it('AC-1 missing wait ID and end before start are rejected without appending', () => {
+  const p = ready();
+  readEvents(p, true);
+  const first = p.run(...startArgs);
+  expect(first.status, first.stderr).toBe(0);
+  const before = readEvents(p).events;
+  const end = ['wait', 'end', 'GOAL-001', '--resolution', 'resolved', '--by', 'tester', '--note', 'done'];
+  const startMissing = startArgs.filter((_, index) => index !== 3 && index !== 4);
+  expect(p.run(...startMissing).status).not.toBe(0);
+  expect(p.run(...end).status).not.toBe(0);
+  expect(p.run(...end, '--wait-id', two).status).not.toBe(0);
+  expect(readEvents(p).events).toEqual(before);
+});
+
+it('AC-1 unselected, closed and legacy Goals reject new wait boundaries', () => {
+  const projects = (['draft', 'approved', 'closed', 'legacy'] as const).map(state => {
+    const p = state === 'closed' ? verifiedProject() : selectedProject();
+    if (state === 'draft') p.truncateAt('goal-drafted');
+    if (state === 'approved') p.truncateAt('goal-approved');
+    if (state === 'closed')
+      p.addEvents([
+        { id: 'EV-CLOSED', goalId: 'GOAL-001', type: 'outcome-accepted', at: '2026-12-10T03:50:00.000Z', data: {} },
+      ]);
+    if (state === 'legacy')
+      p.addEvents([
+        { id: 'EV-LEGACY', goalId: 'GOAL-001', type: 'execution-started', at: '2026-12-10T03:50:00.000Z', data: {} },
+      ]);
+    const list = p.run('goal', 'list', '--json');
+    expect(list.status, list.stderr).toBe(0);
+    expect(JSON.parse(list.stdout)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: state })]),
+    );
+    writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
+    return p;
+  });
+  const usable = ready();
+  const valid = usable.run(...startArgs);
+  expect(valid.status, valid.stderr).toBe(0);
+  for (const p of projects) {
+    const before = readFileSync(join(p.home, 'events', 'GOAL-001.jsonl'), 'utf8');
+    expect(p.run(...startArgs).status).not.toBe(0);
+    expect(readFileSync(join(p.home, 'events', 'GOAL-001.jsonl'), 'utf8')).toBe(before);
+  }
+}, 120_000);
+
+it('AC-1 filesystem refusal leaves the event journal intact', () => {
+  expect(process.platform, 'this fixture requires POSIX file modes').not.toBe('win32');
+  expect(process.getuid?.(), 'this fixture requires a non-root POSIX user').not.toBe(0);
+  const p = ready();
+  readEvents(p, true);
+  const valid = p.run(...startArgs);
+  expect(valid.status, valid.stderr).toBe(0);
+  const file = join(p.home, 'events', 'GOAL-001.jsonl');
+  const before = readFileSync(file, 'utf8');
+  const second = [...startArgs];
+  second[second.indexOf('--wait-id') + 1] = two;
+  chmodSync(file, 0o444);
+  try {
+    const failed = p.run(...second);
+    expect(failed.status).not.toBe(0);
+    expect(failed.stderr).toMatch(/EACCES|permission|denied/i);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  } finally {
+    chmodSync(file, 0o600);
+  }
 });

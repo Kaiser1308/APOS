@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { buildCli, cleanup, executingProject, selectedProject } from './issue-192-fixture.test-support.js';
+import { buildCli, buildOldCli, cleanup, executingProject, selectedProject } from './issue-192-fixture.test-support.js';
 
-beforeAll(buildCli, 120_000);
+beforeAll(() => {
+  buildCli();
+  buildOldCli();
+}, 120_000);
 afterAll(cleanup);
 
 it('AC-9 preserves selected goal JSON and event stream on old history', () => {
@@ -149,4 +152,19 @@ it('AC-9 preserves existing metrics and cursor resume on old history', () => {
   expect(result.schemaVersion).toBe(1);
   expect(result.generation).toBe(cursor.generation);
   expect(result.events.map((item: { event: { type: string } }) => item.event.type)).toEqual(['human-notified']);
+});
+
+it('AC-9 show and list JSON and metrics remain identical to the base reader on old history', () => {
+  const p = selectedProject();
+  p.setNow('2026-11-07T01:00:00.000Z');
+  for (const args of [
+    ['goal', 'list', '--json'],
+    ['goal', 'show', 'GOAL-001', '--json'],
+    ['metrics', 'show', 'GOAL-001'],
+  ]) {
+    const old = p.old(...args);
+    const current = p.run(...args);
+    expect(current.status, current.stderr).toBe(old.status);
+    expect(JSON.parse(current.stdout)).toEqual(JSON.parse(old.stdout));
+  }
 });

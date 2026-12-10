@@ -70,7 +70,9 @@
       "src/ui/issue-192-browser.test.ts::AC-5 shows the wait coverage on the Goal detail in Chromium",
       "src/ui/issue-192-browser.test.ts::AC-5 accessible Goal detail shows a real recorded overnight wait",
       "src/ui/issue-192-browser.test.ts::AC-5 endpoint failure announces unavailable while the existing Goal detail remains readable",
-      "src/ui/issue-192-browser.test.ts::AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree"
+      "src/ui/issue-192-browser.test.ts::AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree",
+      "src/ui/issue-192-browser.test.ts::AC-5 named wait region shows snapshot scopes while wall time remains separately labeled",
+      "src/ui/issue-192-browser.test.ts::AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals"
     ]
   },
   {

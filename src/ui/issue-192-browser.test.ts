@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildCli, cleanup, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
+import { openBrowser } from '../e2e/issue-192-browser.test-support.js';
 
 beforeAll(buildCli, 120_000);
 afterAll(cleanup);
@@ -235,6 +236,194 @@ it('AC-5 keyboard navigation reaches readable wait coverage in the accessibility
   } finally {
     socket?.close();
     child.kill();
+    server.child.kill();
+  }
+}, 50_000);
+
+const renderedWaitSnapshot = {
+  schemaVersion: 1,
+  goalId: 'GOAL-001',
+  selectionEventId: 'EV-192-3',
+  asOf: '2026-12-10T03:51:00.000Z',
+  coverage: 'partial',
+  goal: {
+    recordedMinutes: 581,
+    error: null,
+    intervals: [
+      {
+        waitId: '11111111-1111-4111-8111-111111111111',
+        scope: 'goal',
+        reason: 'external-grant',
+        by: 'tester',
+        note: 'grant',
+        startedAt: '2026-12-09T18:10:00.000Z',
+        endedAt: '2026-12-10T03:51:00.000Z',
+        status: 'resolved',
+        endBy: 'tester',
+        endNote: 'received',
+      },
+    ],
+  },
+  packages: [
+    {
+      packageId: 'WP-01',
+      occurrenceId: 'EV-PKG-1',
+      recordedMinutes: 37,
+      error: null,
+      intervals: [
+        {
+          waitId: '22222222-2222-4222-8222-222222222222',
+          scope: 'package:WP-01',
+          reason: 'human-decision',
+          by: 'tester',
+          note: 'review',
+          startedAt: '2026-12-10T03:14:00.000Z',
+          endedAt: null,
+          status: 'open',
+          endBy: null,
+          endNote: null,
+        },
+      ],
+    },
+    {
+      packageId: 'WP-02',
+      occurrenceId: 'EV-PKG-2',
+      recordedMinutes: 23,
+      error: null,
+      intervals: [
+        {
+          waitId: '33333333-3333-4333-8333-333333333333',
+          scope: 'package:WP-02',
+          reason: 'external-grant',
+          by: 'tester',
+          note: 'approval',
+          startedAt: '2026-12-10T02:00:00.000Z',
+          endedAt: '2026-12-10T02:23:00.000Z',
+          status: 'resolved',
+          endBy: 'tester',
+          endNote: 'received',
+        },
+      ],
+    },
+  ],
+};
+
+async function panelProxy(origin: string) {
+  let unavailable = false;
+  let requests = 0;
+  const server = createServer(async (req, res) => {
+    if ((req.url ?? '').split('?')[0] === '/api/goals/GOAL-001/waits') {
+      requests++;
+      res.writeHead(unavailable ? 503 : 200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(unavailable ? { error: 'unavailable' } : renderedWaitSnapshot));
+      return;
+    }
+    try {
+      const upstream = await fetch(`${origin}${req.url ?? '/'}`);
+      res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'text/plain' });
+      res.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      res.writeHead(502);
+      res.end();
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    fail() {
+      unavailable = true;
+    },
+    count() {
+      return requests;
+    },
+    close: () => new Promise<void>(resolve => server.close(() => resolve())),
+  };
+}
+
+async function waitForRegion(browser: Awaited<ReturnType<typeof openBrowser>>) {
+  const deadline = Date.now() + 5000;
+  let region = await browser.region();
+  while ((region.count === 0 || !region.text.includes('581')) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    region = await browser.region();
+  }
+  return region;
+}
+
+it('AC-5 named wait region shows snapshot scopes while wall time remains separately labeled', async () => {
+  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
+  const p = selectedProject();
+  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
+  p.setNow('2026-12-10T03:51:00.000Z');
+  const server = await p.ui();
+  const proxy = await panelProxy(server.url);
+  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
+  try {
+    const region = await waitForRegion(browser);
+    expect(region.count, 'one named accessible waiting region').toBe(1);
+    expect(region.text).toMatch(/581/);
+    expect(region.text).toMatch(/(partial|incomplete|không đầy đủ|chỉ.*đã ghi)/i);
+    expect(region.text).toMatch(/(unknown|không xác định)/i);
+    expect(region.text).toMatch(/(as of|asof|tính đến|mốc)/i);
+    expect(region.text).toMatch(/(03:51|10:51)/);
+    expect(region.text).toMatch(/(selection|selected|period|kỳ|chọn)/i);
+    expect(region.text).toContain('WP-01');
+    expect(region.text).toContain('WP-02');
+    expect(region.text).toMatch(/\b37\b/);
+    expect(region.text).toMatch(/\b23\b/);
+    expect(region.text).toMatch(/(open|đang chờ|đang mở)/i);
+    expect(region.text).toMatch(/(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i);
+    expect(region.text).not.toMatch(/\b10\s*(phút|min(?:ute)?s?)\s*(làm việc|working|productive)/i);
+    const clicked = await browser.evaluate(
+      `(() => { const s = [...document.querySelectorAll('summary')].find(x => x.innerText.includes('Chi tiết vận hành')); if (!s) return false; if (!s.parentElement.open) s.click(); return true; })()`,
+    );
+    expect(clicked).toBe(true);
+    const wall = await browser.evaluate(
+      `(() => { const label = [...document.querySelectorAll('small')].find(x => x.innerText.trim() === 'Wall time since selection'); return label?.parentElement?.innerText || ''; })()`,
+    );
+    expect(String(wall)).toMatch(/\b591\b/);
+  } finally {
+    browser.close();
+    await proxy.close();
+    server.child.kill();
+  }
+}, 50_000);
+
+it('AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals', async () => {
+  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
+  const p = selectedProject();
+  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
+  p.setNow('2026-12-10T03:51:00.000Z');
+  const server = await p.ui();
+  const proxy = await panelProxy(server.url);
+  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
+  try {
+    const initial = await waitForRegion(browser);
+    expect(initial.count, 'one named accessible waiting region').toBe(1);
+    expect(initial.text).toContain('581');
+    expect(initial.text).toContain('37');
+    const before = proxy.count();
+    expect(before).toBeGreaterThan(0);
+    proxy.fail();
+    await browser.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
+    const end = Date.now() + 10_000;
+    while (proxy.count() <= before && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 100));
+    expect(proxy.count()).toBeGreaterThan(before);
+    let failed = await browser.region();
+    while (!/(unavailable|không khả dụng)/i.test(failed.text) && Date.now() < end) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      failed = await browser.region();
+    }
+    expect(failed.count).toBe(1);
+    expect(failed.text).toMatch(/(unavailable|không khả dụng)/i);
+    expect(failed.text).not.toMatch(/\b(581|37|23)\b/);
+    expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
+    expect(await browser.evaluate(`document.body.innerText.includes('GOAL-001')`)).toBe(true);
+  } finally {
+    browser.close();
+    await proxy.close();
     server.child.kill();
   }
 }, 50_000);

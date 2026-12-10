@@ -325,6 +325,7 @@ it('AC-2 concurrent different starts result in one success and one conflict', as
   const results = await Promise.all([p.runAsync(...startArgs), p.runAsync(...startArgs.slice(0, -1), 'different')]);
   expect(results.filter(item => item.status === 0)).toHaveLength(1);
   expect(results.filter(item => item.status !== 0)).toHaveLength(1);
+  expect(results.find(item => item.status !== 0)?.stderr).toMatch(/conflict|xung đột/i);
   expect(
     readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started'),
   ).toHaveLength(1);
@@ -470,6 +471,7 @@ it('AC-2 concurrent conflicting ends produce one durable resolution', async () =
   ]);
   expect(results.filter(item => item.status === 0)).toHaveLength(1);
   expect(results.filter(item => item.status !== 0)).toHaveLength(1);
+  expect(results.find(item => item.status !== 0)?.stderr).toMatch(/conflict|xung đột/i);
   expect(
     readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-ended'),
   ).toHaveLength(1);

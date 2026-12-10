@@ -6,6 +6,7 @@ GOAL-192  setup v1
   Test đã khoá       không có
   Kiểm kê / phạm vi  bật
   Rủi ro duyệt       high · Thay đổi replay journal và loại event công khai; lỗi có thể làm Goal không đọc được hoặc ảnh hưởng dữ liệu và policy. · tag journal-state, gate-rules · setup v1
+  Rủi ro submit      WP-MAIN: chưa đánh giá
   Rủi ro đóng        GOAL-192: chưa đánh giá
   Agent duyệt thay   0 chỗ
   Tắt / chưa kiểm    khoá test: tắt (setup không khai tests.paths, hoặc Goal không có tiêu chí cần test)

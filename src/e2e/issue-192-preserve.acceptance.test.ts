@@ -71,7 +71,22 @@ it('AC-8 exactly the budget and below half-minute do not block on time', () => {
     const p = executingProject();
     p.setNow(now);
     const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
+    expect(submit.status).toBe(1);
     expect(submit.stderr).not.toMatch(/time budget exhausted/i);
+    expect(JSON.parse(submit.stdout)).toMatchObject({
+      command: 'package submit',
+      verdict: 'red',
+      result: 'red',
+      goalStatus: 'executing',
+    });
+    const packages = p.run('package', 'list', 'GOAL-001');
+    expect(packages.status, packages.stderr).toBe(0);
+    expect(JSON.parse(packages.stdout)['WP-MAIN']).toMatchObject({ status: 'red', attempts: 1 });
+    const events = p.run('events', '--since', '0', '--initialize', '--json');
+    expect(events.status, events.stderr).toBe(0);
+    const types = JSON.parse(events.stdout).events.map((item: { event: { type: string } }) => item.event.type);
+    expect(types).toEqual(expect.arrayContaining(['package-submitted', 'package-gate-recorded']));
+    expect(types).not.toContain('blocked');
     const list = p.run('goal', 'list', '--json');
     expect(JSON.parse(list.stdout)).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),

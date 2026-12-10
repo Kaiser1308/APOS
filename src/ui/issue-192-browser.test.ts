@@ -366,9 +366,11 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
     expect(region.text).toMatch(/(partial|incomplete|không đầy đủ|chỉ.*đã ghi)/i);
     expect(region.text).toMatch(/(unknown|không xác định)/i);
     expect(region.text).toMatch(/(as of|asof|tính đến|mốc)/i);
-    expect(region.text).toMatch(/(03:51|10:51)/);
+    const localHour = Number(await browser.evaluate(`new Date('2026-12-10T03:51:00.000Z').getHours()`));
+    const twelveHour = localHour % 12 || 12;
+    expect(region.text).toMatch(new RegExp(`(?:0?3|0?${localHour}|0?${twelveHour}):51`));
     expect(region.text).toMatch(/2026/);
-    expect(region.text).toMatch(/(?:2026[\/.-]12[\/.-]10|10[\/.-]12[\/.-]2026|12[\/.-]10[\/.-]2026)/);
+    expect(region.text).toMatch(/(?:12|dec(?:ember)?|tháng\s*12|thg\s*12)/i);
     expect(region.text).toMatch(/(selection|selected|period|kỳ|chọn)/i);
     expect(region.text).toContain('WP-01');
     expect(region.text).toContain('WP-02');

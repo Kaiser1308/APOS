@@ -39,18 +39,18 @@ A mapped requirement is not proof of coverage; a passing check is not complete c
 
 Documentation links require network access and follow GitHub `main` unless pinned to a commit; they may differ from an installed build. The operating guide and visual assets are pinned so they remain available with this README, including in a locally packed installation.
 
-Requires **Linux, Node.js 24+, Git and npm** for the prerelease. The npm package is private; runtime dependencies need npm cache or registry access. **This source prepares 0.1.0-beta.3; beta.3 is not yet published.** The latest published Linux prerelease is [0.1.0-beta.2](https://github.com/Kaiser1308/APOS/releases/tag/v0.1.0-beta.2); find available tarballs and `SHA256SUMS` on [GitHub Releases](https://github.com/Kaiser1308/APOS/releases). Windows product support is deferred.
+Requires **Linux, Node.js 24+, Git and npm** for the prerelease. The npm package is private; runtime dependencies need npm cache or registry access. **[0.1.0-beta.3 is available as a Linux prerelease](https://github.com/Kaiser1308/APOS/releases/tag/v0.1.0-beta.3).** Download the [tarball](https://github.com/Kaiser1308/APOS/releases/download/v0.1.0-beta.3/apos-0.1.0-beta.3.tgz) and [SHA256SUMS](https://github.com/Kaiser1308/APOS/releases/download/v0.1.0-beta.3/SHA256SUMS), or browse [GitHub Releases](https://github.com/Kaiser1308/APOS/releases). Windows product support is deferred.
 
-For a published package, download both assets into one directory, replace `VERSION` with that release's version, and run:
+Download both beta.3 assets into one directory, then run:
 
 ```bash
 sha256sum -c SHA256SUMS
-npm install --prefix /path/to/apos-install ./apos-VERSION.tgz
+npm install --prefix /path/to/apos-install ./apos-0.1.0-beta.3.tgz
 /path/to/apos-install/node_modules/.bin/apos --version
 /path/to/apos-install/node_modules/.bin/apos --help
 ```
 
-Compare the digest with a separately trusted value when authenticity matters; checksums are not signatures. To update, stop APOS processes, back up project/controller state, and install the new tarball at the same prefix. Reinstalling older binaries does not reverse migrations or journal events. See the [installation guide](https://github.com/Kaiser1308/APOS/blob/6d6d699204dd8762a63d4e1bf1ca2c04225ef057/docs/guide.md#install) and [release verification procedure](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md). Final beta.3 download links and asset checks must be verified after publication.
+Compare the digest with a separately trusted value when authenticity matters; checksums are not signatures. To update, stop APOS processes, back up project/controller state, and install the new tarball at the same prefix. Reinstalling older binaries does not reverse migrations or journal events. See the [installation guide](https://github.com/Kaiser1308/APOS/blob/6d6d699204dd8762a63d4e1bf1ca2c04225ef057/docs/guide.md#install) and [release verification procedure](https://github.com/Kaiser1308/APOS/blob/main/docs/release-beta.md).
 
 To build from source:
 

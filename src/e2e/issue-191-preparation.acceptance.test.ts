@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { issue191Fixture } from './issue-191-preparation.test-support.js';
+import { frozenMismatchDiagnostic, issue191Fixture } from './issue-191-preparation.test-support.js';
 
 it('AC-1 prepares declared pnpm for both checks and locked acceptance', async () => {
   const p = await issue191Fixture();
@@ -538,7 +538,8 @@ it('AC-1 frozen lock mismatch prevents dependent checks with a diagnostic', asyn
         ),
     ).toBe(true);
     expect(p.lines().some(line => line.startsWith('check '))).toBe(false);
-    expect(`${result.error ?? ''} ${result.out}`).toMatch(/frozen|lock.{0,30}manifest|manifest.{0,30}lock/i);
+    expect(result.error).toBeTruthy();
+    expect(frozenMismatchDiagnostic(result)).toBe(true);
   } finally {
     p.cleanup();
   }

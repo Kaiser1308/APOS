@@ -24,6 +24,17 @@ if(typeof specifier!=='string'||!fs.readFileSync('pnpm-lock.yaml','utf8').includ
 if(process.env.FIXTURE_HANG==='yes')Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
 if(process.env.FIXTURE_FAIL==='yes'){fs.mkdirSync('node_modules',{recursive:true});fs.writeFileSync('node_modules/partial','partial');console.error('registry denied');process.exit(31)}
 (async()=>{if(process.env.FIXTURE_REGISTRY){const r=await fetch(process.env.FIXTURE_REGISTRY);if(!r.ok){console.error('registry denied '+r.status);process.exit(31)}}fs.mkdirSync('node_modules',{recursive:true});fs.symlinkSync(process.env.FIXTURE_EXTERNAL||path.resolve('packages/tool'),path.join('node_modules','fixture-tool'),process.platform==='win32'?'junction':'dir');})().catch(e=>{console.error('registry '+e.message);process.exit(32)});`;
+/** A failed probe must say that the lock and the manifest disagree, not merely mention frozen mode. */
+export function frozenMismatchDiagnostic(result: { error?: string; out: string }): boolean {
+  if (!result.error?.trim()) return false;
+  const text = `${result.error} ${result.out}`;
+  return (
+    /pnpm-lock(?:\.yaml)?|lockfile|lock file|frozen lock/i.test(text) &&
+    /package\.json|manifest/i.test(text) &&
+    /mismatch|does not match|do not match|don't match|not (?:up.to.date|match)|out.of.date|outdated/i.test(text)
+  );
+}
+
 export async function issue191Fixture(
   declared = true,
   share = true,

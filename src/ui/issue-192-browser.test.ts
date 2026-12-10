@@ -372,6 +372,8 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
     const localHour = Number(await browser.evaluate(`new Date('2026-12-10T03:51:00.000Z').getHours()`));
     const twelveHour = localHour % 12 || 12;
     expect(region.text).toMatch(new RegExp(`(?:0?3|0?${localHour}|0?${twelveHour}):51`));
+    const localDay = Number(await browser.evaluate(`new Date('2026-12-10T03:51:00.000Z').getDate()`));
+    expect(region.text).toMatch(new RegExp(`\\b(?:10|0?${localDay})\\b`));
     expect(region.text).toMatch(/2026/);
     expect(region.text).toMatch(/(?:12|dec(?:ember)?|tháng\s*12|thg\s*12)/i);
     expect(region.text).toMatch(/(selection|selected|period|kỳ|chọn)/i);
@@ -381,6 +383,14 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
     expect(region.text).toMatch(/\b23\b/);
     expect(region.text).toMatch(/(open|đang chờ|đang mở)/i);
     expect(region.text).toMatch(/(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i);
+    const associations = await browser.evaluate(`(() => {
+      const root = document.createElement('div');
+      root.innerHTML = ${JSON.stringify(region.html)};
+      const texts = [root, ...root.querySelectorAll('*')].map(node => node.textContent || '');
+      const has = (id, other, amount, status) => texts.some(text => text.includes(id) && !text.includes(other) && new RegExp('\\b' + amount + '\\b').test(text) && status.test(text));
+      return [has('WP-01', 'WP-02', 37, /(open|đang chờ|đang mở)/i), has('WP-02', 'WP-01', 23, /(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i)];
+    })()`);
+    expect(associations).toEqual([true, true]);
     expect(region.text).not.toMatch(/\b10\s*(phút|min(?:ute)?s?)\s*(làm việc|working|productive)/i);
     const clicked = await browser.evaluate(
       `(() => { const s = [...document.querySelectorAll('summary')].find(x => x.innerText.includes('Chi tiết vận hành')); if (!s) return false; if (!s.parentElement.open) s.click(); return true; })()`,

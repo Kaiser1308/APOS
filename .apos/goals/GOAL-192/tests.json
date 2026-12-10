@@ -58,7 +58,8 @@
     "part": "apos",
     "layer": "L2",
     "testIds": [
-      "src/e2e/issue-192-wait.acceptance.test.ts::AC-5 reports the recorded overnight wait with partial coverage"
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-5 reports the recorded overnight wait with partial coverage",
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-5 wait endpoint reports package scopes, open and resolved intervals and asOf"
     ]
   },
   {

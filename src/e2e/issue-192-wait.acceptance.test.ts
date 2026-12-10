@@ -46,7 +46,6 @@ it('AC-1 records an explicit goal wait and resolves it', () => {
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -115,7 +114,6 @@ it('AC-7 writer opt-in exposes the wait in the v1 stream and disabling preserves
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -242,7 +240,6 @@ it('AC-1 records and cancels a package wait with an external reason', () => {
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--scope',
     'package:WP-MAIN',
     '--reason',
@@ -259,7 +256,6 @@ it('AC-1 records and cancels a package wait with an external reason', () => {
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'cancelled',
     '--by',
@@ -275,7 +271,6 @@ it('AC-1 records and cancels a package wait with an external reason', () => {
         type: 'wait-started',
         data: expect.objectContaining({
           waitId,
-          verifiedProject,
           scope: 'package:WP-MAIN',
           reason: 'external-grant',
           by: 'tester',
@@ -301,7 +296,6 @@ it('AC-2 concurrent equal starts and ends append one event per boundary', async 
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -535,7 +529,6 @@ it('AC-6 a closed wait does not change the stop policy over budget', () => {
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -634,7 +627,6 @@ it('AC-2 completed end retries retain first event and changed resolution conflic
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -657,7 +649,6 @@ it('AC-2 completed end retries retain first event and changed resolution conflic
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'cancelled',
     '--by',
@@ -716,7 +707,6 @@ it('AC-4 a backwards end clock is rejected without a new journal event', () => {
     'GOAL-001',
     '--wait-id',
     waitId,
-    verifiedProject,
     '--resolution',
     'resolved',
     '--by',
@@ -1014,5 +1004,45 @@ it('AC-1 filesystem refusal leaves the event journal intact', () => {
     expect(readFileSync(file, 'utf8')).toBe(before);
   } finally {
     chmodSync(file, 0o600);
+  }
+});
+
+it('AC-5 wait endpoint reports package scopes, open and resolved intervals and asOf', async () => {
+  const p = multiProject();
+  const packages = p.run('package', 'list', 'GOAL-001');
+  expect(packages.status, packages.stderr).toBe(0);
+  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
+  const first = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
+  const second = boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two);
+  first.data = { ...first.data, scope: 'package:WP-01' };
+  second.data = { ...second.data, scope: 'package:WP-02' };
+  p.addEvents([first, second, boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one)]);
+  p.setNow('2026-12-10T10:00:00.000Z');
+  const server = await p.ui();
+  try {
+    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({
+      asOf: '2026-12-10T10:00:00.000Z',
+      coverage: 'partial',
+      goal: { recordedMinutes: null },
+    });
+    expect(body.packages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          packageId: 'WP-01',
+          recordedMinutes: 30,
+          intervals: [expect.objectContaining({ waitId: one, status: 'resolved' })],
+        }),
+        expect.objectContaining({
+          packageId: 'WP-02',
+          recordedMinutes: 40,
+          intervals: [expect.objectContaining({ waitId: two, status: 'open', endedAt: null })],
+        }),
+      ]),
+    );
+  } finally {
+    server.child.kill();
   }
 });

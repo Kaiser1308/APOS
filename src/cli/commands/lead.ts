@@ -16,11 +16,12 @@ import { riskStageProblems } from '../../domain/risk-approval.js';
 import type { CliContext } from '../context.js';
 import { historicalCheck } from '../../app/historical-gate.js';
 import { yamlCodec } from '../../domain/setup-codec.js';
+import { z } from 'zod';
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
 
 export function registerLead(ctx: CliContext): void {
-  const { program, write, repo, withJournal, withJournalAsync, options, readJsonFile } = ctx;
+  const { program, write, writeError, repo, withJournal, withJournalAsync, options, readJsonFile } = ctx;
   const lead = program.command('lead');
   lead
     .command('propose')
@@ -69,7 +70,8 @@ export function registerLead(ctx: CliContext): void {
               : flags.maintenance
                 ? maintenancePlan(ctx, journal, flags)
                 : undefined;
-          const parsed = sample ?? parseExecutionProposal(readJsonFile(flags.file!));
+          const input = sample ?? readJsonFile(flags.file!);
+          const parsed = parseExecutionProposal(input);
           const by = flags.by;
           assertProposalRationale(parsed);
           const current = journal.getGoal(parsed.goalId);
@@ -95,6 +97,20 @@ export function registerLead(ctx: CliContext): void {
             newEvent(proposal.goalId, state.proposal ? 'proposal-revised' : 'proposal-drafted', { ...proposal, by }),
           );
           write(`Proposed ${proposal.id}`);
+          const mappings = z
+            .object({
+              acceptanceMapping: z.array(z.object({ workPackageId: z.string().optional() })),
+            })
+            .safeParse(input);
+          const packageIds = new Set(
+            mappings.success
+              ? mappings.data.acceptanceMapping.flatMap(item => (item.workPackageId ? [item.workPackageId] : []))
+              : [],
+          );
+          if (proposal.mode === 'solo-direct' && packageIds.size > 1)
+            writeError(
+              'Warning: solo-direct collapses the declared package split into WP-MAIN; use the planned multi-package flow to keep the split.',
+            );
         }),
     );
 

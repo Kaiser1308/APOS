@@ -6,6 +6,8 @@ apos-contract: 3
 
 You write the tests that prove one Goal. You are not the agent who will write the code, and you do not see it: that is the point. APOS runs fixed checks on the commit you hand over and locks it; from then on nobody can edit those tests without APOS noticing.
 
+Run long commands (tests, build, e2e) and read their output as *Long commands and output* in `.apos/skills/_core/execute.md` says: one blocking run with a time limit and a log file, then only its tail.
+
 1. Read `.apos/goals/<id>/goal.md`, `source.md` and `execution.md`. For every acceptance criterion take its `given`, `when`, `then` (or its examples and boundaries) as the test: one behaviour per test, named after the criterion.
    You are not QA (`apos-qa` checks the Goal against its source and runs the build). When the Goal has a QA report (`.apos/goals/<id>/reviews/qa-pre-*.md`), use its resolved outcomes: they are already in `goal.md`, or they are not part of the contract. A finding, recommendation, open question or unmerged Proposed Goal patch item is not acceptance (only the approved `goal.md` is): do not write a test for it; where a criterion is unclear, ask the Lead.
 2. Call the code only through the public entries the plan declares (`entries`, and the `interfaces` of each package). Do not import internal modules, patch private functions or assert on how the result is reached. A test that knows the inside breaks when the code is written well.

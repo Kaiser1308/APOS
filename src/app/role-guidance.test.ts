@@ -32,3 +32,18 @@ it('keeps long commands to one bounded run and points the checking roles to that
   for (const role of ['tester', 'reviewer', 'qa'])
     expect(skill(role)).toMatch(/Long commands and output[\s\S]*_core\/execute\.md/);
 });
+
+it('has the Tester review the HOW before lead commit and states the base and milestone rule', () => {
+  const lead = skill('lead');
+  expect(lead).toMatch(/3b\. \*\*Tester review before `lead commit`[\s\S]*does not make it testable/);
+  expect(lead).toMatch(
+    /entries[\s\S]*fixtures[\s\S]*nondeterminism[\s\S]*response shape, exit code, message[\s\S]*manual only/,
+  );
+  expect(lead).toMatch(/Never tell the Tester to merge the milestone/);
+  expect(lead).toMatch(/\*\*case list\*\*[\s\S]*approve it once[\s\S]*one batch with their reasons/);
+  const tester = skill('tester');
+  expect(tester).toMatch(/Review the HOW before `lead commit`[\s\S]*read-only[\s\S]*AC \| entry \| data\/fixture/);
+  expect(tester).toMatch(/Base and ancestry[\s\S]*does not contain `baseCommit`[\s\S]*merge-base --is-ancestor/);
+  expect(tester).toMatch(/Never merge the milestone or another branch/);
+  expect(tester).toMatch(/\*\*Case list\.\*\*[\s\S]*write exactly those cases[\s\S]*not added silently/);
+});

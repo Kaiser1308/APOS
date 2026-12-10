@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync, chmodSync } from 'node:fs';
+import { rmSync, writeFileSync, readFileSync, mkdirSync, symlinkSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { spawn, execFileSync } from 'node:child_process';
@@ -500,6 +500,45 @@ it('AC-1 script-dependent artifacts remain absent and fail the check', async () 
     expect(p.lines().some(line => line.startsWith('check '))).toBe(true);
     expect(result.output.result).not.toBe('green');
     expect(JSON.stringify(result.output)).toMatch(/exit 43|missing|artifact/i);
+  } finally {
+    p.cleanup();
+  }
+}, 120_000);
+
+it('AC-1 frozen lock mismatch prevents dependent checks with a diagnostic', async () => {
+  const p = await issue191Fixture();
+  try {
+    const args = ['install', '--frozen-lockfile', '--ignore-scripts'];
+    execFileSync(process.execPath, [p.script, ...args], { cwd: p.dir, stdio: 'pipe' });
+    expect(readFileSync(join(p.dir, 'node_modules', 'fixture-tool', 'cli.cjs'), 'utf8')).toContain('runner.js');
+    rmSync(join(p.dir, 'node_modules'), { recursive: true, force: true });
+    const manifest = JSON.parse(readFileSync(join(p.dir, 'package.json'), 'utf8'));
+    manifest.dependencies['fixture-tool'] = 'workspace:^';
+    const commit = p.commit({ 'package.json': JSON.stringify(manifest) }, 'manifest differs from frozen lock');
+    let mismatch = '';
+    let status: number | null | undefined;
+    try {
+      execFileSync(process.execPath, [p.script, ...args], { cwd: p.dir, stdio: 'pipe' });
+    } catch (error) {
+      const failure = error as { status?: number | null; stderr?: Buffer };
+      status = failure.status;
+      mismatch = failure.stderr?.toString() ?? '';
+    }
+    expect(status).toBe(45);
+    expect(existsSync(join(p.dir, 'node_modules', 'fixture-tool'))).toBe(false);
+    expect(mismatch).toMatch(/frozen lock.*match manifest/i);
+    writeFileSync(p.trace, '');
+    const result = await p.probe(commit);
+    expect(
+      p
+        .lines()
+        .some(
+          line =>
+            line.startsWith('install ') && line.includes('--frozen-lockfile') && line.includes('--ignore-scripts'),
+        ),
+    ).toBe(true);
+    expect(p.lines().some(line => line.startsWith('check '))).toBe(false);
+    expect(`${result.error ?? ''} ${result.out}`).toMatch(/frozen|lock.{0,30}manifest|manifest.{0,30}lock/i);
   } finally {
     p.cleanup();
   }

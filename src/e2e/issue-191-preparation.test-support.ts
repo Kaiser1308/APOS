@@ -18,7 +18,9 @@ const manager = `const fs=require('fs'),path=require('path');const a=process.arg
 if(a.length===1&&(a[0]==='--version'||a[0]==='-v')){if(process.env.FIXTURE_TRACE)fs.appendFileSync(process.env.FIXTURE_TRACE,'version '+(process.env.FIXTURE_VERSION||'9.99.0')+'\\n');console.log(process.env.FIXTURE_VERSION||'9.99.0');process.exit(0)}
 if(!a.includes('install')||!a.includes('--frozen-lockfile')||!a.includes('--ignore-scripts')){console.error('bad install arguments');process.exit(2)}
 if(!fs.existsSync('pnpm-lock.yaml')){console.error('missing frozen pnpm lock');process.exit(22)}
-if(process.env.FIXTURE_TRACE)fs.appendFileSync(process.env.FIXTURE_TRACE,'install '+process.cwd()+'\\n');
+if(process.env.FIXTURE_TRACE)fs.appendFileSync(process.env.FIXTURE_TRACE,'install '+process.cwd()+' argv='+JSON.stringify(a)+'\\n');
+const manifest=JSON.parse(fs.readFileSync('package.json','utf8')),specifier=manifest.dependencies?.['fixture-tool'];
+if(typeof specifier!=='string'||!fs.readFileSync('pnpm-lock.yaml','utf8').includes('specifier: '+specifier)){console.error('frozen lock does not match manifest fixture-tool specifier');process.exit(45)}
 if(process.env.FIXTURE_HANG==='yes')Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
 if(process.env.FIXTURE_FAIL==='yes'){fs.mkdirSync('node_modules',{recursive:true});fs.writeFileSync('node_modules/partial','partial');console.error('registry denied');process.exit(31)}
 (async()=>{if(process.env.FIXTURE_REGISTRY){const r=await fetch(process.env.FIXTURE_REGISTRY);if(!r.ok){console.error('registry denied '+r.status);process.exit(31)}}fs.mkdirSync('node_modules',{recursive:true});fs.symlinkSync(process.env.FIXTURE_EXTERNAL||path.resolve('packages/tool'),path.join('node_modules','fixture-tool'),process.platform==='win32'?'junction':'dir');})().catch(e=>{console.error('registry '+e.message);process.exit(32)});`;

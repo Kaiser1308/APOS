@@ -242,3 +242,71 @@ export function multiProject() {
   ]);
   return { ...p, base, packageSpec };
 }
+
+export function verifiedProject() {
+  const p = selectedProject();
+  const base = execFileSync('git', ['-C', p.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const at = '2026-11-07T00:00:00.000Z';
+  p.addEvents([
+    {
+      id: 'EV-V-PROP',
+      goalId: 'GOAL-001',
+      type: 'proposal-drafted',
+      at,
+      data: {
+        id: 'EXEC-001',
+        version: 1,
+        goalId: 'GOAL-001',
+        goalVersion: 1,
+        mode: 'solo-direct',
+        approach: 'reuse API',
+        risks: [],
+        sharedPaths: [],
+        splitRationale: 'scanner and history change separate modules',
+        estimatedCost: { wallMinutes: 60 },
+        acceptanceMapping: [{ acceptanceId: 'AC-1', verification: 'test' }],
+        verificationStrategy: 'integration test',
+        baseCommit: base,
+      },
+    },
+    { id: 'EV-V-APPROVE', goalId: 'GOAL-001', type: 'proposal-approved', at, data: { testing: true } },
+    {
+      id: 'EV-V-LOCK',
+      goalId: 'GOAL-001',
+      type: 'tests-locked',
+      at,
+      data: { commit: base, files: {}, asserts: {}, map: [], by: 'tester' },
+    },
+    {
+      id: 'EV-V-SUBMIT',
+      goalId: 'GOAL-001',
+      type: 'package-submitted',
+      at,
+      data: { packageId: 'WP-MAIN', version: 1, commit: base, base, by: 'lead' },
+    },
+    {
+      id: 'EV-V-GATE',
+      goalId: 'GOAL-001',
+      type: 'package-gate-recorded',
+      at,
+      data: {
+        packageId: 'WP-MAIN',
+        report: {
+          gateId: 'GATE-test',
+          goalId: 'GOAL-001',
+          goalVersion: 1,
+          sourceSha256: 'fc943f3dbcc91b0228c9da8e9336da14ed1d72be3136f8d9f0c71e4acd4bf37c',
+          baseCommit: base,
+          deliveryCommit: base,
+          attemptKey: 'WP-MAIN@1:0',
+          environment: { platform: 'test', shell: 'sh', node: 'v0' },
+          checks: [{ checkId: 'CHK-1', status: 'pass', reason: 'fixture', base: [], delivery: [], newFailures: [] }],
+          result: 'green',
+          at,
+        },
+      },
+    },
+    { id: 'EV-V-VERIFIED', goalId: 'GOAL-001', type: 'verified', at, data: { deliveryCommit: base } },
+  ]);
+  return { ...p, base };
+}

@@ -94,3 +94,44 @@ it('AC-9 preserves HTTP detail and snapshot on old history', async () => {
     server.child.kill();
   }
 });
+
+it('AC-9 preserves existing metrics and cursor resume on old history', () => {
+  const p = selectedProject();
+  p.setNow('2026-11-07T01:00:00.000Z');
+  const metrics = p.run('metrics', 'show', 'GOAL-001');
+  expect(metrics.status, metrics.stderr).toBe(0);
+  expect(JSON.parse(metrics.stdout)).toEqual({
+    goalId: 'GOAL-001',
+    status: 'selected',
+    submitsByPackage: {},
+    redGates: 0,
+    minutes: 60,
+  });
+  const first = p.run('events', '--since', '0', '--initialize', '--json');
+  expect(first.status, first.stderr).toBe(0);
+  const cursor = JSON.parse(first.stdout);
+  p.addEvents([
+    {
+      id: 'EV-192-HUMAN',
+      goalId: 'GOAL-001',
+      type: 'human-notified',
+      at: '2026-11-07T01:00:00.000Z',
+      data: { note: 'fixture' },
+    },
+  ]);
+  const resume = p.run(
+    'events',
+    '--since',
+    String(cursor.events.length),
+    '--generation',
+    cursor.generation,
+    '--anchor',
+    cursor.anchor,
+    '--json',
+  );
+  expect(resume.status, resume.stderr).toBe(0);
+  const result = JSON.parse(resume.stdout);
+  expect(result.schemaVersion).toBe(1);
+  expect(result.generation).toBe(cursor.generation);
+  expect(result.events.map((item: { event: { type: string } }) => item.event.type)).toEqual(['human-notified']);
+});

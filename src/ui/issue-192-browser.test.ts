@@ -155,3 +155,86 @@ it('AC-5 endpoint failure announces unavailable while the existing Goal detail r
     server.child.kill();
   }
 }, 50_000);
+
+it('AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree', async () => {
+  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
+  const p = selectedProject();
+  const server = await p.ui();
+  const child = spawn(
+    chrome!,
+    ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let socket: WebSocket | undefined;
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      let output = '';
+      const timer = setTimeout(() => reject(new Error('Chromium debug timeout')), 15_000);
+      child.stderr.on('data', data => {
+        output += String(data);
+        const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(output);
+        if (match) {
+          clearTimeout(timer);
+          resolve(new URL(match[1]!).port);
+        }
+      });
+      child.once('error', reject);
+    });
+    const targets = (await fetch(`http://127.0.0.1:${port}/json/list`).then(response => response.json())) as {
+      type: string;
+      webSocketDebuggerUrl: string;
+    }[];
+    const page = targets.find(target => target.type === 'page');
+    expect(page).toBeTruthy();
+    socket = new WebSocket(page!.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => {
+      socket!.onopen = () => resolve();
+      socket!.onerror = () => reject(new Error('CDP socket error'));
+    });
+    let id = 0;
+    const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+    socket.onmessage = event => {
+      const message = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message: string } };
+      if (!message.id) return;
+      const pending = waiting.get(message.id);
+      if (!pending) return;
+      waiting.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message));
+      else pending.resolve(message.result);
+    };
+    const command = (method: string, params: object = {}) =>
+      new Promise<unknown>((resolve, reject) => {
+        const next = ++id;
+        waiting.set(next, { resolve, reject });
+        socket!.send(JSON.stringify({ id: next, method, params }));
+      });
+    await command('Page.enable');
+    await command('Page.navigate', { url: `${server.url}/#GOAL-001` });
+    const deadline = Date.now() + 10_000;
+    let text = '';
+    while (Date.now() < deadline) {
+      const result = (await command('Runtime.evaluate', {
+        expression: 'document.body?.innerText || ""',
+        returnByValue: true,
+      })) as { result: { value: string } };
+      text = result.result.value;
+      if (text.includes('GOAL-001')) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    expect(text).toContain('GOAL-001');
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    const focus = (await command('Runtime.evaluate', {
+      expression: 'document.activeElement?.innerText || ""',
+      returnByValue: true,
+    })) as { result: { value: string } };
+    expect(focus.result.value).toMatch(/skip to content/i);
+    const tree = await command('Accessibility.getFullAXTree');
+    expect(JSON.stringify(tree)).toMatch(/chờ.*(không xác định|chưa có)/i);
+  } finally {
+    socket?.close();
+    child.kill();
+    server.child.kill();
+  }
+}, 50_000);

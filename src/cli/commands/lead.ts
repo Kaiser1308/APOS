@@ -99,12 +99,14 @@ export function registerLead(ctx: CliContext): void {
           write(`Proposed ${proposal.id}`);
           const mappings = z
             .object({
-              acceptanceMapping: z.array(z.object({ workPackageId: z.string().optional() })),
+              acceptanceMapping: z.array(z.object({ workPackageId: z.unknown() })),
             })
             .safeParse(input);
           const packageIds = new Set(
             mappings.success
-              ? mappings.data.acceptanceMapping.flatMap(item => (item.workPackageId ? [item.workPackageId] : []))
+              ? mappings.data.acceptanceMapping.flatMap(item =>
+                  typeof item.workPackageId === 'string' && item.workPackageId ? [item.workPackageId] : [],
+                )
               : [],
           );
           if (proposal.mode === 'solo-direct' && packageIds.size > 1)

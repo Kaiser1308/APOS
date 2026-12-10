@@ -9,6 +9,8 @@ afterEach(() => removeTemp());
 
 it.each([
   { mode: 'solo-direct', ids: ['WP-A', 'WP-B'], warning: true },
+  { mode: 'solo-direct', ids: ['WP-A', 'WP-B', null, 42, ''], warning: true },
+  { mode: 'solo-direct', ids: ['WP-A', null, 42, ''], warning: false },
   { mode: 'solo-direct', ids: ['WP-A', 'WP-A'], warning: false },
   { mode: 'solo-direct', ids: [undefined, undefined], warning: false },
   { mode: 'multi-wp', ids: ['WP-A', 'WP-B'], warning: false },

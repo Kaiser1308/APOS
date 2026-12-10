@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process';
 
-type Node = { role?: { value?: string }; name?: { value?: string }; backendDOMNodeId?: number };
+type Node = {
+  nodeId: string;
+  parentId?: string;
+  role?: { value?: string };
+  name?: { value?: string };
+  backendDOMNodeId?: number;
+};
 export async function openBrowser(chrome: string, url: string) {
   const child = spawn(
     chrome,
@@ -90,6 +96,67 @@ export async function openBrowser(chrome: string, url: string) {
     })) as { result: { value: { text: string; html: string } } };
     return { count: named.length, ...result.result.value };
   };
+  const regionFacts = async () => {
+    const tree = (await command('Accessibility.getFullAXTree')) as { nodes: Node[] };
+    const regionNode = tree.nodes.find(
+      node =>
+        node.role?.value === 'region' && /^(Recorded waiting time|Thời gian chờ đã ghi)$/i.test(node.name?.value ?? ''),
+    );
+    if (!regionNode?.backendDOMNodeId) return { groups: [], times: [] };
+    const byId = new Map(tree.nodes.map(node => [node.nodeId, node]));
+    const under = (node: Node, root: string) => {
+      let id = node.parentId;
+      while (id) {
+        if (id === root) return true;
+        id = byId.get(id)?.parentId;
+      }
+      return false;
+    };
+    const details = async (node: Node, functionDeclaration: string) => {
+      if (!node.backendDOMNodeId) return undefined;
+      const resolved = (await command('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId })) as {
+        object: { objectId: string };
+      };
+      const result = (await command('Runtime.callFunctionOn', {
+        objectId: resolved.object.objectId,
+        functionDeclaration,
+        returnByValue: true,
+      })) as { result: { value: unknown } };
+      return result.result.value;
+    };
+    const groups: { name: string; text: string; accessible: string; visible: boolean }[] = [];
+    for (const node of tree.nodes.filter(item => item.role?.value === 'group' && under(item, regionNode.nodeId))) {
+      const value = (await details(
+        node,
+        'function(){const r=this.getBoundingClientRect();const s=getComputedStyle(this);return {text:this.innerText,visible:r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"}}',
+      )) as { text: string; visible: boolean } | undefined;
+      if (!value) continue;
+      groups.push({
+        name: node.name?.value ?? '',
+        text: value.text,
+        visible: value.visible,
+        accessible: tree.nodes
+          .filter(item => under(item, node.nodeId))
+          .map(item => item.name?.value ?? '')
+          .join(' '),
+      });
+    }
+    const times = (await details(
+      regionNode,
+      `function(){return [...this.querySelectorAll('time[datetime]')].map(t=>{const r=t.getBoundingClientRect(),s=getComputedStyle(t);return {datetime:t.getAttribute('datetime'),text:t.innerText,visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}})}`,
+    )) as { datetime: string; text: string; visible: boolean }[];
+    const regionAccessible = tree.nodes
+      .filter(item => under(item, regionNode.nodeId))
+      .map(item => item.name?.value ?? '')
+      .join(' ');
+    return {
+      groups,
+      times: times.map(item => ({
+        ...item,
+        accessible: Boolean(item.text.trim()) && regionAccessible.includes(item.text.trim()),
+      })),
+    };
+  };
   await command('Page.enable');
   await command('Page.navigate', { url });
   await until('document.body && document.body.innerText.includes("GOAL-001")');
@@ -98,9 +165,50 @@ export async function openBrowser(chrome: string, url: string) {
     evaluate,
     until,
     region,
+    regionFacts,
     close() {
       socket.close();
       child.kill();
     },
   };
+}
+
+export type PanelFacts = {
+  groups: { name: string; text: string; accessible: string; visible: boolean }[];
+  times: { datetime: string; text: string; visible: boolean; accessible: boolean }[];
+};
+/** HOW v4 scoped semantic checks; visible and accessible package facts must agree. */
+export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boolean {
+  const cases = [
+    { id: 'WP-01', occurrence: 'EV-192-PKG-A', amount: 37, status: /(open|đang chờ|đang mở)/i },
+    {
+      id: 'WP-02',
+      occurrence: 'EV-192-PKG-B',
+      amount: 23,
+      status: /(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i,
+    },
+  ];
+  const scopes = cases.every(item => {
+    const token = (text: string, id: string) => new RegExp(`(^|[^A-Za-z0-9-])${id}([^A-Za-z0-9-]|$)`).test(text);
+    const match = facts.groups.filter(group => token(group.name, item.id) && token(group.name, item.occurrence));
+    const amount = new RegExp(`(^|[^0-9])${item.amount}([^0-9]|$)`);
+    return (
+      match.length === 1 &&
+      match[0]!.visible &&
+      amount.test(match[0]!.text) &&
+      item.status.test(match[0]!.text) &&
+      amount.test(match[0]!.accessible) &&
+      item.status.test(match[0]!.accessible)
+    );
+  });
+  const times = facts.times.filter(
+    item =>
+      item.visible &&
+      item.accessible &&
+      item.text.trim() &&
+      item.datetime === expectedInstant &&
+      Number.isFinite(Date.parse(item.datetime)) &&
+      new Date(item.datetime).toISOString() === expectedInstant,
+  );
+  return scopes && times.length > 0;
 }

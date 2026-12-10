@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildCli, cleanup, multiProject, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
-import { openBrowser } from '../e2e/issue-192-browser.test-support.js';
+import { openBrowser, panelFactsMatch } from '../e2e/issue-192-browser.test-support.js';
 
 beforeAll(buildCli, 120_000);
 afterAll(cleanup);
@@ -361,6 +361,10 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
     expect(region.text).toMatch(/\b23\b/);
     expect(region.text).toMatch(/(open|đang chờ|đang mở)/i);
     expect(region.text).toMatch(/(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i);
+    expect(
+      panelFactsMatch(await browser.regionFacts(), renderedWaitSnapshot.asOf),
+      'package occurrence groups and asOf instant',
+    ).toBe(true);
 
     expect(region.text).not.toMatch(/\b10\s*(phút|min(?:ute)?s?)\s*(làm việc|working|productive)/i);
     const clicked = await browser.evaluate(
@@ -395,6 +399,10 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     expect(initial.count, 'one named accessible waiting region').toBe(1);
     expect(initial.text).toContain('581');
     expect(initial.text).toContain('37');
+    expect(
+      panelFactsMatch(await browser.regionFacts(), renderedWaitSnapshot.asOf),
+      'initial package groups and asOf instant',
+    ).toBe(true);
     const before = proxy.count();
     expect(before).toBeGreaterThan(0);
     proxy.fail();
@@ -410,6 +418,9 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     expect(failed.count).toBe(1);
     expect(failed.text).toMatch(/(unavailable|không khả dụng)/i);
     expect(failed.text).not.toMatch(/\b(581|37|23)\b/);
+    expect(
+      (await browser.regionFacts()).times.some(item => item.visible && item.datetime === renderedWaitSnapshot.asOf),
+    ).toBe(false);
     expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
     expect(failed.text).not.toMatch(/(?:recorded|chờ|waiting|goal|package)[^\n]{0,30}(?:^|\s)0(?:\s|$)/i);
     expect(await browser.evaluate(`document.body.innerText.includes('GOAL-001')`)).toBe(true);

@@ -916,3 +916,34 @@ it.each(['ask', 'stop'] as const)(
   },
   120_000,
 );
+
+it('AC-1 stopped Goals reject new waits and new ends without appending', () => {
+  const p = ready();
+  readEvents(p, true);
+  const start = p.run(...startArgs);
+  expect(start.status, start.stderr).toBe(0);
+  p.addEvents([
+    { id: 'EV-192-STATE-STOP', goalId: 'GOAL-001', type: 'outcome-stopped', at: '2026-12-10T04:00:00.000Z' },
+  ]);
+  p.setNow('2026-12-10T04:01:00.000Z');
+  const before = readEvents(p).events;
+  const newArgs = [...startArgs];
+  newArgs[newArgs.indexOf('--wait-id') + 1] = two;
+  expect(p.run(...newArgs).status).not.toBe(0);
+  expect(
+    p.run(
+      'wait',
+      'end',
+      'GOAL-001',
+      '--wait-id',
+      waitId,
+      '--resolution',
+      'resolved',
+      '--by',
+      'tester',
+      '--note',
+      'done',
+    ).status,
+  ).not.toBe(0);
+  expect(readEvents(p).events).toEqual(before);
+});

@@ -143,8 +143,8 @@ export async function openBrowser(chrome: string, url: string) {
     }
     const times = (await details(
       regionNode,
-      `function(){return [...this.querySelectorAll('time[datetime]')].map(t=>{const r=t.getBoundingClientRect(),s=getComputedStyle(t);return {datetime:t.getAttribute('datetime'),text:t.innerText,visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}})}`,
-    )) as { datetime: string; text: string; visible: boolean }[];
+      `function(){return [...this.querySelectorAll('time[datetime]')].map(t=>{const r=t.getBoundingClientRect(),s=getComputedStyle(t);return {label:t.getAttribute('aria-label'),datetime:t.getAttribute('datetime'),text:t.innerText,visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}})}`,
+    )) as { label: string | null; datetime: string; text: string; visible: boolean }[];
     const regionAccessible = tree.nodes
       .filter(item => under(item, regionNode.nodeId))
       .map(item => item.name?.value ?? '')
@@ -175,7 +175,7 @@ export async function openBrowser(chrome: string, url: string) {
 
 export type PanelFacts = {
   groups: { name: string; text: string; accessible: string; visible: boolean }[];
-  times: { datetime: string; text: string; visible: boolean; accessible: boolean }[];
+  times: { label: string | null; datetime: string; text: string; visible: boolean; accessible: boolean }[];
 };
 /** HOW v4 scoped semantic checks; visible and accessible package facts must agree. */
 export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boolean {
@@ -201,7 +201,8 @@ export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boo
       item.status.test(match[0]!.accessible)
     );
   });
-  const times = facts.times.filter(
+  const asOf = facts.times.filter(item => /^(As of|Tính đến)$/.test(item.label ?? ''));
+  const times = asOf.filter(
     item =>
       item.visible &&
       item.accessible &&
@@ -210,5 +211,5 @@ export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boo
       Number.isFinite(Date.parse(item.datetime)) &&
       new Date(item.datetime).toISOString() === expectedInstant,
   );
-  return scopes && times.length > 0;
+  return scopes && asOf.length === 1 && times.length === 1;
 }

@@ -419,7 +419,10 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     expect(failed.text).toMatch(/(unavailable|không khả dụng)/i);
     expect(failed.text).not.toMatch(/\b(581|37|23)\b/);
     expect(
-      (await browser.regionFacts()).times.some(item => item.visible && item.datetime === renderedWaitSnapshot.asOf),
+      (await browser.regionFacts()).times.some(
+        item =>
+          item.visible && /^(As of|Tính đến)$/.test(item.label ?? '') && item.datetime === renderedWaitSnapshot.asOf,
+      ),
     ).toBe(false);
     expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
     expect(failed.text).not.toMatch(/(?:recorded|chờ|waiting|goal|package)[^\n]{0,30}(?:^|\s)0(?:\s|$)/i);

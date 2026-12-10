@@ -269,36 +269,43 @@ it('AC-5 npm workspace links in a matching lock trigger fresh installation', asy
   }
 }, 120_000);
 
-it('regression duplicate YAML declaration is rejected before checks', async () => {
-  const p = await issue191Fixture();
-  try {
-    const setup = JSON.parse(readFileSync(join(p.dir, '.apos', 'project.yaml'), 'utf8'));
-    delete setup.dependencyPreparation;
-    const duplicate =
-      stringify(setup) +
-      '\ndependencyPreparation: { manager: pnpm, version: 9.99.0 }\ndependencyPreparation: { manager: pnpm, version: 9.99.0 }\n';
-    const commit = p.commit({ '.apos/project.yaml': duplicate }, 'duplicate setup');
-    writeFileSync(p.trace, '');
-    const result = await p.probe(commit);
-    expect(result.error ?? '').toMatch(/unique|duplicate/i);
-    expect(p.lines().some(line => line.startsWith('check '))).toBe(false);
-  } finally {
-    p.cleanup();
-  }
-}, 120_000);
+it.each([
+  ['identical versions', '9.99.0'],
+  ['conflicting versions', '8.0.0'],
+])(
+  'regression duplicate YAML keys with %s are rejected before checks',
+  async (_label, secondVersion) => {
+    const p = await issue191Fixture();
+    try {
+      const setup = JSON.parse(readFileSync(join(p.dir, '.apos', 'project.yaml'), 'utf8'));
+      delete setup.dependencyPreparation;
+      const duplicate =
+        stringify(setup) +
+        `\ndependencyPreparation: { manager: pnpm, version: 9.99.0 }\ndependencyPreparation: { manager: pnpm, version: ${secondVersion} }\n`;
+      const commit = p.commit({ '.apos/project.yaml': duplicate }, 'duplicate setup');
+      writeFileSync(p.trace, '');
+      const result = await p.probe(commit);
+      expect(result.error ?? '').toMatch(/unique|duplicate/i);
+      expect(p.lines().some(line => line.startsWith('check '))).toBe(false);
+    } finally {
+      p.cleanup();
+    }
+  },
+  120_000,
+);
 
 it.each([
   ['malformed mapping', { manager: 42, version: '9.99.0' }],
-  ['conflicting manager', { manager: 'yarn', version: '9.99.0' }],
+  ['unsupported manager', { manager: 'yarn', version: '9.99.0' }],
   [
-    'duplicate declarations',
+    'malformed array with repeated mappings',
     [
       { manager: 'pnpm', version: '9.99.0' },
       { manager: 'pnpm', version: '9.99.0' },
     ],
   ],
   [
-    'conflicting declarations',
+    'malformed array with differing mappings',
     [
       { manager: 'pnpm', version: '9.99.0' },
       { manager: 'pnpm', version: '8.0.0' },

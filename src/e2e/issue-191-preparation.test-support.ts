@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -93,6 +94,7 @@ export async function issue191Fixture(
   const opened = ProjectJournal.open(dir, home);
   const journal = opened.journal;
   const state = journal.getGoal('GOAL-001');
+  if (!state?.selectedAt) throw new Error('static fixture has no selection time');
   const pin = journal.setupHistory().approvals.find(item => item.version === 1);
   const hash = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
   if (
@@ -216,9 +218,12 @@ export async function issue191Fixture(
     delete process.env.FIXTURE_COUNTER;
     process.env.PATH = priorPath;
     process.exitCode = undefined;
+    vi.useRealTimers();
     opened.close();
     rmSync(scratch, { recursive: true, force: true });
   };
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(Date.parse(state.selectedAt) + 60_000));
   return {
     dir,
     home,

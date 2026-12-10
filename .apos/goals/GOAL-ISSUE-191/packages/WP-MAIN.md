@@ -21,7 +21,7 @@
   ],
   "dependencies": [],
   "interfaces": [
-    "EXEC-ISSUE-191@v1"
+    "EXEC-ISSUE-191@v2"
   ],
   "acceptance": [
     {
@@ -98,10 +98,16 @@
     "src/cli/test-lock-wiring.ts",
     "src/e2e/issue-191*.ts",
     ".apos/goals/GOAL-ISSUE-191/tests.json",
-    "docs/setup.md"
+    "docs/setup.md",
+    "src/cli/context.ts",
+    "src/store/journal.ts"
   ],
   "stubPaths": [
-    "src/cli.ts"
+    "src/cli.ts",
+    "src/app/gate-service.ts",
+    "src/cli/context.ts",
+    "src/cli/test-lock-wiring.ts",
+    "src/store/journal.ts"
   ]
 }
 ```

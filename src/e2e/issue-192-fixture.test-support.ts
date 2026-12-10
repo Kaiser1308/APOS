@@ -90,14 +90,18 @@ export function selectedProject() {
   const setNow = (at: string) => {
     now = at;
   };
-  const setSelectedAt = (at: string, maxWallMinutes = 240, overrun: 'ask' | 'stop' = 'ask') => {
+  const setSelectedAt = (at: string, maxWallMinutes = 240, overrun: 'ask' | 'stop' = 'ask', alignLater = false) => {
     const file = join(home, 'events', 'GOAL-001.jsonl');
     const events = readFileSync(file, 'utf8')
       .trim()
       .split('\n')
       .map(line => JSON.parse(line).event);
+    let selected = false;
     for (const event of events) {
-      if (event.type === 'goal-selected') event.at = at;
+      if (event.type === 'goal-selected') {
+        event.at = at;
+        selected = true;
+      } else if (selected && alignLater) event.at = at;
       if (event.type === 'goal-approved') {
         event.data.appetite.maxWallMinutes = maxWallMinutes;
         event.data.appetite.overrun = overrun;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { buildCli, cleanup, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
+import { buildCli, cleanup, multiProject, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
 import { openBrowser } from '../e2e/issue-192-browser.test-support.js';
 
 beforeAll(buildCli, 120_000);
@@ -267,7 +267,7 @@ const renderedWaitSnapshot = {
   packages: [
     {
       packageId: 'WP-01',
-      occurrenceId: 'EV-PKG-1',
+      occurrenceId: 'EV-192-PKG-A',
       recordedMinutes: 37,
       error: null,
       intervals: [
@@ -287,7 +287,7 @@ const renderedWaitSnapshot = {
     },
     {
       packageId: 'WP-02',
-      occurrenceId: 'EV-PKG-2',
+      occurrenceId: 'EV-192-PKG-B',
       recordedMinutes: 23,
       error: null,
       intervals: [
@@ -353,8 +353,11 @@ async function waitForRegion(browser: Awaited<ReturnType<typeof openBrowser>>) {
 it('AC-5 named wait region shows snapshot scopes while wall time remains separately labeled', async () => {
   const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
   expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
-  const p = selectedProject();
-  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
+  const p = multiProject();
+  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
+  const packages = p.run('package', 'list', 'GOAL-001');
+  expect(packages.status, packages.stderr).toBe(0);
+  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
   p.setNow('2026-12-10T03:51:00.000Z');
   const server = await p.ui();
   const proxy = await panelProxy(server.url);
@@ -397,8 +400,11 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
 it('AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals', async () => {
   const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
   expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
-  const p = selectedProject();
-  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
+  const p = multiProject();
+  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
+  const packages = p.run('package', 'list', 'GOAL-001');
+  expect(packages.status, packages.stderr).toBe(0);
+  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
   p.setNow('2026-12-10T03:51:00.000Z');
   const server = await p.ui();
   const proxy = await panelProxy(server.url);

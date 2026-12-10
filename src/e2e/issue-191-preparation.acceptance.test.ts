@@ -290,6 +290,20 @@ it('regression duplicate YAML declaration is rejected before checks', async () =
 it.each([
   ['malformed mapping', { manager: 42, version: '9.99.0' }],
   ['conflicting manager', { manager: 'yarn', version: '9.99.0' }],
+  [
+    'duplicate declarations',
+    [
+      { manager: 'pnpm', version: '9.99.0' },
+      { manager: 'pnpm', version: '9.99.0' },
+    ],
+  ],
+  [
+    'conflicting declarations',
+    [
+      { manager: 'pnpm', version: '9.99.0' },
+      { manager: 'pnpm', version: '8.0.0' },
+    ],
+  ],
 ])(
   'AC-1 rejects %s before running checks',
   async (_label, declaration) => {

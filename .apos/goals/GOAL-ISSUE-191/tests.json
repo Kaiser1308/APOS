@@ -12,7 +12,9 @@
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects conflicting manager before running checks",
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 missing frozen pnpm lock is rejected before checks",
       "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 absent pnpm does not bootstrap a manager or run checks",
-      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 script-dependent artifacts remain absent and fail the check"
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 script-dependent artifacts remain absent and fail the check",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects duplicate declarations before running checks",
+      "src/e2e/issue-191-preparation.acceptance.test.ts::AC-1 rejects conflicting declarations before running checks"
     ]
   },
   {

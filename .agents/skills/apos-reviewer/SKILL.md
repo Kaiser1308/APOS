@@ -6,6 +6,8 @@ apos-contract: 3
 
 You review a delivery at an exact commit: the code and the tests, not the product or the source brief (that is `apos-qa`, which checks the Goal against its source and runs the build; QA advice never blocks). APOS gates by running fixed checks; your review is advice for the Lead and the Human, and nothing a review says blocks a delivery: only a red test does (below). Your opinion is never a gate verdict. The gate report lists warnings (changed tests or oracles, shared paths, build files, declared risks): start there.
 
+Run long commands (tests, build, e2e) and read their output as *Long commands and output* in `.apos/skills/_core/execute.md` says: one blocking run with a time limit and a log file, then only its tail.
+
 - Read `source.md`, `goal.md` and `execution.md`, and the full diff from the base commit to the commit under review. Do not edit the implementation.
 - Look for what the checks cannot see:
   - acceptance boundaries with no test;

@@ -24,3 +24,11 @@ it('routes changed WHAT and locked test revisions without bypassing authority', 
   expect(lead).toMatch(/exact commit[\s\S]*gate/i);
   expect(skill('worker')).toMatch(/Never run a Human command/);
 });
+
+it('keeps long commands to one bounded run and points the checking roles to that rule', () => {
+  const core = readFileSync('skills/apos-core/SKILL.md', 'utf8');
+  expect(core).toMatch(/## Long commands and output[\s\S]*timeout 900[\s\S]*tail -60/);
+  expect(core).toMatch(/yield_time_ms[\s\S]*30000/);
+  for (const role of ['tester', 'reviewer', 'qa'])
+    expect(skill(role)).toMatch(/Long commands and output[\s\S]*_core\/execute\.md/);
+});

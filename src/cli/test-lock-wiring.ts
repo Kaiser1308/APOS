@@ -25,6 +25,7 @@ export const runnerFor = (ctx: CliContext, journal: ProjectJournal, goalId: stri
     artifactRoot: join(gate?.artifactRoot ?? journal.artifactRoot(), goalId, dir),
     workspaces: gate?.workspaces,
     executor: gate?.executor,
+    dependencyPreparation: pinnedSetupOf(ctx, journal, journal.getGoal(goalId)?.setupVersion)?.dependencyPreparation,
   });
 };
 

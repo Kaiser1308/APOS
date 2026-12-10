@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { LayerSpec } from '../domain/project-setup.js';
+import type { DependencyPreparation, LayerSpec } from '../domain/project-setup.js';
 import type { ParsedReport, TestOutcome } from '../domain/results/index.js';
 import { GitWorktreeFactory, type Workspace, type WorkspaceFactory } from './gate-workspace.js';
 import { readToolReport } from './report-files.js';
@@ -18,6 +18,7 @@ export type RunnerDeps = {
   workspaces?: WorkspaceFactory;
   executor?: CommandExecutor;
   timeoutMs?: number;
+  dependencyPreparation?: DependencyPreparation;
 };
 
 const NOT_FOUND = /command not found|is not recognized as an internal or external command|: not found$/im;
@@ -38,6 +39,7 @@ function quoteAt(command: string, end: number): 'single' | 'double' | undefined 
 }
 /** Why a command did not run at all (timed out, never exited, not installed), or undefined when it ran. */
 export const notRunnable = (result: ExecResult): string | undefined => {
+  if (result.output.startsWith('[apos] dependency preparation failed:')) return result.output;
   if (result.output.startsWith('[apos] unsafe template:')) return result.output;
   if (result.timedOut) return 'timed out';
   if (result.exitCode === null) return 'did not exit';
@@ -91,6 +93,7 @@ export class ToolRunner {
   private readonly workspaces: WorkspaceFactory;
   private readonly timeoutMs: number;
   private readonly artifactRoot: string;
+  private readonly dependencyPreparation?: DependencyPreparation;
 
   constructor(
     private readonly repo: string,
@@ -101,6 +104,7 @@ export class ToolRunner {
     this.workspaces = deps.workspaces ?? new GitWorktreeFactory({ executor: this.executor });
     this.timeoutMs = deps.timeoutMs ?? 600_000;
     this.artifactRoot = deps.artifactRoot;
+    this.dependencyPreparation = deps.dependencyPreparation;
   }
 
   /** One command of `tool` (its own, or a filled-in `runOne`) at `commit`, in the part's `root`. */
@@ -139,8 +143,9 @@ export class ToolRunner {
       })
     )
       return { runId, exec: { exitCode: null, timedOut: false, output: '[apos] unsafe template: quote {changed}' } };
-    const workspace = prepared ?? this.workspaces.checkout(this.repo, commit);
+    const workspace = prepared ?? this.workspaces.checkout(this.repo, commit, this.dependencyPreparation);
     try {
+      if (workspace.preparationFailure) return { runId, exec: workspace.preparationFailure };
       const dir = join(this.artifactRoot, 'runs', runId);
       mkdirSync(dir, { recursive: true });
       const tempReport = join(dir, 'report').replaceAll('\\', '/');
@@ -216,7 +221,7 @@ export class ToolRunner {
     const context = eligible ? this.executor.executionContext?.({}) : undefined;
     // Prepared dependencies are part of what a sample saw, so an eligible read checks out first and identifies the
     // tree it received before any tool runs in it. Unattested preparation means an independent run in this checkout.
-    const workspace = context ? this.workspaces.checkout(this.repo, commit) : undefined;
+    const workspace = context ? this.workspaces.checkout(this.repo, commit, this.dependencyPreparation) : undefined;
     try {
       return this.obtain(commit, part, layer, root, tool, request, context, workspace);
     } finally {

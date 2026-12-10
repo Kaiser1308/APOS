@@ -99,6 +99,13 @@ const triggerSchema = z.object({
 });
 
 const setupBase = z.object({
+  dependencyPreparation: z
+    .object({
+      manager: z.literal('pnpm'),
+      version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'pnpm version must be exact'),
+    })
+    .strict()
+    .optional(),
   parts: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'part names are lowercase words'), partSchema),
   system: layers.optional(),
   floor: z.partialRecord(z.enum(STAGES), z.array(layerId)).optional(),
@@ -146,6 +153,7 @@ const setupV3 = setupBase
   .extend({ schemaVersion: z.literal(3), riskPolicy: riskPolicySchema })
   .superRefine(refineSetup)
   .superRefine(validateRiskPolicy);
+export type DependencyPreparation = { manager: 'pnpm'; version: string };
 export type ProjectSetup = z.infer<typeof setupV2> | z.infer<typeof setupV3>;
 
 export type ParsedSetup =

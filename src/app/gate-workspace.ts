@@ -20,7 +20,9 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { assertGitRoot } from '../store/project-history.js';
 import { UserError } from '../domain/errors.js';
-import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
+import { ShellExecutor, type CommandExecutor, type ExecResult } from './shell-executor.js';
+import type { DependencyPreparation } from '../domain/project-setup.js';
+import { preparePnpm } from './dependency-preparation.js';
 import { copiedDependencies } from './dependency-fingerprint.js';
 
 export interface Workspace {
@@ -29,6 +31,7 @@ export interface Workspace {
   readonly preparation?: string;
   /** Preparation read mutable inputs outside the commit (copied modules or ran npm ci). */
   readonly externalPreparation?: boolean;
+  readonly preparationFailure?: ExecResult;
   /**
    * Identity of the externally prepared dependencies this checkout received, computed on first call and before any
    * tool runs in it. Undefined when the preparation cannot be attested (npm ci, or the tree could not be read).
@@ -37,7 +40,7 @@ export interface Workspace {
   dispose(): void;
 }
 export interface WorkspaceFactory {
-  checkout(repoPath: string, commit: string): Workspace;
+  checkout(repoPath: string, commit: string, preparation?: DependencyPreparation): Workspace;
 }
 
 export type WorktreeOptions = {
@@ -49,7 +52,12 @@ export type WorktreeOptions = {
 const INSTALL_COMMAND = 'npm ci --no-audit --no-fund';
 const DEFAULT_INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-type Preparation = { note?: string; external?: boolean; copiedLockSha256?: string };
+type Preparation = {
+  note?: string;
+  external?: boolean;
+  copiedLockSha256?: string;
+  failure?: ExecResult;
+};
 
 function isDirectory(path: string): boolean {
   try {
@@ -307,7 +315,7 @@ export class GitWorktreeFactory implements WorkspaceFactory {
     this.installTimeoutMs = options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS;
   }
 
-  checkout(repoPath: string, commit: string): Workspace {
+  checkout(repoPath: string, commit: string, preparation?: DependencyPreparation): Workspace {
     const repo = assertGitRoot(repoPath);
     const full = execFileSync(
       'git',
@@ -342,12 +350,15 @@ export class GitWorktreeFactory implements WorkspaceFactory {
       throw new Error(`Gate workspace is at ${head}, expected ${full}`);
     }
     try {
-      const prepared = prepareDependencies(repo, path, this.executor, this.installTimeoutMs);
+      const prepared: Preparation = preparation
+        ? preparePnpm(path, preparation, this.executor, this.installTimeoutMs)
+        : prepareDependencies(repo, path, this.executor, this.installTimeoutMs);
       const lock = prepared.copiedLockSha256;
       let dependencies: { value: string | undefined } | undefined;
       return {
         path,
         preparation: prepared.note,
+        ...(prepared.failure ? { preparationFailure: prepared.failure } : {}),
         externalPreparation: prepared.external,
         dispose,
         ...(lock && {

@@ -1,6 +1,12 @@
+import { loadPinnedSetup } from './pinned-setup.js';
+import { yamlCodec } from '../domain/setup-codec.js';
+import type { SetupHistory } from '../domain/setup-history.js';
+import type { GoalRepository } from '../ports/goal-repository.js';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import type { DependencyPreparation } from '../domain/project-setup.js';
 import type { CommandCheck } from '../domain/contracts.js';
 import { evaluateCommandCheck, extractFailures, type CheckResult, type CheckRun } from '../domain/gate.js';
 import { reportFailures } from '../domain/results/failures.js';
@@ -13,6 +19,8 @@ export class GateCommandRunner {
   constructor(
     private readonly executor: CommandExecutor,
     private readonly workspaces: WorkspaceFactory,
+    private readonly preparation?: DependencyPreparation,
+    private readonly failureLogRoot?: string,
   ) {}
 
   /** A new failure must reproduce on a fresh rerun; disagreement leaves the result unverifiable. */
@@ -64,15 +72,19 @@ export class GateCommandRunner {
   ): CheckRun[] {
     const runs: CheckRun[] = [];
     for (let n = 1; n <= check.runs; n++) {
-      const workspace = this.workspaces.checkout(repoPath, commit);
+      const workspace = this.workspaces.checkout(repoPath, commit, this.preparation);
       try {
         const tempReport = join(artifacts, `${check.id}-${role}-${n}.report`).replaceAll('\\', '/');
         const command = check.command.replaceAll('{report}', tempReport);
         const started = performance.now();
-        const result = this.executor.run(command, workspace.path, check.env, check.timeoutMs);
+        const result =
+          workspace.preparationFailure ?? this.executor.run(command, workspace.path, check.env, check.timeoutMs);
         const durationMs = Math.round(performance.now() - started);
         const log = `$ ${command}\n# commit ${commit} (${role} run ${n}), shell ${this.executor.shell}\n${workspace.preparation ? `${workspace.preparation}\n` : ''}${result.output}\n# exit ${result.exitCode}${result.timedOut ? ` (timed out: timeoutMs ${check.timeoutMs}, ran ${durationMs}ms)` : ''}\n`;
-        const logRef = join(artifacts, `${check.id}-${role}-${n}.log`);
+        const logDir =
+          workspace.preparationFailure && this.failureLogRoot ? join(this.failureLogRoot, randomUUID()) : artifacts;
+        mkdirSync(logDir, { recursive: true });
+        const logRef = join(logDir, `${check.id}-${role}-${n}.log`);
         writeFileSync(logRef, log);
         runs.push({
           commit,
@@ -82,6 +94,7 @@ export class GateCommandRunner {
           logRef,
           logSha256: createHash('sha256').update(log).digest('hex'),
           ...this.failuresOf(check, result.output, workspace.path, tempReport),
+          ...(workspace.preparationFailure ? { reportProblem: workspace.preparationFailure.output } : {}),
         });
       } finally {
         workspace.dispose();
@@ -113,4 +126,21 @@ export class GateCommandRunner {
           ...(report.kind === 'tests' || report.kind === 'findings' ? { reportKind: report.kind } : {}),
         };
   }
+}
+
+/** Resolve the Goal's immutable setup before creating command workspaces. */
+export function gateCommandRunner(
+  store: GoalRepository,
+  repo: string,
+  version: number | undefined,
+  goalId: string,
+  executor: CommandExecutor,
+  workspaces: WorkspaceFactory,
+): GateCommandRunner {
+  const journal = store as GoalRepository & { setupHistory?: () => SetupHistory };
+  const preparation = journal.setupHistory
+    ? loadPinnedSetup(repo, journal.setupHistory(), version, yamlCodec)?.dependencyPreparation
+    : undefined;
+  const root = store.artifactRoot?.();
+  return new GateCommandRunner(executor, workspaces, preparation, root ? join(root, goalId) : undefined);
 }

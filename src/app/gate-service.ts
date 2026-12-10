@@ -1,5 +1,5 @@
 import { riskExecutionIdentity } from '../domain/risk-evidence.js';
-import { GateCommandRunner } from './gate-command-runner.js';
+import { gateCommandRunner } from './gate-command-runner.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,7 +22,7 @@ import type { GoalRepository } from '../ports/goal-repository.js';
 import type { CommitInspector } from '../ports/commit-inspector.js';
 import { untrustedProtectedFiles } from './protected-milestones.js';
 import { ShellExecutor, type CommandExecutor } from './shell-executor.js';
-import { GitWorktreeFactory } from './gate-workspace.js';
+import { GitWorktreeFactory, type WorkspaceFactory } from './gate-workspace.js';
 import { packageAssurance } from './package-assurance.js';
 import { GateSamples, type Sample } from './gate-samples.js';
 import { committedSourceDigest, firstParent } from './git-files.js';
@@ -49,7 +49,7 @@ import type { GateOptions } from './gate-options.js';
 export type { GateOptions } from './gate-options.js';
 export class GateService {
   private readonly inspector: CommitInspector;
-  private readonly commands: GateCommandRunner;
+  private readonly workspaces: WorkspaceFactory;
   private readonly executor: CommandExecutor;
   private readonly artifactRoot: string;
   private readonly digest: (repoPath: string, goalId: string) => string | undefined;
@@ -62,10 +62,7 @@ export class GateService {
   ) {
     this.inspector = options.inspector ?? new GitCommitInspector();
     this.executor = options.executor ?? new ShellExecutor();
-    this.commands = new GateCommandRunner(
-      this.executor,
-      options.workspaces ?? new GitWorktreeFactory({ executor: this.executor }),
-    );
+    this.workspaces = options.workspaces ?? new GitWorktreeFactory({ executor: this.executor });
     this.artifactRoot =
       options.artifactRoot ??
       process.env.APOS_ARTIFACTS ??
@@ -80,7 +77,9 @@ export class GateService {
     this.assurance = options.assurance;
     this.historical = options.historical;
   }
-  /** Reruns the Goal's checks on the merge commit, against the target head the merge was made on. */
+  private commandsFor(repo: string, goalId: string, version: number | undefined) {
+    return gateCommandRunner(this.store, repo, version, goalId, this.executor, this.workspaces);
+  }
   runPostMerge(goalId: string, repoPath: string): GateReport {
     const events = this.store.events(goalId);
     const state = this.store.getGoal(goalId);
@@ -137,13 +136,14 @@ export class GateService {
     const wanted = new Set(item.spec.acceptance.flatMap(criterion => criterion.checkIds ?? []));
     const artifacts = join(this.artifactRoot, goalId, `${packageId}-${randomUUID()}`);
     mkdirSync(artifacts, { recursive: true });
+    const commands = this.commandsFor(repoPath, goalId, state.setupVersion);
     const checks: CheckResult[] = state.spec.checks
       .filter(check => wanted.has(check.id))
       .map(check => {
         if (check.kind === 'manual') return evaluateManualCheck(check, head, state.manualConfirmations ?? []);
         const baseRuns =
-          check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, base, 'base', artifacts) : [];
-        return this.commands.evaluate(check, repoPath, head, baseRuns, artifacts);
+          check.expect === 'no-new-failures' ? commands.runMany(check, repoPath, base, 'base', artifacts) : [];
+        return commands.evaluate(check, repoPath, head, baseRuns, artifacts);
       });
     const missingDependencies = item.spec.dependencies.filter(dep => {
       const commit = state.packages?.[dep]?.gate?.deliveryCommit;
@@ -292,12 +292,13 @@ export class GateService {
           executionIdentity: riskExecutionIdentity(state.proposal ?? { id: 'unknown', version: 0 }),
         })
       : undefined;
+    const commands = this.commandsFor(repoPath, goalId, state.setupVersion);
     const checks: CheckResult[] = requiredChecks(state.spec).map(check => {
       if (check.kind === 'manual')
         return evaluateManualCheck(check, input.deliveryCommit, state.manualConfirmations ?? []);
       const base =
-        check.expect === 'no-new-failures' ? this.commands.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
-      return this.commands.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
+        check.expect === 'no-new-failures' ? commands.runMany(check, repoPath, baseCommit, 'base', artifacts) : [];
+      return commands.evaluate(check, repoPath, input.deliveryCommit, base, artifacts);
     });
     const guard =
       phase === 'delivery'

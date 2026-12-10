@@ -66,6 +66,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     workspaces,
     executor,
     timeoutMs,
+    dependencyPreparation: parsed.setup.dependencyPreparation,
   });
   // A tool that takes `{changed}` is proved on one source file of the part: enough to see that it runs and reports.
   const sample = (part: string, root: string): string[] => {

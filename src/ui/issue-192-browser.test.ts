@@ -367,6 +367,8 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
     expect(region.text).toMatch(/(unknown|không xác định)/i);
     expect(region.text).toMatch(/(as of|asof|tính đến|mốc)/i);
     expect(region.text).toMatch(/(03:51|10:51)/);
+    expect(region.text).toMatch(/2026/);
+    expect(region.text).toMatch(/(?:2026[\/.-]12[\/.-]10|10[\/.-]12[\/.-]2026|12[\/.-]10[\/.-]2026)/);
     expect(region.text).toMatch(/(selection|selected|period|kỳ|chọn)/i);
     expect(region.text).toContain('WP-01');
     expect(region.text).toContain('WP-02');
@@ -420,6 +422,7 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     expect(failed.text).toMatch(/(unavailable|không khả dụng)/i);
     expect(failed.text).not.toMatch(/\b(581|37|23)\b/);
     expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
+    expect(failed.text).not.toMatch(/(?:recorded|chờ|waiting|goal|package)[^\n]{0,30}(?:^|\s)0(?:\s|$)/i);
     expect(await browser.evaluate(`document.body.innerText.includes('GOAL-001')`)).toBe(true);
   } finally {
     browser.close();

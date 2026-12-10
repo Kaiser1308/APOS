@@ -47,3 +47,50 @@ it('AC-8 preserves ask policy when the wall clock exceeds the budget without wai
     'blocked',
   );
 });
+
+it('AC-8 stop policy refuses an over-budget submission without a blocker', () => {
+  const p = executingProject();
+  p.setSelectedAt('2026-11-07T00:00:00.000Z', 240, 'stop');
+  p.setNow('2026-11-07T04:00:30.000Z');
+  const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
+  expect(submit.status).toBe(1);
+  expect(submit.stderr).toMatch(/time budget exhausted.*policy is stop/i);
+  const list = p.run('goal', 'list', '--json');
+  expect(JSON.parse(list.stdout)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
+  );
+  const events = p.run('events', '--since', '0', '--initialize', '--json');
+  expect(events.status, events.stderr).toBe(0);
+  expect(JSON.parse(events.stdout).events.map((item: { event: { type: string } }) => item.event.type)).not.toContain(
+    'blocked',
+  );
+});
+
+it('AC-8 exactly the budget and below half-minute do not block on time', () => {
+  for (const now of ['2026-11-07T04:00:00.000Z', '2026-11-07T04:00:29.000Z']) {
+    const p = executingProject();
+    p.setNow(now);
+    const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
+    expect(submit.stderr).not.toMatch(/time budget exhausted/i);
+    const list = p.run('goal', 'list', '--json');
+    expect(JSON.parse(list.stdout)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
+    );
+  }
+}, 120_000);
+
+it('AC-9 preserves HTTP detail and snapshot on old history', async () => {
+  const p = selectedProject();
+  const server = await p.ui();
+  try {
+    const detail = await fetch(`${server.url}/api/goals/GOAL-001`);
+    expect(detail.status).toBe(200);
+    const body = await detail.json();
+    expect(JSON.stringify(body)).toContain('GOAL-001');
+    const snapshot = await fetch(`${server.url}/api/snapshot`);
+    expect(snapshot.status).toBe(200);
+    expect(JSON.stringify(await snapshot.json())).toContain('GOAL-001');
+  } finally {
+    server.child.kill();
+  }
+});

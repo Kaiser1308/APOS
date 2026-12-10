@@ -70,6 +70,19 @@ export function selectedProject() {
   mkdirSync(join(home, 'sources', 'GOAL-001'), { recursive: true });
   writeFileSync(join(home, 'events', 'GOAL-001.jsonl'), history);
   writeFileSync(join(home, 'sources', 'GOAL-001', 'v1.md'), source);
+  const runAsync = (...args: string[]) =>
+    new Promise<{ status: number | null; stderr: string }>((accept, reject) => {
+      const child = spawn(process.execPath, [bin!, '--repo', repo, ...args], {
+        env: env(),
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', data => {
+        stderr += String(data);
+      });
+      child.on('error', reject);
+      child.on('close', status => accept({ status, stderr }));
+    });
   const old = (...args: string[]) => {
     if (!oldBin) throw new Error('buildOldCli must run first');
     return spawnSync(process.execPath, [oldBin, '--repo', repo, ...args], { encoding: 'utf8', env: env() });
@@ -77,7 +90,7 @@ export function selectedProject() {
   const setNow = (at: string) => {
     now = at;
   };
-  const setSelectedAt = (at: string, maxWallMinutes = 240) => {
+  const setSelectedAt = (at: string, maxWallMinutes = 240, overrun: 'ask' | 'stop' = 'ask') => {
     const file = join(home, 'events', 'GOAL-001.jsonl');
     const events = readFileSync(file, 'utf8')
       .trim()
@@ -85,7 +98,10 @@ export function selectedProject() {
       .map(line => JSON.parse(line).event);
     for (const event of events) {
       if (event.type === 'goal-selected') event.at = at;
-      if (event.type === 'goal-approved') event.data.appetite.maxWallMinutes = maxWallMinutes;
+      if (event.type === 'goal-approved') {
+        event.data.appetite.maxWallMinutes = maxWallMinutes;
+        event.data.appetite.overrun = overrun;
+      }
     }
     let previous = '0'.repeat(64);
     let output = '';
@@ -130,7 +146,7 @@ export function selectedProject() {
         reject(new Error(`UI exited ${code}`));
       });
     });
-  return { repo, home, run, old, setNow, setSelectedAt, addEvents, ui };
+  return { repo, home, run, runAsync, old, setNow, setSelectedAt, addEvents, ui };
 }
 export const waitId = '00000000-0000-4000-8000-000000000192';
 export const startArgs = [
@@ -178,4 +194,51 @@ export function executingProject() {
     { id: 'EV-192-5', goalId: 'GOAL-001', type: 'proposal-approved', at },
   ]);
   return { ...p, base };
+}
+
+export function multiProject() {
+  const p = selectedProject();
+  const base = execFileSync('git', ['-C', p.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const at = '2026-11-07T00:00:00.000Z';
+  const packageSpec = (id: string) => ({
+    id,
+    goalId: 'GOAL-001',
+    goalVersion: 1,
+    version: 1,
+    owner: 'worker-a',
+    outcome: 'QR intake works',
+    scope: ['scanner'],
+    exclusions: ['reports'],
+    dependencies: [],
+    interfaces: ['checkIn(token) -> result@v1'],
+    acceptance: [{ id: 'WP-AC-1', text: 'valid token checks in', goalAcceptanceId: 'AC-1' }],
+    integration: 'Lead runs check-in flow',
+  });
+  p.addEvents([
+    {
+      id: 'EV-192-PROP',
+      goalId: 'GOAL-001',
+      type: 'proposal-drafted',
+      at,
+      data: {
+        id: 'EXEC-001',
+        version: 1,
+        goalId: 'GOAL-001',
+        goalVersion: 1,
+        mode: 'multi-wp',
+        approach: 'reuse API',
+        risks: [],
+        sharedPaths: [],
+        splitRationale: 'scanner and history change separate modules',
+        estimatedCost: { wallMinutes: 60 },
+        acceptanceMapping: [{ acceptanceId: 'AC-1', verification: 'test' }],
+        verificationStrategy: 'integration test',
+        baseCommit: base,
+      },
+    },
+    { id: 'EV-192-PKG-A', goalId: 'GOAL-001', type: 'package-added', at, data: packageSpec('WP-01') },
+    { id: 'EV-192-PKG-B', goalId: 'GOAL-001', type: 'package-added', at, data: packageSpec('WP-02') },
+    { id: 'EV-192-APPROVE', goalId: 'GOAL-001', type: 'proposal-approved', at },
+  ]);
+  return { ...p, base, packageSpec };
 }

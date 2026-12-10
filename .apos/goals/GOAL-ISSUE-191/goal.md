@@ -1,6 +1,6 @@
 # GOAL-ISSUE-191 v2: A project can declare pinned pnpm workspace preparation once in its approved setup and run isolated gate checks without duplicating installation commands.
 
-Status: approved
+Status: testing
 
 ```json
 {

@@ -387,7 +387,7 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
       const root = document.createElement('div');
       root.innerHTML = ${JSON.stringify(region.html)};
       const texts = [root, ...root.querySelectorAll('*')].map(node => node.textContent || '');
-      const has = (id, other, amount, status) => texts.some(text => text.includes(id) && !text.includes(other) && new RegExp('\\b' + amount + '\\b').test(text) && status.test(text));
+      const has = (id, other, amount, status) => texts.some(text => text.includes(id) && !text.includes(other) && new RegExp('(^|[^0-9])' + amount + '([^0-9]|$)').test(text) && status.test(text));
       return [has('WP-01', 'WP-02', 37, /(open|đang chờ|đang mở)/i), has('WP-02', 'WP-01', 23, /(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i)];
     })()`);
     expect(associations).toEqual([true, true]);

@@ -3,7 +3,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildCli, cleanup, multiProject, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
-import { browserExecutable, openBrowser, panelFactsMatch } from '../e2e/issue-192-browser.test-support.js';
+import {
+  asOfSemanticMatch,
+  browserExecutable,
+  openBrowser,
+  panelFactsMatch,
+} from '../e2e/issue-192-browser.test-support.js';
 
 beforeAll(buildCli, 120_000);
 afterAll(cleanup);
@@ -461,38 +466,8 @@ for (const [locale, zone] of [
       expect(times, 'asOf text is exposed by its own accessible time node').toHaveLength(1);
       const time = times[0]!;
       expect(new Date(time.datetime).toISOString()).toBe(renderedWaitSnapshot.asOf);
-      const options: Intl.DateTimeFormatOptions = {
-        timeZone: zone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      };
-      const expected = Object.fromEntries(
-        new Intl.DateTimeFormat(locale, options)
-          .formatToParts(new Date(renderedWaitSnapshot.asOf))
-          .map(part => [part.type, part.value]),
-      );
-      const semanticMatch = (candidate: typeof time) => {
-        if (
-          !candidate.visible ||
-          !candidate.accessible ||
-          !candidate.label ||
-          new Date(candidate.datetime).toISOString() !== renderedWaitSnapshot.asOf
-        )
-          return false;
-        for (const key of ['year', 'month', 'day', 'hour', 'minute']) {
-          if (!candidate.parts[key] || Number(candidate.parts[key]) !== Number(expected[key])) return false;
-        }
-        const zoneText = (candidate.parts.zone ?? '').replace(/\s/g, '').toUpperCase();
-        const validZone =
-          zone === 'UTC'
-            ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
-            : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText);
-        return validZone && (candidate.parts.second === undefined || Number(candidate.parts.second) === 0);
-      };
+      const semanticMatch = (candidate: typeof time) =>
+        asOfSemanticMatch(candidate, renderedWaitSnapshot.asOf, locale, zone);
       expect(semanticMatch(time), 'visible time components and same-node accessible value represent the snapshot').toBe(
         true,
       );
@@ -503,29 +478,22 @@ for (const [locale, zone] of [
         ['day', '12'],
         ['month', '10'],
       ] as const) {
-        const changed = await browser.evaluate(
-          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); if (!node) return false; node.dataset.probeOriginal = node.textContent; node.textContent = '${wrong}'; return true; })()`,
-        );
-        expect(changed).toBe(true);
-        const altered = (await browser.regionFacts()).times.find(t => t.label);
+        const original = time.parts[part];
+        expect(original).toBeTruthy();
+        expect(await browser.changeTime(time.backendNodeId, 'part', part, wrong)).toBe(true);
+        const altered = (await browser.regionFacts()).times.find(t => t.backendNodeId === time.backendNodeId);
         expect(altered && semanticMatch(altered), `${part} control rejects wrong visible value`).toBe(false);
-        await browser.evaluate(
-          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); node.textContent = node.dataset.probeOriginal; delete node.dataset.probeOriginal; })()`,
-        );
+        expect(await browser.changeTime(time.backendNodeId, 'part', part, original!)).toBe(true);
       }
-      const changedInstant = await browser.evaluate(
-        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); if (!node) return false; node.dataset.probeOriginal = node.getAttribute('datetime'); node.setAttribute('datetime', '2026-12-10T02:51:00.000Z'); return true; })()`,
-      );
-      expect(changedInstant).toBe(true);
-      const wrongInstant = (await browser.regionFacts()).times.find(t => t.label);
+      expect(await browser.changeTime(time.backendNodeId, 'datetime', '', '2026-12-10T02:51:00.000Z')).toBe(true);
+      const wrongInstant = (await browser.regionFacts()).times.find(t => t.backendNodeId === time.backendNodeId);
       expect(
         wrongInstant && semanticMatch(wrongInstant),
         'wrong asOf instant is rejected even if an interval is correct',
       ).toBe(false);
-      await browser.evaluate(
-        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); node.setAttribute('datetime', node.dataset.probeOriginal); delete node.dataset.probeOriginal; node.removeAttribute('aria-labelledby'); node.setAttribute('aria-label', 'As of'); })()`,
-      );
-      const hiddenValue = (await browser.regionFacts()).times.find(t => t.label);
+      expect(await browser.changeTime(time.backendNodeId, 'datetime', '', time.datetime)).toBe(true);
+      expect(await browser.changeTime(time.backendNodeId, 'label', '', 'As of')).toBe(true);
+      const hiddenValue = (await browser.regionFacts()).times.find(t => t.backendNodeId === time.backendNodeId);
       expect(hiddenValue && semanticMatch(hiddenValue), 'label-only accessibility hides the value').toBe(false);
     } finally {
       browser.close();

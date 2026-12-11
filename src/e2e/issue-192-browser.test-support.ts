@@ -174,6 +174,7 @@ export async function openBrowser(chrome: string, url: string) {
       visible: boolean;
       accessible: boolean;
       parts: Record<string, string>;
+      backendNodeId: number;
     }[] = [];
     for (const nodeId of found.nodeIds) {
       const described = (await command('DOM.describeNode', { nodeId })) as { node: { backendNodeId: number } };
@@ -186,9 +187,29 @@ export async function openBrowser(chrome: string, url: string) {
       };
       const own = `${ax.nodes[0]?.name?.value ?? ''} ${ax.nodes[0]?.description?.value ?? ''}`.trim();
       const label = /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(own) ? own : null;
-      times.push({ ...value, label, accessible: Boolean(value.text.trim()) && own.includes(value.text.trim()) });
+      times.push({
+        ...value,
+        label,
+        accessible: Boolean(value.text.trim()) && own.includes(value.text.trim()),
+        backendNodeId: described.node.backendNodeId,
+      });
     }
     return { groups, times };
+  };
+  const changeTime = async (
+    backendNodeId: number,
+    action: 'part' | 'datetime' | 'label',
+    key: string,
+    value: string,
+  ) => {
+    const resolved = (await command('DOM.resolveNode', { backendNodeId })) as { object: { objectId: string } };
+    const response = (await command('Runtime.callFunctionOn', {
+      objectId: resolved.object.objectId,
+      functionDeclaration: `function(action,key,value){if(action==='part'){const node=this.querySelector('[data-asof-part="'+key+'"]');if(!node)return false;node.textContent=value;return true}if(action==='datetime'){this.setAttribute('datetime',value);return true}this.removeAttribute('aria-labelledby');this.setAttribute('aria-label',value);return true}`,
+      arguments: [{ value: action }, { value: key }, { value }],
+      returnByValue: true,
+    })) as { result: { value: boolean } };
+    return response.result.value;
   };
   await command('Page.enable');
   await command('Page.navigate', { url });
@@ -199,6 +220,7 @@ export async function openBrowser(chrome: string, url: string) {
     until,
     region,
     regionFacts,
+    changeTime,
     close() {
       socket.close();
       child.kill();
@@ -245,4 +267,86 @@ export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boo
       new Date(item.datetime).toISOString() === expectedInstant,
   );
   return scopes && asOf.length === 1 && times.length === 1;
+}
+
+export function asOfSemanticMatch(
+  candidate: {
+    visible: boolean;
+    accessible: boolean;
+    label: string | null;
+    datetime: string;
+    text: string;
+    parts: Record<string, string>;
+  },
+  instant: string,
+  locale: string,
+  zone: string,
+): boolean {
+  const date = new Date(instant);
+  if (
+    !candidate.visible ||
+    !candidate.accessible ||
+    !candidate.label ||
+    !Number.isFinite(Date.parse(candidate.datetime)) ||
+    new Date(candidate.datetime).getTime() !== date.getTime()
+  )
+    return false;
+  const parts = (options: Intl.DateTimeFormatOptions, value = date) =>
+    Object.fromEntries(
+      new Intl.DateTimeFormat(locale, { timeZone: zone, ...options })
+        .formatToParts(value)
+        .map(part => [part.type, part.value]),
+    );
+  const expected = parts({
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+  });
+  const digits = new Map<string, string>();
+  for (const system of Intl.supportedValuesOf('numberingSystem')) {
+    const format = new Intl.NumberFormat(locale, { numberingSystem: system, useGrouping: false });
+    for (let digit = 0; digit < 10; digit++) {
+      const glyph = format.format(digit);
+      if ([...glyph].length === 1) digits.set(glyph, String(digit));
+    }
+  }
+  const numeric = (text: string | undefined) =>
+    text?.trim() ? Number([...text].map(char => digits.get(char) ?? char).join('')) : Number.NaN;
+  for (const key of ['year', 'day', 'minute'])
+    if (!candidate.parts[key] || numeric(candidate.parts[key]) !== numeric(expected[key])) return false;
+  const month = candidate.parts.month?.trim().toLocaleLowerCase(locale);
+  const months = ['numeric', '2-digit', 'short', 'long'].map(style =>
+    parts({ month: style as 'numeric' | '2-digit' | 'short' | 'long' })
+      .month?.trim()
+      .toLocaleLowerCase(locale),
+  );
+  if (!month || (!months.includes(month) && numeric(month) !== numeric(expected.month))) return false;
+  const twelve = parts({ hour: 'numeric', hour12: true });
+  const opposite = parts({ hour: 'numeric', hour12: true }, new Date(date.getTime() + 12 * 3600_000));
+  const hasPeriod = (period: string | undefined) =>
+    Boolean(period && candidate.text.toLocaleLowerCase(locale).includes(period.trim().toLocaleLowerCase(locale)));
+  const matchingPeriod = hasPeriod(twelve.dayPeriod);
+  const wrongPeriod = hasPeriod(opposite.dayPeriod) && opposite.dayPeriod !== twelve.dayPeriod;
+  const hour = numeric(candidate.parts.hour);
+  if (wrongPeriod || !(matchingPeriod ? hour === numeric(twelve.hour) : hour === numeric(expected.hour))) return false;
+  const zoneText = [...(candidate.parts.zone ?? '')]
+    .map(char => digits.get(char) ?? char)
+    .join('')
+    .replace(/\s/g, '')
+    .toUpperCase();
+  const names = ['short', 'long', 'shortOffset', 'longOffset', 'shortGeneric', 'longGeneric'].map(style =>
+    (parts({ timeZoneName: style as Intl.DateTimeFormatOptions['timeZoneName'] }).timeZoneName ?? '')
+      .replace(/\s/g, '')
+      .toUpperCase(),
+  );
+  const goodZone =
+    Boolean(zoneText) &&
+    (names.includes(zoneText) ||
+      (zone === 'UTC'
+        ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
+        : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText)));
+  return goodZone && (candidate.parts.second === undefined || numeric(candidate.parts.second) === date.getUTCSeconds());
 }

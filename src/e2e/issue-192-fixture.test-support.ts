@@ -23,8 +23,8 @@ function temp(prefix: string): string {
 }
 export function buildCli(): void {
   const root = temp('apos-192-build-');
-  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir');
-  symlinkSync(resolve('skills'), join(root, 'skills'), 'dir');
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  symlinkSync(resolve('skills'), join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir');
   writeFileSync(join(root, 'package.json'), '{"type":"module","version":"0.0.0"}');
   execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '--outDir', join(root, 'dist')], {
     timeout: 120_000,
@@ -37,7 +37,7 @@ export function buildOldCli(): void {
     maxBuffer: 100 * 1024 * 1024,
   });
   execFileSync('tar', ['-x', '-C', root], { input: archive });
-  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir');
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '-p', root], { timeout: 120_000 });
   oldBin = join(root, 'dist', 'cli.js');
 }
@@ -57,10 +57,13 @@ export function selectedProject() {
     APOS_HOME: root,
     APOS_NOW: now,
     TEST_NOW: now,
-    NODE_OPTIONS: `--require=${preload}`,
+    NODE_OPTIONS: '',
   });
   const run = (...args: string[]) =>
-    spawnSync(process.execPath, [bin!, '--repo', repo, ...args], { encoding: 'utf8', env: env() });
+    spawnSync(process.execPath, ['--require', preload, bin!, '--repo', repo, ...args], {
+      encoding: 'utf8',
+      env: env(),
+    });
   const init = run('init');
   if (init.status !== 0) throw new Error('init failed: ' + init.stderr);
   const read = run('goal', 'list', '--json');
@@ -72,7 +75,7 @@ export function selectedProject() {
   writeFileSync(join(home, 'sources', 'GOAL-001', 'v1.md'), source);
   const runAsync = (...args: string[]) =>
     new Promise<{ status: number | null; stderr: string }>((accept, reject) => {
-      const child = spawn(process.execPath, [bin!, '--repo', repo, ...args], {
+      const child = spawn(process.execPath, ['--require', preload, bin!, '--repo', repo, ...args], {
         env: env(),
         stdio: ['ignore', 'ignore', 'pipe'],
       });
@@ -85,7 +88,31 @@ export function selectedProject() {
     });
   const old = (...args: string[]) => {
     if (!oldBin) throw new Error('buildOldCli must run first');
-    return spawnSync(process.execPath, [oldBin, '--repo', repo, ...args], { encoding: 'utf8', env: env() });
+    return spawnSync(process.execPath, ['--require', preload, oldBin, '--repo', repo, ...args], {
+      encoding: 'utf8',
+      env: env(),
+    });
+  };
+  const injectCrash = (target: string, args: string[]) => {
+    const script = join(root, 'fsync.cjs');
+    const loaded = join(root, 'fsync-loaded');
+    const marker = join(root, 'fsync-marker');
+    rmSync(loaded, { force: true });
+    rmSync(marker, { force: true });
+    writeFileSync(
+      script,
+      `const fs=require('node:fs'),path=require('node:path'),{syncBuiltinESMExports}=require('node:module');fs.writeFileSync(process.env.PROBE_LOADED,'loaded');const o=fs.openSync,c=fs.closeSync,f=fs.fsyncSync,seen=new Set();fs.openSync=function(p,...a){const fd=o.call(this,p,...a);if(typeof p==='string'&&path.resolve(p)===process.env.PROBE_TARGET&&a[0]==='a')seen.add(fd);return fd};fs.closeSync=function(fd,...a){seen.delete(fd);return c.call(this,fd,...a)};fs.fsyncSync=function(fd){const r=f.call(this,fd);if(seen.has(fd)){fs.writeFileSync(process.env.PROBE_MARKER,'synced');process.abort()}return r};syncBuiltinESMExports();`,
+    );
+    const result = spawnSync(
+      process.execPath,
+      ['--require', preload, '--require', script, bin!, '--repo', repo, ...args],
+      {
+        encoding: 'utf8',
+        timeout: 30000,
+        env: { ...env(), PROBE_LOADED: loaded, PROBE_MARKER: marker, PROBE_TARGET: target },
+      },
+    );
+    return { result, loaded, marker };
   };
   const setNow = (at: string) => {
     now = at;
@@ -136,7 +163,7 @@ export function selectedProject() {
   };
   const ui = () =>
     new Promise<{ child: ChildProcess; url: string }>((accept, reject) => {
-      const child = spawn(process.execPath, [bin!, '--repo', repo, 'ui', '--port', '0'], {
+      const child = spawn(process.execPath, ['--require', preload, bin!, '--repo', repo, 'ui', '--port', '0'], {
         env: env(),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -157,7 +184,7 @@ export function selectedProject() {
         reject(new Error(`UI exited ${code}`));
       });
     });
-  return { repo, home, run, runAsync, old, setNow, setSelectedAt, truncateAt, addEvents, ui };
+  return { repo, home, run, runAsync, old, injectCrash, setNow, setSelectedAt, truncateAt, addEvents, ui };
 }
 export const waitId = '00000000-0000-4000-8000-000000000192';
 export const startArgs = [

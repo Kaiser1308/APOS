@@ -3,13 +3,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildCli, cleanup, multiProject, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
-import { openBrowser, panelFactsMatch } from '../e2e/issue-192-browser.test-support.js';
+import { browserExecutable, openBrowser, panelFactsMatch } from '../e2e/issue-192-browser.test-support.js';
 
 beforeAll(buildCli, 120_000);
 afterAll(cleanup);
 
 it('AC-5 shows the wait coverage on the Goal detail in Chromium', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
   const p = selectedProject();
   const server = await p.ui();
@@ -40,7 +40,7 @@ it('AC-5 shows the wait coverage on the Goal detail in Chromium', async () => {
 }, 50_000);
 
 it('AC-5 accessible Goal detail shows a real recorded overnight wait', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
   const p = selectedProject();
   p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
@@ -97,7 +97,7 @@ it('AC-5 accessible Goal detail shows a real recorded overnight wait', async () 
 }, 50_000);
 
 it('AC-5 endpoint failure announces unavailable while the existing Goal detail remains readable', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
   const p = selectedProject();
   const server = await p.ui();
@@ -158,7 +158,7 @@ it('AC-5 endpoint failure announces unavailable while the existing Goal detail r
 }, 50_000);
 
 it('AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
   const p = selectedProject();
   const server = await p.ui();
@@ -336,7 +336,7 @@ async function waitForRegion(browser: Awaited<ReturnType<typeof openBrowser>>) {
 }
 
 it('AC-5 named wait region shows snapshot scopes while wall time remains separately labeled', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
   const p = multiProject();
   p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
@@ -383,7 +383,7 @@ it('AC-5 named wait region shows snapshot scopes while wall time remains separat
 }, 50_000);
 
 it('AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals', async () => {
-  const chrome = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const chrome = browserExecutable();
   expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
   const p = multiProject();
   p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
@@ -421,7 +421,9 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     expect(
       (await browser.regionFacts()).times.some(
         item =>
-          item.visible && /^(As of|Tính đến)$/.test(item.label ?? '') && item.datetime === renderedWaitSnapshot.asOf,
+          item.visible &&
+          /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(item.label ?? '') &&
+          item.datetime === renderedWaitSnapshot.asOf,
       ),
     ).toBe(false);
     expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
@@ -433,3 +435,62 @@ it('AC-5 wait region replaces a successful snapshot after endpoint failure witho
     server.child.kill();
   }
 }, 50_000);
+
+for (const [locale, zone] of [
+  ['en-GB', 'UTC'],
+  ['en-GB', 'Asia/Kathmandu'],
+  ['vi-VN', 'UTC'],
+  ['vi-VN', 'Asia/Kathmandu'],
+] as const) {
+  it(`AC-5 asOf visible and accessible instant matches ${locale} ${zone}`, async () => {
+    const chrome = browserExecutable();
+    expect(chrome, 'Chromium prerequisite').toBeTruthy();
+    const p = multiProject();
+    p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
+    const server = await p.ui();
+    const proxy = await panelProxy(server.url);
+    const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
+    try {
+      await browser.command('Emulation.setLocaleOverride', { locale });
+      await browser.command('Emulation.setTimezoneOverride', { timezoneId: zone });
+      await browser.command('Page.reload');
+      const region = await waitForRegion(browser);
+      expect(region.count, 'named wait region exists').toBe(1);
+      const facts = await browser.regionFacts();
+      const times = facts.times.filter(t => t.label && t.visible && t.accessible);
+      expect(times, 'asOf text is exposed by its own accessible time node').toHaveLength(1);
+      const time = times[0]!;
+      expect(new Date(time.datetime).toISOString()).toBe(renderedWaitSnapshot.asOf);
+      const options: Intl.DateTimeFormatOptions = {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      };
+      const expected = Object.fromEntries(
+        new Intl.DateTimeFormat(locale, options)
+          .formatToParts(new Date(renderedWaitSnapshot.asOf))
+          .map(part => [part.type, part.value]),
+      );
+      for (const key of ['year', 'month', 'day', 'hour', 'minute']) {
+        expect(time.parts[key], `visible ${key} component`).toBeTruthy();
+        expect(Number(time.parts[key]), `${key} represents the snapshot`).toBe(Number(expected[key]));
+      }
+      expect(time.parts.zone, 'visible explicit timezone or offset').toBeTruthy();
+      const zoneText = time.parts.zone!.replace(/\s/g, '').toUpperCase();
+      expect(
+        zone === 'UTC'
+          ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
+          : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText),
+      ).toBe(true);
+      if (time.parts.second !== undefined) expect(Number(time.parts.second)).toBe(0);
+    } finally {
+      browser.close();
+      await proxy.close();
+      server.child.kill();
+    }
+  }, 50_000);
+}

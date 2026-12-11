@@ -1,4 +1,22 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+export function browserExecutable(): string | undefined {
+  const explicit = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(
+    (x): x is string => Boolean(x),
+  );
+  const candidates = explicit
+    ? [explicit]
+    : process.platform === 'win32'
+      ? roots.flatMap(root => [
+          join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        ])
+      : [];
+  return candidates.find(path => existsSync(path) && spawnSync(path, ['--version'], { timeout: 10000 }).status === 0);
+}
 
 type Node = {
   nodeId: string;
@@ -141,21 +159,36 @@ export async function openBrowser(chrome: string, url: string) {
           .join(' '),
       });
     }
-    const times = (await details(
-      regionNode,
-      `function(){return [...this.querySelectorAll('time[datetime]')].map(t=>{const r=t.getBoundingClientRect(),s=getComputedStyle(t);return {label:t.getAttribute('aria-label'),datetime:t.getAttribute('datetime'),text:t.innerText,visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}})}`,
-    )) as { label: string | null; datetime: string; text: string; visible: boolean }[];
-    const regionAccessible = tree.nodes
-      .filter(item => under(item, regionNode.nodeId))
-      .map(item => item.name?.value ?? '')
-      .join(' ');
-    return {
-      groups,
-      times: times.map(item => ({
-        ...item,
-        accessible: Boolean(item.text.trim()) && regionAccessible.includes(item.text.trim()),
-      })),
-    };
+    await command('DOM.getDocument');
+    const front = (await command('DOM.pushNodesByBackendIdsToFrontend', {
+      backendNodeIds: [regionNode.backendDOMNodeId],
+    })) as { nodeIds: number[] };
+    const found = (await command('DOM.querySelectorAll', {
+      nodeId: front.nodeIds[0],
+      selector: 'time[datetime]',
+    })) as { nodeIds: number[] };
+    const times: {
+      label: string | null;
+      datetime: string;
+      text: string;
+      visible: boolean;
+      accessible: boolean;
+      parts: Record<string, string>;
+    }[] = [];
+    for (const nodeId of found.nodeIds) {
+      const described = (await command('DOM.describeNode', { nodeId })) as { node: { backendNodeId: number } };
+      const value = (await details(
+        { nodeId: '', backendDOMNodeId: described.node.backendNodeId },
+        `function(){const r=this.getBoundingClientRect(),s=getComputedStyle(this);return {datetime:this.getAttribute('datetime'),text:this.innerText,parts:Object.fromEntries([...this.querySelectorAll('[data-asof-part]')].filter(e=>{const q=e.getBoundingClientRect(),v=getComputedStyle(e);return q.width>0&&q.height>0&&v.display!=='none'&&v.visibility!=='hidden'}).map(e=>[e.getAttribute('data-asof-part'),e.innerText])),visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}}`,
+      )) as { datetime: string; text: string; visible: boolean; parts: Record<string, string> };
+      const ax = (await command('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })) as {
+        nodes: { name?: { value?: string }; description?: { value?: string } }[];
+      };
+      const own = `${ax.nodes[0]?.name?.value ?? ''} ${ax.nodes[0]?.description?.value ?? ''}`.trim();
+      const label = /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(own) ? own : null;
+      times.push({ ...value, label, accessible: Boolean(value.text.trim()) && own.includes(value.text.trim()) });
+    }
+    return { groups, times };
   };
   await command('Page.enable');
   await command('Page.navigate', { url });
@@ -201,7 +234,7 @@ export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boo
       item.status.test(match[0]!.accessible)
     );
   });
-  const asOf = facts.times.filter(item => /^(As of|Tính đến)$/.test(item.label ?? ''));
+  const asOf = facts.times.filter(item => /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(item.label ?? ''));
   const times = asOf.filter(
     item =>
       item.visible &&

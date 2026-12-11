@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { withDeniedJournal } from './issue-192-permission.test-support.js';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import {
   buildCli,
   buildOldCli,
@@ -441,6 +444,56 @@ it('AC-3 package waits stay with their original occurrence after removal and rec
     expect(result.packages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-PKG-A', recordedMinutes: 30 }),
+      ]),
+    );
+    expect(result.packages).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-RECREATE', recordedMinutes: 30 }),
+      ]),
+    );
+  } finally {
+    server.child.kill();
+  }
+});
+
+it('AC-3 recreated package occurrences keep distinct totals', async () => {
+  const p = multiProject();
+  const list = p.run('package', 'list', 'GOAL-001');
+  expect(list.status, list.stderr).toBe(0);
+  expect(JSON.parse(list.stdout)).toHaveProperty('WP-01');
+  const start = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
+  start.data = { ...start.data, scope: 'package:WP-01' };
+  p.addEvents([
+    start,
+    {
+      id: 'EV-192-REMOVE',
+      goalId: 'GOAL-001',
+      type: 'package-removed',
+      at: '2026-12-10T09:20:00.000Z',
+      data: { packageId: 'WP-01', reason: 'replan' },
+    },
+    {
+      id: 'EV-192-RECREATE',
+      goalId: 'GOAL-001',
+      type: 'package-plan-added',
+      at: '2026-12-10T09:25:00.000Z',
+      data: { spec: p.packageSpec('WP-01'), reason: 'restore', by: 'lead' },
+    },
+    boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one),
+    { ...boundary('unused', 'wait-started', '2026-12-10T09:41:00.000Z', two), data: { ...start.data, waitId: two } },
+    boundary('unused', 'wait-ended', '2026-12-10T09:55:00.000Z', two),
+  ]);
+  p.setNow('2026-12-10T10:00:00.000Z');
+  const server = await p.ui();
+  try {
+    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.goal.recordedMinutes).toBeNull();
+    expect(result.packages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-PKG-A', recordedMinutes: 30 }),
+        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-RECREATE', recordedMinutes: 14 }),
       ]),
     );
     expect(result.packages).not.toEqual(
@@ -986,25 +1039,29 @@ it('AC-1 unselected, closed and legacy Goals reject new wait boundaries', () => 
 }, 120_000);
 
 it('AC-1 filesystem refusal leaves the event journal intact', () => {
-  expect(process.platform, 'this fixture requires POSIX file modes').not.toBe('win32');
-  expect(process.getuid?.(), 'this fixture requires a non-root POSIX user').not.toBe(0);
   const p = ready();
   readEvents(p, true);
   const valid = p.run(...startArgs);
   expect(valid.status, valid.stderr).toBe(0);
   const file = join(p.home, 'events', 'GOAL-001.jsonl');
   const before = readFileSync(file, 'utf8');
+  const beforeDb = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+  const beforeRows = beforeDb.prepare('SELECT id FROM events ORDER BY seq').all();
+  beforeDb.close();
   const second = [...startArgs];
   second[second.indexOf('--wait-id') + 1] = two;
-  chmodSync(file, 0o444);
-  try {
+  withDeniedJournal(file, () => {
     const failed = p.run(...second);
     expect(failed.status).not.toBe(0);
     expect(failed.stderr).toMatch(/EACCES|permission|denied/i);
     expect(readFileSync(file, 'utf8')).toBe(before);
-  } finally {
-    chmodSync(file, 0o600);
-  }
+    const afterDb = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+    try {
+      expect(afterDb.prepare('SELECT id FROM events ORDER BY seq').all()).toEqual(beforeRows);
+    } finally {
+      afterDb.close();
+    }
+  });
 });
 
 it('AC-5 wait endpoint reports package scopes, open and resolved intervals and asOf', async () => {
@@ -1045,4 +1102,48 @@ it('AC-5 wait endpoint reports package scopes, open and resolved intervals and a
   } finally {
     server.child.kill();
   }
+});
+
+it('AC-2 actual start crash recovers one boundary and same W retry', () => {
+  const p = ready();
+  readEvents(p, true);
+  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
+  const control = p.injectCrash(join(p.home, 'not-the-journal'), [
+    'decision',
+    'record',
+    'GOAL-001',
+    '--note',
+    'wrong target control',
+  ]);
+  expect(control.result.status, control.result.stderr).toBe(0);
+  expect(readFileSync(control.loaded, 'utf8')).toBe('loaded');
+  expect(existsSync(control.marker)).toBe(false);
+  const initial = p.run(...startArgs);
+  expect(initial.status, initial.stderr).toBe(0);
+  const args = [...startArgs];
+  args[args.indexOf('--wait-id') + 1] = two;
+  const crash = p.injectCrash(journal, args);
+  expect(crash.result.error).toBeUndefined();
+  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
+  expect(crash.result.status).not.toBe(0);
+  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
+  const events = readFileSync(journal, 'utf8')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line).event);
+  const matches = events.filter(event => event.type === 'wait-started' && event.data.waitId === two);
+  expect(matches).toHaveLength(1);
+  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+  try {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
+  } finally {
+    db.close();
+  }
+  const resumed = readEvents(p);
+  const retry = p.run(...args);
+  expect(retry.status, retry.stderr).toBe(0);
+  const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
+  expect(final).toHaveLength(1);
+  expect(final[0].event).toEqual(matches[0]);
+  expect(resumed.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
 });

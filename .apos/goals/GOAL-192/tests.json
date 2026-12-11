@@ -23,7 +23,8 @@
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent different starts result in one success and one conflict",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 retry after stop succeeds without adding another boundary",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent conflicting ends produce one durable resolution",
-      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 completed end retries retain first event and changed resolution conflicts"
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 completed end retries retain first event and changed resolution conflicts",
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual start crash recovers one boundary and same W retry"
     ]
   },
   {
@@ -38,7 +39,8 @@
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 overlapping package waits do not become a Goal wait",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 reopen preserves the selected period and its open wait",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 close clips an open wait at the close event",
-      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 revision and reselect start a fresh period without carrying an old open wait"
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 revision and reselect start a fresh period without carrying an old open wait",
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 recreated package occurrences keep distinct totals"
     ]
   },
   {
@@ -72,7 +74,11 @@
       "src/ui/issue-192-browser.test.ts::AC-5 endpoint failure announces unavailable while the existing Goal detail remains readable",
       "src/ui/issue-192-browser.test.ts::AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree",
       "src/ui/issue-192-browser.test.ts::AC-5 named wait region shows snapshot scopes while wall time remains separately labeled",
-      "src/ui/issue-192-browser.test.ts::AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals"
+      "src/ui/issue-192-browser.test.ts::AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals",
+      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB UTC",
+      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB Asia/Kathmandu",
+      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN UTC",
+      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN Asia/Kathmandu"
     ]
   },
   {

@@ -29,15 +29,24 @@ jobs:
           [System.Environment]::OSVersion.VersionString | Tee-Object -FilePath diagnostic.log -Append
           foreach ($run in 1..2) {
             $root = Join-Path $env:RUNNER_TEMP ("apos192-windows-diag-" + [guid]::NewGuid().ToString())
+            $primaryError = $null
+            $cleanupError = $null
             try {
               node .github/diagnostics/issue-192-fixture.mjs "fixture-$run.json" "$root" 2>&1 | Tee-Object -FilePath diagnostic.log -Append
               if ($LASTEXITCODE -ne 0) { throw "fixture $run failed: $LASTEXITCODE" }
               node .github/diagnostics/issue-192-controls.mjs "fixture-$run.json" 2>&1 | Tee-Object -FilePath diagnostic.log -Append
               if ($LASTEXITCODE -ne 0) { throw "controls $run failed: $LASTEXITCODE" }
+            } catch {
+              $primaryError = $_
             } finally {
-              node .github/diagnostics/issue-192-cleanup.mjs "$root" 2>&1 | Tee-Object -FilePath diagnostic.log -Append
-              if ($LASTEXITCODE -ne 0) { throw "cleanup $run failed: $LASTEXITCODE" }
+              try {
+                node .github/diagnostics/issue-192-cleanup.mjs "$root" 2>&1 | Tee-Object -FilePath diagnostic.log -Append
+                if ($LASTEXITCODE -ne 0) { throw "cleanup $run failed: $LASTEXITCODE" }
+              } catch { $cleanupError = $_ }
             }
+            if ($primaryError) { Write-Output "PRIMARY ERROR: $primaryError" | Tee-Object -FilePath diagnostic.log -Append }
+            if ($cleanupError) { Write-Output "CLEANUP ERROR: $cleanupError" | Tee-Object -FilePath diagnostic.log -Append }
+            if ($primaryError -or $cleanupError) { throw "diagnostic $run failed; see original errors above" }
           }
       - uses: actions/upload-artifact@v4
         if: always()

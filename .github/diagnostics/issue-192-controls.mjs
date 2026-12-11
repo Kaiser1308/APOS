@@ -21,16 +21,21 @@ const rowCount=()=>{const db=new DatabaseSync(database,{readOnly:true});try{retu
 const lines=()=>readFileSync(journal,'utf8').trim().split('\n').map(JSON.parse);
 const idSet=()=>new Set(lines().map(x=>x.event.id));
 let restore=()=>{};
+let primaryError;
+const cleanupErrors=[];
+const restoreOnce=()=>{const fn=restore;restore=()=>{};fn()};
 try {
  assert.equal(run(c.readArgs).status,0,'public fixture read must succeed first');
  writeFileSync(scratch,'readable\n');
  if(process.platform==='win32'){
   const who=spawnSync('whoami',['/user','/fo','csv','/nh'],{encoding:'utf8'});assert.equal(who.status,0,who.stderr);const sid=who.stdout.match(/S-1-(?:\d+-)+\d+/)?.[0];assert(sid,'could not find user SID');
   const acl=(file,...args)=>{const p=spawnSync('icacls',[file,...args],{encoding:'utf8'});assert.equal(p.status,0,p.stdout+' '+p.stderr)};
-  // Snapshot each DACL before changing either file; restore both even on a partial failure.
-  const records=[journal,scratch].map((file,i)=>{const snap=join(root,`acl-before-${i}.txt`);acl(file,'/save',snap);return {file,snap}});
-  restore=()=>{const failures=[];for(const {file,snap} of records){try{acl(dirname(file),'/restore',snap)}catch(e){failures.push(e)}}for(const [i,{file,snap}] of records.entries()){try{const check=join(root,`acl-after-${i}.txt`);acl(file,'/save',check);assert.deepEqual(readFileSync(check),readFileSync(snap),'DACL snapshot differs after restore')}catch(e){failures.push(e)}}if(failures.length)throw new AggregateError(failures,'DACL restore verification failed')};
-  acl(journal,'/deny',`*${sid}:(W)`);acl(scratch,'/deny',`*${sid}:(W)`);
+  const aclScript=resolve('.github/diagnostics/issue-192-acl.ps1');
+  const descriptor=(mode,file,snapshot)=>{const p=spawnSync('pwsh',['-NoProfile','-NonInteractive','-File',aclScript,'-Mode',mode,'-FilePath',file,'-Snapshot',snapshot],{encoding:'utf8',timeout:30000});assert.equal(p.status,0,`DACL ${mode}: ${p.stdout} ${p.stderr}`)};
+  const records=[journal,scratch].map((file,i)=>{const snap=join(root,`acl-before-${i}.txt`);descriptor('save',file,snap);return {file,snap}});
+  restore=()=>{const failures=[];for(const {file,snap} of records){try{descriptor('restore',file,snap)}catch(e){failures.push(e)}}for(const {file,snap} of records){try{descriptor('verify',file,snap)}catch(e){failures.push(e)}}if(failures.length)throw new AggregateError(failures,'DACL restore verification failed')};
+  console.log('DACL snapshots captured');
+  acl(journal,'/deny',`*${sid}:(W)`);acl(scratch,'/deny',`*${sid}:(W)`);console.log('DACL deny commands completed');
  } else {
   assert(process.getuid&&process.getuid()!==0,'POSIX control requires non-root');
   const journalMode=statSync(journal).mode&0o7777,scratchMode=statSync(scratch).mode&0o7777;
@@ -38,10 +43,19 @@ try {
   chmodSync(journal,0o444);chmodSync(scratch,0o444);
  }
  const denied=p=>{try{const fd=openSync(p,'a');closeSync(fd);return false}catch(e){if(!['EACCES','EPERM'].includes(e.code))throw e;return true}};
- assert(denied(scratch)&&denied(journal),'OS append-denial control did not occur');const before=readFileSync(journal,'utf8'), rowsBefore=rowCount();const no=run(c.writerArgs);assert.notEqual(no.status,0,'CLI must reject permission denied');assert.match(no.stderr,/EACCES|EPERM|permission|denied/i);assert.equal(readFileSync(journal,'utf8'),before);assert.equal(rowCount(),rowsBefore);console.log(JSON.stringify({check:'permission-positive',platform:process.platform,status:no.status,stderr:no.stderr.trim(),journalUnchanged:true}));
- restore();restore=()=>{};const fd=openSync(scratch,'a');closeSync(fd);const journalFd=openSync(journal,'a');closeSync(journalFd);console.log(JSON.stringify({check:'permission-negative-allowed-and-acl-restored',platform:process.platform}));
+ const scratchDenied=denied(scratch);console.log(JSON.stringify({check:'scratch-append-denied',value:scratchDenied}));const journalDenied=denied(journal);console.log(JSON.stringify({check:'journal-append-denied',value:journalDenied}));assert(scratchDenied&&journalDenied,'OS append-denial control did not occur');const before=readFileSync(journal,'utf8'), rowsBefore=rowCount();const no=run(c.writerArgs);assert.notEqual(no.status,0,'CLI must reject permission denied');assert.match(no.stderr,/EACCES|EPERM|permission|denied/i);assert.equal(readFileSync(journal,'utf8'),before);assert.equal(rowCount(),rowsBefore);console.log(JSON.stringify({check:'permission-positive',platform:process.platform,status:no.status,stderr:no.stderr.trim(),journalUnchanged:true}));
+ restoreOnce();const fd=openSync(scratch,'a');closeSync(fd);const journalFd=openSync(journal,'a');closeSync(journalFd);console.log(JSON.stringify({check:'permission-negative-allowed-and-acl-restored',platform:process.platform}));
  writeFileSync(preload,`const fs=require('node:fs'),path=require('node:path'),{syncBuiltinESMExports}=require('node:module');const open=fs.openSync,close=fs.closeSync,sync=fs.fsyncSync,seen=new Set();fs.openSync=function(p,...a){const fd=open.call(this,p,...a);if(typeof p==='string'&&path.resolve(p)===process.env.TARGET_JOURNAL&&a[0]==='a')seen.add(fd);return fd};fs.closeSync=function(fd,...a){seen.delete(fd);return close.call(this,fd,...a)};fs.fsyncSync=function(fd){const value=sync.call(this,fd);if(seen.has(fd)){fs.writeFileSync(process.env.CRASH_MARKER,'fsync-returned');process.abort()}return value};syncBuiltinESMExports();`);
  const nohit=run(c.negativeArgs,{NODE_OPTIONS:`--require="${preload}"`,TARGET_JOURNAL:join(root,'not-the-journal'),CRASH_MARKER:marker});assert.equal(nohit.status,0,nohit.stderr);assert(!existsSync(marker),'wrong target must not trigger injection');console.log(JSON.stringify({check:'crash-negative-wrong-target',status:nohit.status}));
  const ids=idSet();const opts={NODE_OPTIONS:`--require="${preload}"`,TARGET_JOURNAL:journal,CRASH_MARKER:marker};const hit=run(c.writerArgs,opts);assert.notEqual(hit.status,0,'writer did not die');assert.equal(readFileSync(marker,'utf8'),'fsync-returned');const added=lines().filter(x=>!ids.has(x.event.id));assert.equal(added.length,1,'one newly written event expected');const event=added[0].event;assert.equal(event.data.note,c.expectedNote);assert.equal(indexed(event.id),0);console.log(JSON.stringify({check:'crash-positive',status:hit.status,signal:hit.signal,eventId:event.id,at:event.at,sqliteBefore:0}));
  const recovery=run(c.readArgs);assert.equal(recovery.status,0,recovery.stderr);assert.equal(indexed(event.id),1);console.log(JSON.stringify({check:'replay',status:recovery.status,eventId:event.id,sqliteAfter:1}));
-} finally {restore();rmSync(scratch,{force:true});}
+} catch (error) { primaryError=error; } finally {
+ try { restoreOnce(); } catch(error) { cleanupErrors.push(error); }
+ try { rmSync(scratch,{force:true}); } catch(error) { cleanupErrors.push(error); }
+}
+if(primaryError || cleanupErrors.length) {
+ if(primaryError) console.error('PRIMARY CONTROL ERROR:',primaryError);
+ for(const error of cleanupErrors) console.error('CLEANUP ERROR:',error);
+ throw new AggregateError([...(primaryError?[primaryError]:[]),...cleanupErrors],'diagnostic failed');
+}
+

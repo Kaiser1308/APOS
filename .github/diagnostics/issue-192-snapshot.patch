@@ -1,0 +1,2918 @@
+diff --git a/.apos/goals/GOAL-192/tests.json b/.apos/goals/GOAL-192/tests.json
+new file mode 100644
+index 00000000..09feec37
+--- /dev/null
++++ b/.apos/goals/GOAL-192/tests.json
+@@ -0,0 +1,129 @@
++[
++  {
++    "acceptanceId": "AC-1",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 records an explicit goal wait and resolves it",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 records and cancels a package wait with an external reason",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 invalid start input never appends to a healthy journal",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 stopped Goals reject new waits and new ends without appending",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 missing wait ID and end before start are rejected without appending",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 unselected, closed and legacy Goals reject new wait boundaries",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-1 filesystem refusal leaves the event journal intact"
++    ]
++  },
++  {
++    "acceptanceId": "AC-2",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 retry of the same boundary preserves its first event and conflicts on changed payload",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent equal starts and ends append one event per boundary",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent different starts result in one success and one conflict",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 retry after stop succeeds without adding another boundary",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent conflicting ends produce one durable resolution",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 completed end retries retain first event and changed resolution conflicts",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual start crash recovers one boundary and same W retry",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual end crash recovers one boundary and same W retry"
++    ]
++  },
++  {
++    "acceptanceId": "AC-3",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 unions overlapping Goal waits once in a fixed snapshot",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 open wait is clipped at stop without inventing an end",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 rounds once after the union of subminute intervals",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 package waits stay with their original occurrence after removal and recreation",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 overlapping package waits do not become a Goal wait",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 reopen preserves the selected period and its open wait",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 close clips an open wait at the close event",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 revision and reselect start a fresh period without carrying an old open wait",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-3 recreated package occurrences keep distinct totals"
++    ]
++  },
++  {
++    "acceptanceId": "AC-4",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-4 reports an invalid historical interval as unknown instead of zero",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-4 asOf before an open start reports unknown instead of zero",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-4 mixed valid and invalid intervals retain evidence but have unknown total",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-4 a backwards end clock is rejected without a new journal event",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-4 legacy history has unknown wait coverage without backfill"
++    ]
++  },
++  {
++    "acceptanceId": "AC-5",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-5 reports the recorded overnight wait with partial coverage",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-5 wait endpoint reports package scopes, open and resolved intervals and asOf"
++    ]
++  },
++  {
++    "acceptanceId": "AC-5",
++    "part": "apos",
++    "layer": "L4",
++    "testIds": [
++      "src/ui/issue-192-browser.test.ts::AC-5 shows the wait coverage on the Goal detail in Chromium",
++      "src/ui/issue-192-browser.test.ts::AC-5 accessible Goal detail shows a real recorded overnight wait",
++      "src/ui/issue-192-browser.test.ts::AC-5 endpoint failure announces unavailable while the existing Goal detail remains readable",
++      "src/ui/issue-192-browser.test.ts::AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree",
++      "src/ui/issue-192-browser.test.ts::AC-5 named wait region shows snapshot scopes while wall time remains separately labeled",
++      "src/ui/issue-192-browser.test.ts::AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals",
++      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB UTC",
++      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB Asia/Kathmandu",
++      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN UTC",
++      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN Asia/Kathmandu",
++      "src/ui/issue-192-browser.test.ts::AC-5 recreated package occurrences retain distinct visible groups"
++    ]
++  },
++  {
++    "acceptanceId": "AC-6",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-6 an open wait does not prevent the ask budget from blocking submission",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-6 a closed wait does not change the stop policy over budget",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-6 ask policy is unchanged at and over threshold for open closed and overlapping waits",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-6 stop policy is unchanged at and over threshold for open closed and overlapping waits"
++    ]
++  },
++  {
++    "acceptanceId": "AC-7",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 writer opt-in exposes the wait in the v1 stream and disabling preserves it",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 invalid config is writer-off and opt-in later records exactly one wait",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 cursor catches up exactly once after a durable wait precedes index refresh",
++      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 cursor resumes once after actual wait crash"
++    ]
++  },
++  {
++    "acceptanceId": "AC-8",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-8 preserves ask policy when the wall clock exceeds the budget without waits",
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-8 stop policy refuses an over-budget submission without a blocker",
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-8 exactly the budget and below half-minute do not block on time"
++    ]
++  },
++  {
++    "acceptanceId": "AC-9",
++    "part": "apos",
++    "layer": "L2",
++    "testIds": [
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-9 preserves selected goal JSON and event stream on old history",
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-9 preserves HTTP detail and snapshot on old history",
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-9 preserves existing metrics and cursor resume on old history",
++      "src/e2e/issue-192-preserve.acceptance.test.ts::AC-9 show and list JSON and metrics remain identical to the base reader on old history"
++    ]
++  }
++]
+diff --git a/src/e2e/issue-192-browser.test-support.ts b/src/e2e/issue-192-browser.test-support.ts
+new file mode 100644
+index 00000000..77cbef27
+--- /dev/null
++++ b/src/e2e/issue-192-browser.test-support.ts
+@@ -0,0 +1,248 @@
++import { spawn, spawnSync } from 'node:child_process';
++import { existsSync } from 'node:fs';
++import { join } from 'node:path';
++
++export function browserExecutable(): string | undefined {
++  const explicit = process.env.APOS_UI_CHROME ?? process.env.CHROME_PATH;
++  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(
++    (x): x is string => Boolean(x),
++  );
++  const candidates = explicit
++    ? [explicit]
++    : process.platform === 'win32'
++      ? roots.flatMap(root => [
++          join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'),
++          join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
++        ])
++      : [];
++  return candidates.find(path => existsSync(path) && spawnSync(path, ['--version'], { timeout: 10000 }).status === 0);
++}
++
++type Node = {
++  nodeId: string;
++  parentId?: string;
++  role?: { value?: string };
++  name?: { value?: string };
++  backendDOMNodeId?: number;
++};
++export async function openBrowser(chrome: string, url: string) {
++  const child = spawn(
++    chrome,
++    ['--headless', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', 'about:blank'],
++    { stdio: ['ignore', 'ignore', 'pipe'] },
++  );
++  const port = await new Promise<string>((resolve, reject) => {
++    let stderr = '';
++    const timeout = setTimeout(() => reject(new Error('Chromium debug timeout')), 15_000);
++    child.stderr.on('data', data => {
++      stderr += String(data);
++      const found = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr);
++      if (found) {
++        clearTimeout(timeout);
++        resolve(new URL(found[1]!).port);
++      }
++    });
++    child.once('error', reject);
++  });
++  let target: { webSocketDebuggerUrl: string } | undefined;
++  for (let i = 0; i < 100 && !target; i++) {
++    const list = (await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())) as {
++      type: string;
++      webSocketDebuggerUrl: string;
++    }[];
++    target = list.find(item => item.type === 'page');
++    if (!target) await new Promise(resolve => setTimeout(resolve, 50));
++  }
++  if (!target) {
++    child.kill();
++    throw new Error('no Chromium page target');
++  }
++  const socket = new WebSocket(target.webSocketDebuggerUrl);
++  await new Promise<void>((resolve, reject) => {
++    socket.onopen = () => resolve();
++    socket.onerror = () => reject(new Error('CDP socket failure'));
++  });
++  let next = 0;
++  const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
++  socket.onmessage = event => {
++    const message = JSON.parse(String(event.data)) as { id?: number; result?: unknown; error?: { message: string } };
++    if (!message.id) return;
++    const waiter = pending.get(message.id);
++    if (!waiter) return;
++    pending.delete(message.id);
++    if (message.error) waiter.reject(new Error(message.error.message));
++    else waiter.resolve(message.result);
++  };
++  const command = (method: string, params: object = {}) =>
++    new Promise<unknown>((resolve, reject) => {
++      const id = ++next;
++      pending.set(id, { resolve, reject });
++      socket.send(JSON.stringify({ id, method, params }));
++    });
++  const evaluate = async (expression: string) => {
++    const result = (await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })) as {
++      result: { value: unknown };
++      exceptionDetails?: unknown;
++    };
++    if (result.exceptionDetails) throw new Error('browser evaluation failed');
++    return result.result.value;
++  };
++  const until = async (expression: string, timeout = 10_000) => {
++    const end = Date.now() + timeout;
++    while (Date.now() < end) {
++      if (await evaluate(expression)) return;
++      await new Promise(resolve => setTimeout(resolve, 80));
++    }
++    throw new Error(`browser condition timed out: ${expression}`);
++  };
++  const region = async () => {
++    const tree = (await command('Accessibility.getFullAXTree')) as { nodes: Node[] };
++    const named = tree.nodes.filter(
++      node =>
++        node.role?.value === 'region' && /^(Recorded waiting time|Thời gian chờ đã ghi)$/i.test(node.name?.value ?? ''),
++    );
++    if (named.length !== 1 || !named[0]?.backendDOMNodeId)
++      return { count: named.length, text: '', html: '', inViewport: false };
++    const resolved = (await command('DOM.resolveNode', { backendNodeId: named[0].backendDOMNodeId })) as {
++      object: { objectId: string };
++    };
++    const result = (await command('Runtime.callFunctionOn', {
++      objectId: resolved.object.objectId,
++      functionDeclaration:
++        'function(){const r=this.getBoundingClientRect();return {text:this.innerText,html:this.outerHTML,inViewport:r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth}}',
++      returnByValue: true,
++    })) as { result: { value: { text: string; html: string } } };
++    return { count: named.length, ...result.result.value };
++  };
++  const regionFacts = async () => {
++    const tree = (await command('Accessibility.getFullAXTree')) as { nodes: Node[] };
++    const regionNode = tree.nodes.find(
++      node =>
++        node.role?.value === 'region' && /^(Recorded waiting time|Thời gian chờ đã ghi)$/i.test(node.name?.value ?? ''),
++    );
++    if (!regionNode?.backendDOMNodeId) return { groups: [], times: [] };
++    const byId = new Map(tree.nodes.map(node => [node.nodeId, node]));
++    const under = (node: Node, root: string) => {
++      let id = node.parentId;
++      while (id) {
++        if (id === root) return true;
++        id = byId.get(id)?.parentId;
++      }
++      return false;
++    };
++    const details = async (node: Node, functionDeclaration: string) => {
++      if (!node.backendDOMNodeId) return undefined;
++      const resolved = (await command('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId })) as {
++        object: { objectId: string };
++      };
++      const result = (await command('Runtime.callFunctionOn', {
++        objectId: resolved.object.objectId,
++        functionDeclaration,
++        returnByValue: true,
++      })) as { result: { value: unknown } };
++      return result.result.value;
++    };
++    const groups: { name: string; text: string; accessible: string; visible: boolean }[] = [];
++    for (const node of tree.nodes.filter(item => item.role?.value === 'group' && under(item, regionNode.nodeId))) {
++      const value = (await details(
++        node,
++        'function(){const r=this.getBoundingClientRect();const s=getComputedStyle(this);return {text:this.innerText,visible:r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"}}',
++      )) as { text: string; visible: boolean } | undefined;
++      if (!value) continue;
++      groups.push({
++        name: node.name?.value ?? '',
++        text: value.text,
++        visible: value.visible,
++        accessible: tree.nodes
++          .filter(item => under(item, node.nodeId))
++          .map(item => item.name?.value ?? '')
++          .join(' '),
++      });
++    }
++    await command('DOM.getDocument');
++    const front = (await command('DOM.pushNodesByBackendIdsToFrontend', {
++      backendNodeIds: [regionNode.backendDOMNodeId],
++    })) as { nodeIds: number[] };
++    const found = (await command('DOM.querySelectorAll', {
++      nodeId: front.nodeIds[0],
++      selector: 'time[datetime]',
++    })) as { nodeIds: number[] };
++    const times: {
++      label: string | null;
++      datetime: string;
++      text: string;
++      visible: boolean;
++      accessible: boolean;
++      parts: Record<string, string>;
++    }[] = [];
++    for (const nodeId of found.nodeIds) {
++      const described = (await command('DOM.describeNode', { nodeId })) as { node: { backendNodeId: number } };
++      const value = (await details(
++        { nodeId: '', backendDOMNodeId: described.node.backendNodeId },
++        `function(){const r=this.getBoundingClientRect(),s=getComputedStyle(this);return {datetime:this.getAttribute('datetime'),text:this.innerText,parts:Object.fromEntries([...this.querySelectorAll('[data-asof-part]')].filter(e=>{const q=e.getBoundingClientRect(),v=getComputedStyle(e);return q.width>0&&q.height>0&&v.display!=='none'&&v.visibility!=='hidden'}).map(e=>[e.getAttribute('data-asof-part'),e.innerText])),visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'}}`,
++      )) as { datetime: string; text: string; visible: boolean; parts: Record<string, string> };
++      const ax = (await command('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })) as {
++        nodes: { name?: { value?: string }; description?: { value?: string } }[];
++      };
++      const own = `${ax.nodes[0]?.name?.value ?? ''} ${ax.nodes[0]?.description?.value ?? ''}`.trim();
++      const label = /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(own) ? own : null;
++      times.push({ ...value, label, accessible: Boolean(value.text.trim()) && own.includes(value.text.trim()) });
++    }
++    return { groups, times };
++  };
++  await command('Page.enable');
++  await command('Page.navigate', { url });
++  await until('document.body && document.body.innerText.includes("GOAL-001")');
++  return {
++    command,
++    evaluate,
++    until,
++    region,
++    regionFacts,
++    close() {
++      socket.close();
++      child.kill();
++    },
++  };
++}
++
++export type PanelFacts = {
++  groups: { name: string; text: string; accessible: string; visible: boolean }[];
++  times: { label: string | null; datetime: string; text: string; visible: boolean; accessible: boolean }[];
++};
++/** HOW v4 scoped semantic checks; visible and accessible package facts must agree. */
++export function panelFactsMatch(facts: PanelFacts, expectedInstant: string): boolean {
++  const cases = [
++    { id: 'WP-01', occurrence: 'EV-192-PKG-A', amount: 37, status: /(open|đang chờ|đang mở)/i },
++    {
++      id: 'WP-02',
++      occurrence: 'EV-192-PKG-B',
++      amount: 23,
++      status: /(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i,
++    },
++  ];
++  const scopes = cases.every(item => {
++    const token = (text: string, id: string) => new RegExp(`(^|[^A-Za-z0-9-])${id}([^A-Za-z0-9-]|$)`).test(text);
++    const match = facts.groups.filter(group => token(group.name, item.id) && token(group.name, item.occurrence));
++    const amount = new RegExp(`(^|[^0-9])${item.amount}([^0-9]|$)`);
++    return (
++      match.length === 1 &&
++      match[0]!.visible &&
++      amount.test(match[0]!.text) &&
++      item.status.test(match[0]!.text) &&
++      amount.test(match[0]!.accessible) &&
++      item.status.test(match[0]!.accessible)
++    );
++  });
++  const asOf = facts.times.filter(item => /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(item.label ?? ''));
++  const times = asOf.filter(
++    item =>
++      item.visible &&
++      item.accessible &&
++      item.text.trim() &&
++      item.datetime === expectedInstant &&
++      Number.isFinite(Date.parse(item.datetime)) &&
++      new Date(item.datetime).toISOString() === expectedInstant,
++  );
++  return scopes && asOf.length === 1 && times.length === 1;
++}
+diff --git a/src/e2e/issue-192-fixture.test-support.ts b/src/e2e/issue-192-fixture.test-support.ts
+new file mode 100644
+index 00000000..aedd1b1e
+--- /dev/null
++++ b/src/e2e/issue-192-fixture.test-support.ts
+@@ -0,0 +1,350 @@
++import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
++import { createHash } from 'node:crypto';
++import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join, resolve } from 'node:path';
++
++// Captured from the existing journal test fixture; bytes are static, not a replica of wait accounting.
++const history =
++  '{"event":{"id":"EV-192-1","goalId":"GOAL-001","type":"goal-drafted","data":{"id":"GOAL-001","version":1,"outcome":"check in","source":{"path":"docs/brief.md","sha256":"fc943f3dbcc91b0228c9da8e9336da14ed1d72be3136f8d9f0c71e4acd4bf37c","capturedAt":"2026-11-07T00:00:00.000Z","origin":"human"},"requirements":[{"id":"R-1","sourceSpan":"line 3","text":"valid QR creates one check-in","disposition":"acceptance"}],"scope":["QR"],"exclusions":[],"acceptance":[{"id":"AC-1","text":"valid QR works","requirementIds":["R-1"],"examples":[],"boundaries":[],"prohibited":[],"checkIds":["CHK-1"]}],"checks":[{"id":"CHK-1","kind":"command","command":"npm test","expect":"pass","runs":1,"timeoutMs":600000,"env":{}}],"dependencies":[],"priority":1},"at":"2026-11-07T00:00:00.000Z"},"prev":"0000000000000000000000000000000000000000000000000000000000000000","hash":"56ee485ffeff20c3f408ca7de54a7e42c707920a4f9bdcf260900266914d44d5"}\n{"event":{"id":"EV-192-2","goalId":"GOAL-001","type":"goal-approved","data":{"appetite":{"size":"M","maxWallMinutes":240,"maxAttempts":3,"overrun":"ask"}},"at":"2026-11-07T00:00:00.000Z"},"prev":"56ee485ffeff20c3f408ca7de54a7e42c707920a4f9bdcf260900266914d44d5","hash":"17a55c2d7c471764df494c4c89785a86c1e0cda879e4d5d8824640d75c013022"}\n{"event":{"id":"5c95fd98-b2bb-4a60-9400-b872de56c75b","goalId":"GOAL-001","type":"documents-published","at":"2026-12-10T08:13:25.372Z","data":{"commit":"cbfee87e1202bedbd54d193555b5f03cdab72ce9","files":{".apos/goals/GOAL-001/goal.md":"a840646fbd4167498ed439f552ee1d98fa89290a21ae72a986c53860feb23ad2",".apos/goals/GOAL-001/source.md":"fc943f3dbcc91b0228c9da8e9336da14ed1d72be3136f8d9f0c71e4acd4bf37c"}}},"prev":"17a55c2d7c471764df494c4c89785a86c1e0cda879e4d5d8824640d75c013022","hash":"9b8e244bd52877d32762b0c84efc5d4953d8d8cca71813964e9c06a9769eb55f"}\n{"event":{"id":"EV-192-3","goalId":"GOAL-001","type":"goal-selected","at":"2026-11-07T00:00:00.000Z"},"prev":"9b8e244bd52877d32762b0c84efc5d4953d8d8cca71813964e9c06a9769eb55f","hash":"1ffceb74cee75aacb7ba7a1f24d30b4eb7bfec6f79f4d34563c6e732ea907ce3"}\n';
++const source = '# QR check-in\n\nA valid QR code creates exactly one check-in.\n';
++const temporary: string[] = [];
++let bin: string | undefined;
++let oldBin: string | undefined;
++export function cleanup(): void {
++  for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
++  bin = undefined;
++  oldBin = undefined;
++}
++function temp(prefix: string): string {
++  const dir = mkdtempSync(join(tmpdir(), prefix));
++  temporary.push(dir);
++  return dir;
++}
++export function buildCli(): void {
++  const root = temp('apos-192-build-');
++  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
++  symlinkSync(resolve('skills'), join(root, 'skills'), process.platform === 'win32' ? 'junction' : 'dir');
++  writeFileSync(join(root, 'package.json'), '{"type":"module","version":"0.0.0"}');
++  execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '--outDir', join(root, 'dist')], {
++    timeout: 120_000,
++  });
++  bin = join(root, 'dist', 'cli.js');
++}
++export function buildOldCli(): void {
++  const root = temp('apos-192-old-build-');
++  const archive = execFileSync('git', ['archive', '6438fffab118f5802f4407b15612095a383e2a52'], {
++    maxBuffer: 100 * 1024 * 1024,
++  });
++  execFileSync('tar', ['-x', '-C', root], { input: archive });
++  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
++  execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '-p', root], { timeout: 120_000 });
++  oldBin = join(root, 'dist', 'cli.js');
++}
++export function selectedProject() {
++  if (!bin) throw new Error('buildCli must run first');
++  const repo = temp('apos-192-repo-');
++  const root = temp('apos-192-home-');
++  execFileSync('git', ['init', '-q', repo]);
++  const preload = join(root, 'clock.cjs');
++  writeFileSync(
++    preload,
++    `const RealDate = Date; const epoch = Date.parse(process.env.TEST_NOW); global.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [epoch])); } static now() { return epoch; } };`,
++  );
++  let now = '2026-12-10T03:51:00.000Z';
++  const env = () => ({
++    ...process.env,
++    APOS_HOME: root,
++    APOS_NOW: now,
++    TEST_NOW: now,
++    NODE_OPTIONS: '',
++  });
++  const run = (...args: string[]) =>
++    spawnSync(process.execPath, ['--require', preload, bin!, '--repo', repo, ...args], {
++      encoding: 'utf8',
++      env: env(),
++    });
++  const init = run('init');
++  if (init.status !== 0) throw new Error('init failed: ' + init.stderr);
++  const read = run('goal', 'list', '--json');
++  if (read.status !== 0) throw new Error('fixture init failed: ' + read.stderr);
++  const home = join(root, 'projects', readdirSync(join(root, 'projects'))[0]!);
++  mkdirSync(join(home, 'events'), { recursive: true });
++  mkdirSync(join(home, 'sources', 'GOAL-001'), { recursive: true });
++  writeFileSync(join(home, 'events', 'GOAL-001.jsonl'), history);
++  writeFileSync(join(home, 'sources', 'GOAL-001', 'v1.md'), source);
++  const runAsync = (...args: string[]) =>
++    new Promise<{ status: number | null; stderr: string }>((accept, reject) => {
++      const child = spawn(process.execPath, ['--require', preload, bin!, '--repo', repo, ...args], {
++        env: env(),
++        stdio: ['ignore', 'ignore', 'pipe'],
++      });
++      let stderr = '';
++      child.stderr.on('data', data => {
++        stderr += String(data);
++      });
++      child.on('error', reject);
++      child.on('close', status => accept({ status, stderr }));
++    });
++  const old = (...args: string[]) => {
++    if (!oldBin) throw new Error('buildOldCli must run first');
++    return spawnSync(process.execPath, ['--require', preload, oldBin, '--repo', repo, ...args], {
++      encoding: 'utf8',
++      env: env(),
++    });
++  };
++  const injectCrash = (target: string, args: string[]) => {
++    const script = join(root, 'fsync.cjs');
++    const loaded = join(root, 'fsync-loaded');
++    const marker = join(root, 'fsync-marker');
++    rmSync(loaded, { force: true });
++    rmSync(marker, { force: true });
++    writeFileSync(
++      script,
++      `const fs=require('node:fs'),path=require('node:path'),{syncBuiltinESMExports}=require('node:module');fs.writeFileSync(process.env.PROBE_LOADED,'loaded');const o=fs.openSync,c=fs.closeSync,f=fs.fsyncSync,seen=new Set();fs.openSync=function(p,...a){const fd=o.call(this,p,...a);if(typeof p==='string'&&path.resolve(p)===process.env.PROBE_TARGET&&a[0]==='a')seen.add(fd);return fd};fs.closeSync=function(fd,...a){seen.delete(fd);return c.call(this,fd,...a)};fs.fsyncSync=function(fd){const r=f.call(this,fd);if(seen.has(fd)){fs.writeFileSync(process.env.PROBE_MARKER,'synced');process.abort()}return r};syncBuiltinESMExports();`,
++    );
++    const result = spawnSync(
++      process.execPath,
++      ['--require', preload, '--require', script, bin!, '--repo', repo, ...args],
++      {
++        encoding: 'utf8',
++        timeout: 30000,
++        env: { ...env(), PROBE_LOADED: loaded, PROBE_MARKER: marker, PROBE_TARGET: target },
++      },
++    );
++    return { result, loaded, marker };
++  };
++  const setNow = (at: string) => {
++    now = at;
++  };
++  const setSelectedAt = (at: string, maxWallMinutes = 240, overrun: 'ask' | 'stop' = 'ask', alignLater = false) => {
++    const file = join(home, 'events', 'GOAL-001.jsonl');
++    const events = readFileSync(file, 'utf8')
++      .trim()
++      .split('\n')
++      .map(line => JSON.parse(line).event);
++    let selected = false;
++    for (const event of events) {
++      if (event.type === 'goal-selected') {
++        event.at = at;
++        selected = true;
++      } else if (selected && alignLater) event.at = at;
++      if (event.type === 'goal-approved') {
++        event.data.appetite.maxWallMinutes = maxWallMinutes;
++        event.data.appetite.overrun = overrun;
++      }
++    }
++    let previous = '0'.repeat(64);
++    let output = '';
++    for (const event of events) {
++      const hash = createHash('sha256').update(previous).update(JSON.stringify(event)).digest('hex');
++      output += `${JSON.stringify({ event, prev: previous, hash })}\n`;
++      previous = hash;
++    }
++    writeFileSync(file, output);
++  };
++  const truncateAt = (lastType: string) => {
++    const file = join(home, 'events', 'GOAL-001.jsonl');
++    const lines = readFileSync(file, 'utf8').trim().split('\n');
++    const end = lines.findIndex(line => JSON.parse(line).event.type === lastType);
++    if (end < 0) throw new Error('missing fixture event ' + lastType);
++    writeFileSync(file, lines.slice(0, end + 1).join('\n') + '\n');
++  };
++  const addEvents = (events: object[]) => {
++    const file = join(home, 'events', 'GOAL-001.jsonl');
++    let lines = readFileSync(file, 'utf8');
++    let previous = JSON.parse(lines.trim().split('\n').at(-1)!).hash as string;
++    for (const event of events) {
++      const hash = createHash('sha256').update(previous).update(JSON.stringify(event)).digest('hex');
++      lines += `${JSON.stringify({ event, prev: previous, hash })}\n`;
++      previous = hash;
++    }
++    writeFileSync(file, lines);
++  };
++  const ui = () =>
++    new Promise<{ child: ChildProcess; url: string }>((accept, reject) => {
++      const child = spawn(process.execPath, ['--require', preload, bin!, '--repo', repo, 'ui', '--port', '0'], {
++        env: env(),
++        stdio: ['ignore', 'pipe', 'pipe'],
++      });
++      const timer = setTimeout(() => {
++        child.kill();
++        reject(new Error('UI startup timeout'));
++      }, 10_000);
++      child.stderr?.on('data', () => {});
++      child.stdout?.on('data', data => {
++        const match = /http:\/\/127\.0\.0\.1:\d+/.exec(String(data));
++        if (match) {
++          clearTimeout(timer);
++          accept({ child, url: match[0] });
++        }
++      });
++      child.once('exit', code => {
++        clearTimeout(timer);
++        reject(new Error(`UI exited ${code}`));
++      });
++    });
++  return { repo, home, run, runAsync, old, injectCrash, setNow, setSelectedAt, truncateAt, addEvents, ui };
++}
++export const waitId = '00000000-0000-4000-8000-000000000192';
++export const startArgs = [
++  'wait',
++  'start',
++  'GOAL-001',
++  '--wait-id',
++  waitId,
++  '--scope',
++  'goal',
++  '--reason',
++  'human-decision',
++  '--by',
++  'tester',
++  '--note',
++  'decision',
++];
++
++export function executingProject() {
++  const p = selectedProject();
++  const base = execFileSync('git', ['-C', p.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
++  const at = '2026-11-07T00:00:00.000Z';
++  p.addEvents([
++    {
++      id: 'EV-192-4',
++      goalId: 'GOAL-001',
++      type: 'proposal-drafted',
++      at,
++      data: {
++        id: 'EXEC-001',
++        version: 1,
++        goalId: 'GOAL-001',
++        goalVersion: 1,
++        mode: 'solo-direct',
++        approach: 'reuse API',
++        risks: [],
++        sharedPaths: [],
++        splitRationale: 'scanner and history change separate modules',
++        estimatedCost: { wallMinutes: 60 },
++        acceptanceMapping: [{ acceptanceId: 'AC-1', verification: 'test' }],
++        verificationStrategy: 'integration test',
++        baseCommit: base,
++      },
++    },
++    { id: 'EV-192-5', goalId: 'GOAL-001', type: 'proposal-approved', at },
++  ]);
++  return { ...p, base };
++}
++
++export function multiProject() {
++  const p = selectedProject();
++  const base = execFileSync('git', ['-C', p.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
++  const at = '2026-11-07T00:00:00.000Z';
++  const packageSpec = (id: string) => ({
++    id,
++    goalId: 'GOAL-001',
++    goalVersion: 1,
++    version: 1,
++    owner: 'worker-a',
++    outcome: 'QR intake works',
++    scope: ['scanner'],
++    exclusions: ['reports'],
++    dependencies: [],
++    interfaces: ['checkIn(token) -> result@v1'],
++    acceptance: [{ id: 'WP-AC-1', text: 'valid token checks in', goalAcceptanceId: 'AC-1' }],
++    integration: 'Lead runs check-in flow',
++  });
++  p.addEvents([
++    {
++      id: 'EV-192-PROP',
++      goalId: 'GOAL-001',
++      type: 'proposal-drafted',
++      at,
++      data: {
++        id: 'EXEC-001',
++        version: 1,
++        goalId: 'GOAL-001',
++        goalVersion: 1,
++        mode: 'multi-wp',
++        approach: 'reuse API',
++        risks: [],
++        sharedPaths: [],
++        splitRationale: 'scanner and history change separate modules',
++        estimatedCost: { wallMinutes: 60 },
++        acceptanceMapping: [{ acceptanceId: 'AC-1', verification: 'test' }],
++        verificationStrategy: 'integration test',
++        baseCommit: base,
++      },
++    },
++    { id: 'EV-192-PKG-A', goalId: 'GOAL-001', type: 'package-added', at, data: packageSpec('WP-01') },
++    { id: 'EV-192-PKG-B', goalId: 'GOAL-001', type: 'package-added', at, data: packageSpec('WP-02') },
++    { id: 'EV-192-APPROVE', goalId: 'GOAL-001', type: 'proposal-approved', at },
++  ]);
++  return { ...p, base, packageSpec };
++}
++
++export function verifiedProject() {
++  const p = selectedProject();
++  const base = execFileSync('git', ['-C', p.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
++  const at = '2026-11-07T00:00:00.000Z';
++  p.addEvents([
++    {
++      id: 'EV-V-PROP',
++      goalId: 'GOAL-001',
++      type: 'proposal-drafted',
++      at,
++      data: {
++        id: 'EXEC-001',
++        version: 1,
++        goalId: 'GOAL-001',
++        goalVersion: 1,
++        mode: 'solo-direct',
++        approach: 'reuse API',
++        risks: [],
++        sharedPaths: [],
++        splitRationale: 'scanner and history change separate modules',
++        estimatedCost: { wallMinutes: 60 },
++        acceptanceMapping: [{ acceptanceId: 'AC-1', verification: 'test' }],
++        verificationStrategy: 'integration test',
++        baseCommit: base,
++      },
++    },
++    { id: 'EV-V-APPROVE', goalId: 'GOAL-001', type: 'proposal-approved', at, data: { testing: true } },
++    {
++      id: 'EV-V-LOCK',
++      goalId: 'GOAL-001',
++      type: 'tests-locked',
++      at,
++      data: { commit: base, files: {}, asserts: {}, map: [], by: 'tester' },
++    },
++    {
++      id: 'EV-V-SUBMIT',
++      goalId: 'GOAL-001',
++      type: 'package-submitted',
++      at,
++      data: { packageId: 'WP-MAIN', version: 1, commit: base, base, by: 'lead' },
++    },
++    {
++      id: 'EV-V-GATE',
++      goalId: 'GOAL-001',
++      type: 'package-gate-recorded',
++      at,
++      data: {
++        packageId: 'WP-MAIN',
++        report: {
++          gateId: 'GATE-test',
++          goalId: 'GOAL-001',
++          goalVersion: 1,
++          sourceSha256: 'fc943f3dbcc91b0228c9da8e9336da14ed1d72be3136f8d9f0c71e4acd4bf37c',
++          baseCommit: base,
++          deliveryCommit: base,
++          attemptKey: 'WP-MAIN@1:0',
++          environment: { platform: 'test', shell: 'sh', node: 'v0' },
++          checks: [{ checkId: 'CHK-1', status: 'pass', reason: 'fixture', base: [], delivery: [], newFailures: [] }],
++          result: 'green',
++          at,
++        },
++      },
++    },
++    { id: 'EV-V-VERIFIED', goalId: 'GOAL-001', type: 'verified', at, data: { deliveryCommit: base } },
++  ]);
++  return { ...p, base };
++}
+diff --git a/src/e2e/issue-192-permission.test-support.ts b/src/e2e/issue-192-permission.test-support.ts
+new file mode 100644
+index 00000000..e45bec92
+--- /dev/null
++++ b/src/e2e/issue-192-permission.test-support.ts
+@@ -0,0 +1,109 @@
++import { spawnSync } from 'node:child_process';
++import { chmodSync, closeSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import assert from 'node:assert/strict';
++
++const windowsAcl =
++  "param([Parameter(Mandatory=$true)][ValidateSet('protect','save','deny','restore','verify')][string]$Mode,\n      [Parameter(Mandatory=$true)][string]$FilePath,\n      [Parameter(Mandatory=$true)][string]$Snapshot,\n      [string]$Sid)\n$ErrorActionPreference = 'Stop'\n$section = [System.Security.AccessControl.AccessControlSections]::Access\nif ($Mode -eq 'protect') {\n  $acl = Get-Acl -LiteralPath $FilePath\n  $acl.SetAccessRuleProtection($true, $true)\n  Set-Acl -LiteralPath $FilePath -AclObject $acl\n  $check = Get-Acl -LiteralPath $FilePath\n  if (-not $check.AreAccessRulesProtected) { throw 'DACL protection not applied' }\n  if (@($check.Access | Where-Object { $_.IsInherited }).Count -ne 0) { throw 'DACL still has inherited ACEs' }\n} elseif ($Mode -eq 'save') {\n  $acl = Get-Acl -LiteralPath $FilePath\n  if (-not $acl.AreAccessRulesProtected) { throw 'DACL is not protected before snapshot' }\n  $sddl = $acl.GetSecurityDescriptorSddlForm($section)\n  [System.IO.File]::WriteAllText($Snapshot, $sddl, [System.Text.Encoding]::UTF8)\n} elseif ($Mode -eq 'deny') {\n  if (-not $Sid) { throw 'SID required for deny' }\n  $acl = Get-Acl -LiteralPath $FilePath\n  if (-not $acl.AreAccessRulesProtected) { throw 'DACL is not protected before deny' }\n  $identity = [System.Security.Principal.SecurityIdentifier]::new($Sid)\n  $rights = [System.Security.AccessControl.FileSystemRights]::WriteData -bor [System.Security.AccessControl.FileSystemRights]::AppendData\n  $deny = [System.Security.AccessControl.FileSystemAccessRule]::new($identity, $rights, [System.Security.AccessControl.AccessControlType]::Deny)\n  $acl.AddAccessRule($deny)\n  Set-Acl -LiteralPath $FilePath -AclObject $acl\n} elseif ($Mode -eq 'restore') {\n  $sddl = [System.IO.File]::ReadAllText($Snapshot, [System.Text.Encoding]::UTF8)\n  $acl = Get-Acl -LiteralPath $FilePath\n  $acl.SetSecurityDescriptorSddlForm($sddl, $section)\n  Set-Acl -LiteralPath $FilePath -AclObject $acl\n} else {\n  $expected = [System.IO.File]::ReadAllText($Snapshot, [System.Text.Encoding]::UTF8)\n  $acl = Get-Acl -LiteralPath $FilePath\n  if (-not $acl.AreAccessRulesProtected) { throw 'DACL protection lost after restore' }\n  if (@($acl.Access | Where-Object { $_.IsInherited }).Count -ne 0) { throw 'DACL inherited ACE after restore' }\n  $actual = $acl.GetSecurityDescriptorSddlForm($section)\n  if ($actual -cne $expected) { throw \"DACL mismatch: expected $expected; actual $actual\" }\n}\n";
++export function withDeniedJournal(file: string, action: () => void): void {
++  const scratch = join(file + '.control');
++  const script = join(file + '.acl.ps1');
++  const snapshots = [join(file + '.journal.sddl'), join(file + '.control.sddl')];
++  const targets = [file, scratch];
++  writeFileSync(scratch, 'control');
++  let restore = () => {};
++  let primary: unknown;
++  const failures: unknown[] = [];
++  try {
++    if (process.platform === 'win32') {
++      writeFileSync(script, windowsAcl);
++      const who = spawnSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
++      assert.equal(who.status, 0, who.stderr);
++      const sid = who.stdout.match(/S-1-(?:\d+-)+\d+/)?.[0];
++      assert.ok(sid, 'Windows SID is required');
++      const acl = (mode: string, target: string, snap: string) => {
++        const result = spawnSync(
++          'pwsh',
++          [
++            '-NoProfile',
++            '-NonInteractive',
++            '-File',
++            script,
++            '-Mode',
++            mode,
++            '-FilePath',
++            target,
++            '-Snapshot',
++            snap,
++            '-Sid',
++            sid,
++          ],
++          { encoding: 'utf8', timeout: 30000 },
++        );
++        assert.equal(result.status, 0, result.stdout + result.stderr);
++      };
++      for (let i = 0; i < targets.length; i++) acl('protect', targets[i]!, snapshots[i]!);
++      for (let i = 0; i < targets.length; i++) {
++        acl('save', targets[i]!, snapshots[i]!);
++        acl('verify', targets[i]!, snapshots[i]!);
++      }
++      restore = () => {
++        const errors: unknown[] = [];
++        for (let i = 0; i < targets.length; i++) {
++          try {
++            acl('restore', targets[i]!, snapshots[i]!);
++            acl('verify', targets[i]!, snapshots[i]!);
++          } catch (e) {
++            errors.push(e);
++          }
++        }
++        if (errors.length) throw new AggregateError(errors, 'DACL restore failed');
++      };
++      for (let i = 0; i < targets.length; i++) {
++        readFileSync(targets[i]!);
++        closeSync(openSync(targets[i]!, 'a'));
++        acl('deny', targets[i]!, snapshots[i]!);
++      }
++    } else {
++      assert.equal(typeof process.getuid, 'function', 'POSIX uid must be available');
++      assert.notEqual(process.getuid!(), 0, 'non-root POSIX user required');
++      const modes = targets.map(path => statSync(path).mode & 0o7777);
++      restore = () => {
++        targets.forEach((path, i) => {
++          chmodSync(path, modes[i]!);
++          assert.equal(statSync(path).mode & 0o7777, modes[i]);
++        });
++      };
++      targets.forEach(path => {
++        readFileSync(path);
++        closeSync(openSync(path, 'a'));
++        chmodSync(path, 0o444);
++      });
++    }
++    for (const path of targets) {
++      readFileSync(path);
++      assert.throws(() => openSync(path, 'a'), /EACCES|EPERM|permission|denied/i);
++    }
++    action();
++    restore();
++    restore = () => {};
++    for (const path of targets) closeSync(openSync(path, 'a'));
++  } catch (error) {
++    primary = error;
++  } finally {
++    try {
++      restore();
++    } catch (error) {
++      failures.push(error);
++    }
++    for (const path of [scratch, script, ...snapshots]) {
++      try {
++        rmSync(path, { force: true });
++      } catch (error) {
++        failures.push(error);
++      }
++    }
++  }
++  if (primary || failures.length)
++    throw new AggregateError([...(primary ? [primary] : []), ...failures], 'permission fixture failed');
++}
+diff --git a/src/e2e/issue-192-preserve.acceptance.test.ts b/src/e2e/issue-192-preserve.acceptance.test.ts
+new file mode 100644
+index 00000000..1867073b
+--- /dev/null
++++ b/src/e2e/issue-192-preserve.acceptance.test.ts
+@@ -0,0 +1,170 @@
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { buildCli, buildOldCli, cleanup, executingProject, selectedProject } from './issue-192-fixture.test-support.js';
++
++beforeAll(() => {
++  buildCli();
++  buildOldCli();
++}, 120_000);
++afterAll(cleanup);
++
++it('AC-9 preserves selected goal JSON and event stream on old history', () => {
++  const p = selectedProject();
++  const list = p.run('goal', 'list', '--json');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'selected' })]),
++  );
++  const show = p.run('goal', 'show', 'GOAL-001', '--json');
++  expect(show.status).toBe(3);
++  expect(JSON.parse(show.stdout)).toMatchObject({ goalId: 'GOAL-001' });
++  const events = p.run('events', '--since', '0', '--initialize', '--json');
++  expect(events.status, events.stderr).toBe(0);
++  const stream = JSON.parse(events.stdout);
++  expect(stream.schemaVersion).toBe(1);
++  expect(stream.events.map((entry: { event: { type: string } }) => entry.event.type)).toEqual([
++    'goal-drafted',
++    'goal-approved',
++    'documents-published',
++    'goal-selected',
++  ]);
++});
++
++it('AC-8 preserves ask policy when the wall clock exceeds the budget without waits', () => {
++  const p = executingProject();
++  p.setNow('2026-11-07T04:01:00.000Z');
++  const list = p.run('goal', 'list', '--json');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
++  );
++  const result = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++  expect(result.status).toBe(1);
++  expect(result.stderr).toMatch(/blocked: time budget exhausted/i);
++  const state = p.run('goal', 'list', '--json');
++  expect(JSON.parse(state.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'blocked' })]),
++  );
++  const events = p.run('events', '--since', '0', '--initialize', '--json');
++  expect(events.status, events.stderr).toBe(0);
++  expect(JSON.parse(events.stdout).events.map((item: { event: { type: string } }) => item.event.type)).toContain(
++    'blocked',
++  );
++});
++
++it('AC-8 stop policy refuses an over-budget submission without a blocker', () => {
++  const p = executingProject();
++  p.setSelectedAt('2026-11-07T00:00:00.000Z', 240, 'stop');
++  p.setNow('2026-11-07T04:00:30.000Z');
++  const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++  expect(submit.status).toBe(1);
++  expect(submit.stderr).toMatch(/time budget exhausted.*policy is stop/i);
++  const list = p.run('goal', 'list', '--json');
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
++  );
++  const events = p.run('events', '--since', '0', '--initialize', '--json');
++  expect(events.status, events.stderr).toBe(0);
++  expect(JSON.parse(events.stdout).events.map((item: { event: { type: string } }) => item.event.type)).not.toContain(
++    'blocked',
++  );
++});
++
++it('AC-8 exactly the budget and below half-minute do not block on time', () => {
++  for (const now of ['2026-11-07T04:00:00.000Z', '2026-11-07T04:00:29.000Z']) {
++    const p = executingProject();
++    p.setNow(now);
++    const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++    expect(submit.status).toBe(1);
++    expect(submit.stderr).not.toMatch(/time budget exhausted/i);
++    expect(JSON.parse(submit.stdout)).toMatchObject({
++      command: 'package submit',
++      verdict: 'red',
++      result: 'red',
++      goalStatus: 'executing',
++    });
++    const packages = p.run('package', 'list', 'GOAL-001');
++    expect(packages.status, packages.stderr).toBe(0);
++    expect(JSON.parse(packages.stdout)['WP-MAIN']).toMatchObject({ status: 'red', attempts: 1 });
++    const events = p.run('events', '--since', '0', '--initialize', '--json');
++    expect(events.status, events.stderr).toBe(0);
++    const types = JSON.parse(events.stdout).events.map((item: { event: { type: string } }) => item.event.type);
++    expect(types).toEqual(expect.arrayContaining(['package-submitted', 'package-gate-recorded']));
++    expect(types).not.toContain('blocked');
++    const list = p.run('goal', 'list', '--json');
++    expect(JSON.parse(list.stdout)).toEqual(
++      expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
++    );
++  }
++}, 120_000);
++
++it('AC-9 preserves HTTP detail and snapshot on old history', async () => {
++  const p = selectedProject();
++  const server = await p.ui();
++  try {
++    const detail = await fetch(`${server.url}/api/goals/GOAL-001`);
++    expect(detail.status).toBe(200);
++    const body = await detail.json();
++    expect(JSON.stringify(body)).toContain('GOAL-001');
++    const snapshot = await fetch(`${server.url}/api/snapshot`);
++    expect(snapshot.status).toBe(200);
++    expect(JSON.stringify(await snapshot.json())).toContain('GOAL-001');
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-9 preserves existing metrics and cursor resume on old history', () => {
++  const p = selectedProject();
++  p.setNow('2026-11-07T01:00:00.000Z');
++  const metrics = p.run('metrics', 'show', 'GOAL-001');
++  expect(metrics.status, metrics.stderr).toBe(0);
++  expect(JSON.parse(metrics.stdout)).toEqual({
++    goalId: 'GOAL-001',
++    status: 'selected',
++    submitsByPackage: {},
++    redGates: 0,
++    minutes: 60,
++  });
++  const first = p.run('events', '--since', '0', '--initialize', '--json');
++  expect(first.status, first.stderr).toBe(0);
++  const cursor = JSON.parse(first.stdout);
++  p.addEvents([
++    {
++      id: 'EV-192-HUMAN',
++      goalId: 'GOAL-001',
++      type: 'human-notified',
++      at: '2026-11-07T01:00:00.000Z',
++      data: { note: 'fixture' },
++    },
++  ]);
++  const resume = p.run(
++    'events',
++    '--since',
++    String(cursor.events.length),
++    '--generation',
++    cursor.generation,
++    '--anchor',
++    cursor.anchor,
++    '--json',
++  );
++  expect(resume.status, resume.stderr).toBe(0);
++  const result = JSON.parse(resume.stdout);
++  expect(result.schemaVersion).toBe(1);
++  expect(result.generation).toBe(cursor.generation);
++  expect(result.events.map((item: { event: { type: string } }) => item.event.type)).toEqual(['human-notified']);
++});
++
++it('AC-9 show and list JSON and metrics remain identical to the base reader on old history', () => {
++  const p = selectedProject();
++  p.setNow('2026-11-07T01:00:00.000Z');
++  for (const args of [
++    ['goal', 'list', '--json'],
++    ['goal', 'show', 'GOAL-001', '--json'],
++    ['metrics', 'show', 'GOAL-001'],
++  ]) {
++    const old = p.old(...args);
++    const current = p.run(...args);
++    expect(current.status, current.stderr).toBe(old.status);
++    expect(JSON.parse(current.stdout)).toEqual(JSON.parse(old.stdout));
++  }
++});
+diff --git a/src/e2e/issue-192-wait.acceptance.test.ts b/src/e2e/issue-192-wait.acceptance.test.ts
+new file mode 100644
+index 00000000..5e15b9ef
+--- /dev/null
++++ b/src/e2e/issue-192-wait.acceptance.test.ts
+@@ -0,0 +1,1264 @@
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { readFileSync, writeFileSync } from 'node:fs';
++import { withDeniedJournal } from './issue-192-permission.test-support.js';
++import { join } from 'node:path';
++import { existsSync } from 'node:fs';
++import { DatabaseSync } from 'node:sqlite';
++import {
++  buildCli,
++  buildOldCli,
++  cleanup,
++  executingProject,
++  multiProject,
++  selectedProject,
++  startArgs,
++  waitId,
++  verifiedProject,
++} from './issue-192-fixture.test-support.js';
++
++beforeAll(() => {
++  buildCli();
++  buildOldCli();
++}, 120_000);
++afterAll(cleanup);
++
++function ready() {
++  const p = selectedProject();
++  const list = p.run('goal', 'list', '--json');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'selected' })]),
++  );
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  return p;
++}
++function readEvents(p: ReturnType<typeof selectedProject>, initialize = false) {
++  const result = p.run('events', '--since', '0', ...(initialize ? ['--initialize'] : []), '--json');
++  expect(result.status, result.stderr).toBe(0);
++  return JSON.parse(result.stdout);
++}
++
++it('AC-1 records an explicit goal wait and resolves it', () => {
++  const p = ready();
++  readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const end = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  );
++  expect(end.status, end.stderr).toBe(0);
++  const events = readEvents(p).events.map((entry: { event: { type: string; data: unknown } }) => entry.event);
++  expect(events.filter((event: { type: string }) => event.type === 'wait-started')).toHaveLength(1);
++  expect(events.filter((event: { type: string }) => event.type === 'wait-ended')).toHaveLength(1);
++  expect(JSON.stringify(events)).toContain(waitId);
++});
++
++it('AC-2 retry of the same boundary preserves its first event and conflicts on changed payload', () => {
++  const p = ready();
++  readEvents(p, true);
++  const first = p.run(...startArgs);
++  expect(first.status, first.stderr).toBe(0);
++  const firstEvent = readEvents(p).events.find(
++    (entry: { event: { type: string } }) => entry.event.type === 'wait-started',
++  ).event;
++  const retry = p.run(...startArgs);
++  expect(retry.status, retry.stderr).toBe(0);
++  const changed = p.run(...startArgs.slice(0, -1), 'different decision');
++  expect(changed.status).not.toBe(0);
++  expect(changed.stderr).toMatch(/conflict|xung đột/i);
++  const starts = readEvents(p).events.filter(
++    (entry: { event: { type: string } }) => entry.event.type === 'wait-started',
++  );
++  expect(starts).toHaveLength(1);
++  expect(starts[0].event).toEqual(firstEvent);
++});
++
++it('AC-7 writer opt-in exposes the wait in the v1 stream and disabling preserves it', () => {
++  const p = selectedProject();
++  const disabled = p.run(...startArgs);
++  expect(disabled.status).not.toBe(0);
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  const oldBefore = p.old('goal', 'list', '--json');
++  expect(oldBefore.status, oldBefore.stderr).toBe(0);
++  const before = readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const resumed = p.run(
++    'events',
++    '--since',
++    String(before.events.length),
++    '--generation',
++    before.generation,
++    '--anchor',
++    before.anchor,
++    '--json',
++  );
++  expect(resumed.status, resumed.stderr).toBe(0);
++  const stream = JSON.parse(resumed.stdout);
++  expect(stream.schemaVersion).toBe(1);
++  expect(stream.events.map((entry: { event: { type: string } }) => entry.event.type)).toContain('wait-started');
++  const oldAfter = p.old('goal', 'show', 'GOAL-001', '--json');
++  expect(oldAfter.status).not.toBe(0);
++  expect(oldAfter.stderr).toMatch(/unknown|unreadable|upgrade|newer/i);
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: false }));
++  const end = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  );
++  expect(end.status).not.toBe(0);
++  expect(readEvents(p).events.map((entry: { event: { type: string } }) => entry.event.type)).toContain('wait-started');
++});
++
++const one = '11111111-1111-4111-8111-111111111111';
++const two = '22222222-2222-4222-8222-222222222222';
++function boundary(id: string, type: 'wait-started' | 'wait-ended', at: string, waitId: string) {
++  const ids: Record<string, string> = {
++    [`${one}/wait-started`]: '6979b1d0-3ef0-5eee-bcdf-f83f364e26ef',
++    [`${one}/wait-ended`]: '0a647ac4-5256-5df3-aab7-4ea7f3d211a7',
++    [`${two}/wait-started`]: '949d6deb-30ff-53f8-ae05-f2a9412c61ae',
++    [`${two}/wait-ended`]: '6fd7cd7d-f3b9-5ed6-89df-9e9e9fe1ec21',
++  };
++  return {
++    id: ids[`${waitId}/${type}`] ?? id,
++    goalId: 'GOAL-001',
++    type,
++    at,
++    data:
++      type === 'wait-started'
++        ? { waitId, selectionEventId: 'EV-192-3', scope: 'goal', reason: 'external-grant', by: 'tester', note: 'grant' }
++        : { waitId, resolution: 'resolved', by: 'tester', note: 'received' },
++  };
++}
++
++it('AC-3 unions overlapping Goal waits once in a fixed snapshot', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    boundary('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'wait-started', '2026-12-10T09:15:00.000Z', one),
++    boundary('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', 'wait-started', '2026-12-10T09:25:00.000Z', two),
++    boundary('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', 'wait-ended', '2026-12-10T09:35:00.000Z', one),
++    boundary('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4', 'wait-ended', '2026-12-10T09:45:00.000Z', two),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      goalId: 'GOAL-001',
++      asOf: '2026-12-10T10:00:00.000Z',
++      coverage: 'partial',
++      goal: { recordedMinutes: 30, error: null },
++    });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-4 reports an invalid historical interval as unknown instead of zero', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    boundary('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', 'wait-started', '2026-12-10T09:15:00.000Z', one),
++    boundary('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2', 'wait-ended', '2026-12-10T09:05:00.000Z', one),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const body = await response.json();
++    expect(body.goal.recordedMinutes).toBeNull();
++    expect(body.goal.error).toEqual(expect.any(String));
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-5 reports the recorded overnight wait with partial coverage', async () => {
++  const p = selectedProject();
++  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
++  p.addEvents([
++    boundary('cccccccc-cccc-4ccc-8ccc-ccccccccccc1', 'wait-started', '2026-12-09T18:10:00.000Z', one),
++    boundary('cccccccc-cccc-4ccc-8ccc-ccccccccccc2', 'wait-ended', '2026-12-10T03:51:00.000Z', one),
++  ]);
++  p.setNow('2026-12-10T03:51:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      asOf: '2026-12-10T03:51:00.000Z',
++      coverage: 'partial',
++      goal: { recordedMinutes: 581 },
++    });
++    const show = p.run('goal', 'show', 'GOAL-001');
++    expect(show.stdout).toContain('581');
++    expect(show.stdout).toContain('591');
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-6 an open wait does not prevent the ask budget from blocking submission', () => {
++  const p = executingProject();
++  p.setNow('2026-11-07T01:00:00.000Z');
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  p.setNow('2026-11-07T04:01:00.000Z');
++  const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++  expect(submit.status).toBe(1);
++  expect(submit.stderr).toMatch(/blocked: time budget exhausted/i);
++  const list = p.run('goal', 'list', '--json');
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'blocked' })]),
++  );
++});
++
++it('AC-1 records and cancels a package wait with an external reason', () => {
++  const p = executingProject();
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  readEvents(p, true);
++  const start = p.run(
++    'wait',
++    'start',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--scope',
++    'package:WP-MAIN',
++    '--reason',
++    'external-grant',
++    '--by',
++    'tester',
++    '--note',
++    'grant',
++  );
++  expect(start.status, start.stderr).toBe(0);
++  const end = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'cancelled',
++    '--by',
++    'tester',
++    '--note',
++    'not needed',
++  );
++  expect(end.status, end.stderr).toBe(0);
++  const events = readEvents(p).events.map((item: { event: { type: string; data: unknown } }) => item.event);
++  expect(events).toEqual(
++    expect.arrayContaining([
++      expect.objectContaining({
++        type: 'wait-started',
++        data: expect.objectContaining({
++          waitId,
++          scope: 'package:WP-MAIN',
++          reason: 'external-grant',
++          by: 'tester',
++          note: 'grant',
++        }),
++      }),
++      expect.objectContaining({
++        type: 'wait-ended',
++        data: expect.objectContaining({ waitId, resolution: 'cancelled', by: 'tester', note: 'not needed' }),
++      }),
++    ]),
++  );
++});
++
++it('AC-2 concurrent equal starts and ends append one event per boundary', async () => {
++  const p = ready();
++  readEvents(p, true);
++  const starts = await Promise.all([p.runAsync(...startArgs), p.runAsync(...startArgs)]);
++  expect(starts.map(item => item.status)).toEqual([0, 0]);
++  const endArgs = [
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  ];
++  const ends = await Promise.all([p.runAsync(...endArgs), p.runAsync(...endArgs)]);
++  expect(ends.map(item => item.status)).toEqual([0, 0]);
++  const events = readEvents(p).events.map((item: { event: { type: string; id: string } }) => item.event);
++  const start = events.filter((item: { type: string }) => item.type === 'wait-started');
++  const end = events.filter((item: { type: string }) => item.type === 'wait-ended');
++  expect(start).toHaveLength(1);
++  expect(end).toHaveLength(1);
++  expect(start[0].id).not.toBe(end[0].id);
++});
++
++it('AC-2 concurrent different starts result in one success and one conflict', async () => {
++  const p = ready();
++  readEvents(p, true);
++  const results = await Promise.all([p.runAsync(...startArgs), p.runAsync(...startArgs.slice(0, -1), 'different')]);
++  expect(results.filter(item => item.status === 0)).toHaveLength(1);
++  expect(results.filter(item => item.status !== 0)).toHaveLength(1);
++  expect(results.find(item => item.status !== 0)?.stderr).toMatch(/conflict|xung đột/i);
++  expect(
++    readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started'),
++  ).toHaveLength(1);
++});
++
++it('AC-2 retry after stop succeeds without adding another boundary', () => {
++  const p = ready();
++  readEvents(p, true);
++  const first = p.run(...startArgs);
++  expect(first.status, first.stderr).toBe(0);
++  const before = readEvents(p).events.find(
++    (item: { event: { type: string } }) => item.event.type === 'wait-started',
++  ).event;
++  p.addEvents([{ id: 'EV-192-STOP', goalId: 'GOAL-001', type: 'outcome-stopped', at: '2026-12-10T04:00:00.000Z' }]);
++  p.setNow('2026-12-10T04:01:00.000Z');
++  const retry = p.run(...startArgs);
++  expect(retry.status, retry.stderr).toBe(0);
++  const starts = readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started');
++  expect(starts).toHaveLength(1);
++  expect(starts[0].event).toEqual(before);
++});
++
++it('AC-3 open wait is clipped at stop without inventing an end', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one),
++    { id: 'EV-192-STOP', goalId: 'GOAL-001', type: 'outcome-stopped', at: '2026-12-10T09:15:00.000Z' },
++  ]);
++  p.setNow('2026-12-10T09:20:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      goal: {
++        recordedMinutes: 5,
++        intervals: [
++          expect.objectContaining({
++            waitId: one,
++            status: 'period-ended',
++            endedAt: '2026-12-10T09:15:00.000Z',
++            endBy: null,
++          }),
++        ],
++      },
++    });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 rounds once after the union of subminute intervals', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:00:00.000Z', one),
++    boundary('unused', 'wait-ended', '2026-12-10T09:00:20.000Z', one),
++    boundary('unused', 'wait-started', '2026-12-10T09:01:00.000Z', two),
++    boundary('unused', 'wait-ended', '2026-12-10T09:01:20.000Z', two),
++  ]);
++  p.setNow('2026-12-10T09:02:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({ goal: { recordedMinutes: 1 } });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-4 asOf before an open start reports unknown instead of zero', async () => {
++  const p = selectedProject();
++  p.addEvents([boundary('unused', 'wait-started', '2026-12-10T09:15:00.000Z', one)]);
++  p.setNow('2026-12-10T09:10:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.goal.recordedMinutes).toBeNull();
++    expect(result.goal.error).toEqual(expect.any(String));
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 package waits stay with their original occurrence after removal and recreation', async () => {
++  const p = multiProject();
++  const list = p.run('package', 'list', 'GOAL-001');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toHaveProperty('WP-01');
++  const start = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
++  start.data = { ...start.data, scope: 'package:WP-01' };
++  p.addEvents([
++    {
++      id: 'EV-192-EXTRA',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T09:09:00.000Z',
++      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
++    },
++    start,
++    {
++      id: 'EV-192-REMOVE',
++      goalId: 'GOAL-001',
++      type: 'package-removed',
++      at: '2026-12-10T09:20:00.000Z',
++      data: { packageId: 'WP-01', reason: 'replan' },
++    },
++    {
++      id: 'EV-192-RECREATE',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T09:25:00.000Z',
++      data: { spec: p.packageSpec('WP-01'), reason: 'restore', by: 'lead' },
++    },
++    boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.goal.recordedMinutes).toBeNull();
++    expect(result.packages).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-PKG-A', recordedMinutes: 30 }),
++      ]),
++    );
++    expect(result.packages).not.toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-RECREATE', recordedMinutes: 30 }),
++      ]),
++    );
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 recreated package occurrences keep distinct totals', async () => {
++  const p = multiProject();
++  const list = p.run('package', 'list', 'GOAL-001');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toHaveProperty('WP-01');
++  const start = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
++  start.data = { ...start.data, scope: 'package:WP-01' };
++  p.addEvents([
++    {
++      id: 'EV-192-EXTRA',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T09:09:00.000Z',
++      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
++    },
++    start,
++    {
++      id: 'EV-192-REMOVE',
++      goalId: 'GOAL-001',
++      type: 'package-removed',
++      at: '2026-12-10T09:20:00.000Z',
++      data: { packageId: 'WP-01', reason: 'replan' },
++    },
++    {
++      id: 'EV-192-RECREATE',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T09:25:00.000Z',
++      data: { spec: p.packageSpec('WP-01'), reason: 'restore', by: 'lead' },
++    },
++    boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one),
++    { ...boundary('unused', 'wait-started', '2026-12-10T09:41:00.000Z', two), data: { ...start.data, waitId: two } },
++    boundary('unused', 'wait-ended', '2026-12-10T09:55:00.000Z', two),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.goal.recordedMinutes).toBeNull();
++    expect(result.packages).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-PKG-A', recordedMinutes: 30 }),
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-RECREATE', recordedMinutes: 14 }),
++      ]),
++    );
++    expect(result.packages).not.toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-RECREATE', recordedMinutes: 30 }),
++      ]),
++    );
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-2 concurrent conflicting ends produce one durable resolution', async () => {
++  const p = ready();
++  readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const args = ['wait', 'end', 'GOAL-001', '--wait-id', waitId, '--resolution'];
++  const results = await Promise.all([
++    p.runAsync(...args, 'resolved', '--by', 'tester', '--note', 'done'),
++    p.runAsync(...args, 'cancelled', '--by', 'tester', '--note', 'done'),
++  ]);
++  expect(results.filter(item => item.status === 0)).toHaveLength(1);
++  expect(results.filter(item => item.status !== 0)).toHaveLength(1);
++  expect(results.find(item => item.status !== 0)?.stderr).toMatch(/conflict|xung đột/i);
++  expect(
++    readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-ended'),
++  ).toHaveLength(1);
++});
++
++it('AC-7 invalid config is writer-off and opt-in later records exactly one wait', () => {
++  const p = selectedProject();
++  readEvents(p, true);
++  writeFileSync(join(p.home, 'wait-writer.json'), '{invalid');
++  const disabled = p.run(...startArgs);
++  expect(disabled.status).not.toBe(0);
++  expect(
++    readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started'),
++  ).toHaveLength(0);
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  const enabled = p.run(...startArgs);
++  expect(enabled.status, enabled.stderr).toBe(0);
++  expect(
++    readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started'),
++  ).toHaveLength(1);
++});
++
++it('AC-7 cursor catches up exactly once after a durable wait precedes index refresh', () => {
++  const p = ready();
++  const cursor = readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const resume = () =>
++    p.run(
++      'events',
++      '--since',
++      String(cursor.events.length),
++      '--generation',
++      cursor.generation,
++      '--anchor',
++      cursor.anchor,
++      '--json',
++    );
++  const first = resume();
++  expect(first.status, first.stderr).toBe(0);
++  const firstBody = JSON.parse(first.stdout);
++  expect(
++    firstBody.events.filter((item: { event: { type: string } }) => item.event.type === 'wait-started'),
++  ).toHaveLength(1);
++  const again = resume();
++  expect(again.status, again.stderr).toBe(0);
++  expect(JSON.parse(again.stdout)).toEqual(firstBody);
++});
++
++it('AC-6 a closed wait does not change the stop policy over budget', () => {
++  const p = executingProject();
++  p.setSelectedAt('2026-11-07T00:00:00.000Z', 240, 'stop');
++  p.setNow('2026-11-07T01:00:00.000Z');
++  writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  p.setNow('2026-11-07T02:00:00.000Z');
++  const end = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  );
++  expect(end.status, end.stderr).toBe(0);
++  p.setNow('2026-11-07T04:00:30.000Z');
++  const submit = p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++  expect(submit.status).toBe(1);
++  expect(submit.stderr).toMatch(/time budget exhausted.*policy is stop/i);
++  const list = p.run('goal', 'list', '--json');
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'executing' })]),
++  );
++});
++
++it('AC-3 overlapping package waits do not become a Goal wait', async () => {
++  const p = multiProject();
++  const list = p.run('package', 'list', 'GOAL-001');
++  expect(list.status, list.stderr).toBe(0);
++  const a = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
++  const b = boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two);
++  a.data = { ...a.data, scope: 'package:WP-01' };
++  b.data = { ...b.data, scope: 'package:WP-02' };
++  p.addEvents([
++    a,
++    b,
++    boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one),
++    boundary('unused', 'wait-ended', '2026-12-10T09:50:00.000Z', two),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.goal.recordedMinutes).toBeNull();
++    expect(result.packages).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({ packageId: 'WP-01', occurrenceId: 'EV-192-PKG-A', recordedMinutes: 30 }),
++        expect.objectContaining({ packageId: 'WP-02', occurrenceId: 'EV-192-PKG-B', recordedMinutes: 30 }),
++      ]),
++    );
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-1 invalid start input never appends to a healthy journal', () => {
++  const p = ready();
++  readEvents(p, true);
++  const valid = p.run(...startArgs);
++  expect(valid.status, valid.stderr).toBe(0);
++  const before = readEvents(p).events;
++  const another = '33333333-3333-4333-8333-333333333333';
++  const args = (id: string, scope: string, reason: string, by: string, note: string) => [
++    'wait',
++    'start',
++    'GOAL-001',
++    '--wait-id',
++    id,
++    '--scope',
++    scope,
++    '--reason',
++    reason,
++    '--by',
++    by,
++    '--note',
++    note,
++  ];
++  for (const invalid of [
++    args('not-a-uuid', 'goal', 'human-decision', 'tester', 'note'),
++    args(another, 'package:WP-MISSING', 'human-decision', 'tester', 'note'),
++    args(another, 'invalid-scope', 'human-decision', 'tester', 'note'),
++    args(another, 'package:', 'human-decision', 'tester', 'note'),
++    args(another, 'goal', 'other', 'tester', 'note'),
++    args(another, 'goal', 'human-decision', ' ', 'note'),
++    args(another, 'goal', 'human-decision', 'tester', ' '),
++    [...args(another, 'goal', 'human-decision', 'tester', 'note'), '--at', '2026-01-01T00:00:00Z'],
++  ]) {
++    expect(p.run(...invalid).status).not.toBe(0);
++    expect(readEvents(p).events).toEqual(before);
++  }
++});
++
++it('AC-2 completed end retries retain first event and changed resolution conflicts', () => {
++  const p = ready();
++  readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const args = [
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  ];
++  const end = p.run(...args);
++  expect(end.status, end.stderr).toBe(0);
++  const saved = readEvents(p).events.find(
++    (item: { event: { type: string } }) => item.event.type === 'wait-ended',
++  ).event;
++  p.addEvents([{ id: 'EV-192-STOP-END', goalId: 'GOAL-001', type: 'outcome-stopped', at: '2026-12-10T04:00:00.000Z' }]);
++  p.setNow('2026-12-10T04:01:00.000Z');
++  const retry = p.run(...args);
++  expect(retry.status, retry.stderr).toBe(0);
++  const conflict = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'cancelled',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  );
++  expect(conflict.status).not.toBe(0);
++  expect(conflict.stderr).toMatch(/conflict|xung đột/i);
++  const ends = readEvents(p).events.filter((item: { event: { type: string } }) => item.event.type === 'wait-ended');
++  expect(ends).toHaveLength(1);
++  expect(ends[0].event).toEqual(saved);
++});
++
++it('AC-4 mixed valid and invalid intervals retain evidence but have unknown total', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:00:00.000Z', one),
++    boundary('unused', 'wait-ended', '2026-12-10T09:10:00.000Z', one),
++    boundary('unused', 'wait-started', '2026-12-10T09:30:00.000Z', two),
++    boundary('unused', 'wait-ended', '2026-12-10T09:20:00.000Z', two),
++  ]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.goal.recordedMinutes).toBeNull();
++    expect(result.goal.error).toEqual(expect.any(String));
++    expect(result.goal.intervals).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({
++          waitId: one,
++          startedAt: '2026-12-10T09:00:00.000Z',
++          endedAt: '2026-12-10T09:10:00.000Z',
++        }),
++      ]),
++    );
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-4 a backwards end clock is rejected without a new journal event', () => {
++  const p = ready();
++  readEvents(p, true);
++  p.setNow('2026-12-10T09:10:00.000Z');
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  const before = readEvents(p).events;
++  p.setNow('2026-12-10T09:05:00.000Z');
++  const end = p.run(
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    waitId,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'done',
++  );
++  expect(end.status).not.toBe(0);
++  expect(readEvents(p).events).toEqual(before);
++});
++
++it('AC-4 legacy history has unknown wait coverage without backfill', async () => {
++  const p = selectedProject();
++  p.addEvents([
++    { id: 'EV-192-LEGACY', goalId: 'GOAL-001', type: 'execution-started', at: '2026-11-07T00:01:00.000Z', data: {} },
++  ]);
++  const list = p.run('goal', 'list', '--json');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'legacy' })]),
++  );
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      selectionEventId: null,
++      coverage: 'unknown',
++      goal: { recordedMinutes: null, intervals: [], error: 'legacy history' },
++      packages: [],
++    });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 reopen preserves the selected period and its open wait', async () => {
++  const p = verifiedProject();
++  const verified = p.run('goal', 'list', '--json');
++  expect(verified.status, verified.stderr).toBe(0);
++  expect(JSON.parse(verified.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'verified' })]),
++  );
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one),
++    {
++      id: 'EV-V-REOPEN',
++      goalId: 'GOAL-001',
++      type: 'solo-execution-reopened',
++      at: '2026-12-10T09:15:00.000Z',
++      data: { confirmation: { by: 'human' } },
++    },
++  ]);
++  p.setNow('2026-12-10T09:20:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      selectionEventId: 'EV-192-3',
++      goal: { recordedMinutes: 10, intervals: [expect.objectContaining({ waitId: one, status: 'open' })] },
++    });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 close clips an open wait at the close event', async () => {
++  const validation = verifiedProject();
++  validation.addEvents([
++    { id: 'EV-CHECK-CLOSE', goalId: 'GOAL-001', type: 'outcome-accepted', at: '2026-12-10T09:15:00.000Z', data: {} },
++  ]);
++  const list = validation.run('goal', 'list', '--json');
++  expect(list.status, list.stderr).toBe(0);
++  expect(JSON.parse(list.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'closed' })]),
++  );
++  const p = verifiedProject();
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one),
++    { id: 'EV-V-CLOSE', goalId: 'GOAL-001', type: 'outcome-accepted', at: '2026-12-10T09:15:00.000Z', data: {} },
++  ]);
++  p.setNow('2026-12-10T09:20:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({
++      goal: {
++        recordedMinutes: 5,
++        intervals: [
++          expect.objectContaining({ waitId: one, status: 'period-ended', endedAt: '2026-12-10T09:15:00.000Z' }),
++        ],
++      },
++    });
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-3 revision and reselect start a fresh period without carrying an old open wait', async () => {
++  const p = verifiedProject();
++  const before = p.run('goal', 'list', '--json');
++  expect(before.status, before.stderr).toBe(0);
++  expect(JSON.parse(before.stdout)).toEqual(
++    expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: 'verified' })]),
++  );
++  const newer = boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two);
++  newer.data = { ...newer.data, selectionEventId: 'EV-V-SELECT-2' };
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one),
++    { id: 'EV-V-REVISE', goalId: 'GOAL-001', type: 'outcome-revised', at: '2026-12-10T09:15:00.000Z', data: {} },
++    {
++      id: 'EV-V-APPROVE-2',
++      goalId: 'GOAL-001',
++      type: 'goal-approved',
++      at: '2026-12-10T09:16:00.000Z',
++      data: { appetite: { size: 'M', maxWallMinutes: 240, maxAttempts: 3, overrun: 'ask' } },
++    },
++    { id: 'EV-V-SELECT-2', goalId: 'GOAL-001', type: 'goal-selected', at: '2026-12-10T09:17:00.000Z' },
++    newer,
++  ]);
++  p.setNow('2026-12-10T09:30:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const result = await response.json();
++    expect(result.selectionEventId).toBe('EV-V-SELECT-2');
++    expect(result.goal.recordedMinutes).toBe(10);
++    expect(result.goal.intervals).toEqual([expect.objectContaining({ waitId: two, status: 'open' })]);
++  } finally {
++    server.child.kill();
++  }
++});
++
++it.each(['ask', 'stop'] as const)(
++  'AC-6 %s policy is unchanged at and over threshold for open closed and overlapping waits',
++  policy => {
++    for (const scenario of ['open', 'closed', 'overlap'] as const) {
++      for (const now of ['2026-11-07T04:00:00.000Z', '2026-11-07T04:00:30.000Z']) {
++        const baseline = executingProject();
++        const withWait = executingProject();
++        baseline.setSelectedAt('2026-11-07T00:00:00.000Z', 240, policy);
++        withWait.setSelectedAt('2026-11-07T00:00:00.000Z', 240, policy);
++        writeFileSync(join(withWait.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++        withWait.setNow('2026-11-07T01:00:00.000Z');
++        const start = withWait.run(...startArgs);
++        expect(start.status, start.stderr).toBe(0);
++        if (scenario === 'overlap') {
++          withWait.setNow('2026-11-07T01:30:00.000Z');
++          const secondArgs = [...startArgs];
++          secondArgs[secondArgs.indexOf('--wait-id') + 1] = two;
++          const second = withWait.run(...secondArgs);
++          expect(second.status, second.stderr).toBe(0);
++        }
++        if (scenario === 'closed') {
++          withWait.setNow('2026-11-07T02:00:00.000Z');
++          const end = withWait.run(
++            'wait',
++            'end',
++            'GOAL-001',
++            '--wait-id',
++            waitId,
++            '--resolution',
++            'resolved',
++            '--by',
++            'tester',
++            '--note',
++            'done',
++          );
++          expect(end.status, end.stderr).toBe(0);
++        }
++        baseline.setNow(now);
++        withWait.setNow(now);
++        const submit = (p: ReturnType<typeof executingProject>) =>
++          p.run('package', 'submit', 'GOAL-001', 'WP-MAIN', '--commit', p.base, '--json');
++        const normal = submit(baseline);
++        const observed = submit(withWait);
++        expect(observed.status).toBe(normal.status);
++        expect(/time budget exhausted/i.test(observed.stderr)).toBe(/time budget exhausted/i.test(normal.stderr));
++        const state = (p: ReturnType<typeof executingProject>) =>
++          JSON.parse(p.run('package', 'list', 'GOAL-001').stdout)['WP-MAIN'];
++        expect(state(withWait)).toMatchObject({ status: state(baseline).status, attempts: state(baseline).attempts });
++        const list = (p: ReturnType<typeof executingProject>) =>
++          JSON.parse(p.run('goal', 'list', '--json').stdout).find((item: { id: string }) => item.id === 'GOAL-001')
++            .status;
++        expect(list(withWait)).toBe(list(baseline));
++        const eventTypes = (p: ReturnType<typeof executingProject>) => {
++          const events = p.run('events', '--since', '0', '--initialize', '--json');
++          expect(events.status, events.stderr).toBe(0);
++          return JSON.parse(events.stdout)
++            .events.map((item: { event: { type: string } }) => item.event.type)
++            .filter((type: string) => type !== 'wait-started' && type !== 'wait-ended');
++        };
++        expect(eventTypes(withWait)).toEqual(eventTypes(baseline));
++      }
++    }
++  },
++  120_000,
++);
++
++it('AC-1 stopped Goals reject new waits and new ends without appending', () => {
++  const p = ready();
++  readEvents(p, true);
++  const start = p.run(...startArgs);
++  expect(start.status, start.stderr).toBe(0);
++  p.addEvents([
++    { id: 'EV-192-STATE-STOP', goalId: 'GOAL-001', type: 'outcome-stopped', at: '2026-12-10T04:00:00.000Z' },
++  ]);
++  p.setNow('2026-12-10T04:01:00.000Z');
++  const before = readEvents(p).events;
++  const newArgs = [...startArgs];
++  newArgs[newArgs.indexOf('--wait-id') + 1] = two;
++  expect(p.run(...newArgs).status).not.toBe(0);
++  expect(
++    p.run(
++      'wait',
++      'end',
++      'GOAL-001',
++      '--wait-id',
++      waitId,
++      '--resolution',
++      'resolved',
++      '--by',
++      'tester',
++      '--note',
++      'done',
++    ).status,
++  ).not.toBe(0);
++  expect(readEvents(p).events).toEqual(before);
++});
++
++it('AC-1 missing wait ID and end before start are rejected without appending', () => {
++  const p = ready();
++  readEvents(p, true);
++  const first = p.run(...startArgs);
++  expect(first.status, first.stderr).toBe(0);
++  const before = readEvents(p).events;
++  const end = ['wait', 'end', 'GOAL-001', '--resolution', 'resolved', '--by', 'tester', '--note', 'done'];
++  const startMissing = startArgs.filter((_, index) => index !== 3 && index !== 4);
++  expect(p.run(...startMissing).status).not.toBe(0);
++  expect(p.run(...end).status).not.toBe(0);
++  expect(p.run(...end, '--wait-id', two).status).not.toBe(0);
++  expect(readEvents(p).events).toEqual(before);
++});
++
++it('AC-1 unselected, closed and legacy Goals reject new wait boundaries', () => {
++  const projects = (['draft', 'approved', 'closed', 'legacy'] as const).map(state => {
++    const p = state === 'closed' ? verifiedProject() : selectedProject();
++    if (state === 'draft') p.truncateAt('goal-drafted');
++    if (state === 'approved') p.truncateAt('goal-approved');
++    if (state === 'closed')
++      p.addEvents([
++        { id: 'EV-CLOSED', goalId: 'GOAL-001', type: 'outcome-accepted', at: '2026-12-10T03:50:00.000Z', data: {} },
++      ]);
++    if (state === 'legacy')
++      p.addEvents([
++        { id: 'EV-LEGACY', goalId: 'GOAL-001', type: 'execution-started', at: '2026-12-10T03:50:00.000Z', data: {} },
++      ]);
++    const list = p.run('goal', 'list', '--json');
++    expect(list.status, list.stderr).toBe(0);
++    expect(JSON.parse(list.stdout)).toEqual(
++      expect.arrayContaining([expect.objectContaining({ id: 'GOAL-001', status: state })]),
++    );
++    writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
++    return p;
++  });
++  const usable = ready();
++  const valid = usable.run(...startArgs);
++  expect(valid.status, valid.stderr).toBe(0);
++  for (const p of projects) {
++    const before = readFileSync(join(p.home, 'events', 'GOAL-001.jsonl'), 'utf8');
++    expect(p.run(...startArgs).status).not.toBe(0);
++    expect(readFileSync(join(p.home, 'events', 'GOAL-001.jsonl'), 'utf8')).toBe(before);
++  }
++}, 120_000);
++
++it('AC-1 filesystem refusal leaves the event journal intact', () => {
++  const p = ready();
++  readEvents(p, true);
++  const valid = p.run(...startArgs);
++  expect(valid.status, valid.stderr).toBe(0);
++  const file = join(p.home, 'events', 'GOAL-001.jsonl');
++  const before = readFileSync(file, 'utf8');
++  const beforeDb = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
++  const beforeRows = beforeDb.prepare('SELECT id FROM events ORDER BY seq').all();
++  beforeDb.close();
++  const second = [...startArgs];
++  second[second.indexOf('--wait-id') + 1] = two;
++  withDeniedJournal(file, () => {
++    const failed = p.run(...second);
++    expect(failed.status).not.toBe(0);
++    expect(failed.stderr).toMatch(/EACCES|permission|denied/i);
++    expect(readFileSync(file, 'utf8')).toBe(before);
++    const afterDb = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
++    try {
++      expect(afterDb.prepare('SELECT id FROM events ORDER BY seq').all()).toEqual(beforeRows);
++    } finally {
++      afterDb.close();
++    }
++  });
++});
++
++it('AC-5 wait endpoint reports package scopes, open and resolved intervals and asOf', async () => {
++  const p = multiProject();
++  const packages = p.run('package', 'list', 'GOAL-001');
++  expect(packages.status, packages.stderr).toBe(0);
++  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
++  const first = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
++  const second = boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two);
++  first.data = { ...first.data, scope: 'package:WP-01' };
++  second.data = { ...second.data, scope: 'package:WP-02' };
++  p.addEvents([first, second, boundary('unused', 'wait-ended', '2026-12-10T09:40:00.000Z', one)]);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  const server = await p.ui();
++  try {
++    const response = await fetch(`${server.url}/api/goals/GOAL-001/waits`);
++    expect(response.status).toBe(200);
++    const body = await response.json();
++    expect(body).toMatchObject({
++      asOf: '2026-12-10T10:00:00.000Z',
++      coverage: 'partial',
++      goal: { recordedMinutes: null },
++    });
++    expect(body.packages).toEqual(
++      expect.arrayContaining([
++        expect.objectContaining({
++          packageId: 'WP-01',
++          recordedMinutes: 30,
++          intervals: [expect.objectContaining({ waitId: one, status: 'resolved' })],
++        }),
++        expect.objectContaining({
++          packageId: 'WP-02',
++          recordedMinutes: 40,
++          intervals: [expect.objectContaining({ waitId: two, status: 'open', endedAt: null })],
++        }),
++      ]),
++    );
++  } finally {
++    server.child.kill();
++  }
++});
++
++it('AC-2 actual start crash recovers one boundary and same W retry', () => {
++  const p = ready();
++  readEvents(p, true);
++  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
++  const control = p.injectCrash(join(p.home, 'not-the-journal'), [
++    'decision',
++    'record',
++    'GOAL-001',
++    '--note',
++    'wrong target control',
++  ]);
++  expect(control.result.status, control.result.stderr).toBe(0);
++  expect(readFileSync(control.loaded, 'utf8')).toBe('loaded');
++  expect(existsSync(control.marker)).toBe(false);
++  const initial = p.run(...startArgs);
++  expect(initial.status, initial.stderr).toBe(0);
++  const args = [...startArgs];
++  args[args.indexOf('--wait-id') + 1] = two;
++  const crash = p.injectCrash(journal, args);
++  expect(crash.result.error).toBeUndefined();
++  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
++  expect(crash.result.status).not.toBe(0);
++  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
++  const events = readFileSync(journal, 'utf8')
++    .trim()
++    .split('\n')
++    .map(line => JSON.parse(line).event);
++  const matches = events.filter(event => event.type === 'wait-started' && event.data.waitId === two);
++  expect(matches).toHaveLength(1);
++  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
++  try {
++    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
++  } finally {
++    db.close();
++  }
++  const resumed = readEvents(p);
++  const retry = p.run(...args);
++  expect(retry.status, retry.stderr).toBe(0);
++  const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
++  expect(final).toHaveLength(1);
++  expect(final[0].event).toEqual(matches[0]);
++  expect(resumed.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
++});
++
++it('AC-2 actual end crash recovers one boundary and same W retry', () => {
++  const p = ready();
++  readEvents(p, true);
++  p.setNow('2026-12-10T10:00:00.000Z');
++  p.addEvents([
++    boundary('unused', 'wait-started', '2026-12-10T09:15:00.000Z', one),
++    boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two),
++  ]);
++  const end = (id: string) => [
++    'wait',
++    'end',
++    'GOAL-001',
++    '--wait-id',
++    id,
++    '--resolution',
++    'resolved',
++    '--by',
++    'tester',
++    '--note',
++    'received',
++  ];
++  const initial = p.run(...end(one));
++  expect(initial.status, initial.stderr).toBe(0);
++  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
++  const crash = p.injectCrash(journal, end(two));
++  expect(crash.result.error).toBeUndefined();
++  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
++  expect(crash.result.status).not.toBe(0);
++  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
++  const events = readFileSync(journal, 'utf8')
++    .trim()
++    .split('\n')
++    .map(line => JSON.parse(line).event);
++  const matches = events.filter(event => event.type === 'wait-ended' && event.data.waitId === two);
++  expect(matches).toHaveLength(1);
++  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
++  try {
++    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
++  } finally {
++    db.close();
++  }
++  readEvents(p);
++  const retry = p.run(...end(two));
++  expect(retry.status, retry.stderr).toBe(0);
++  const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
++  expect(final).toHaveLength(1);
++  expect(final[0].event).toEqual(matches[0]);
++  const different = end(two);
++  different[different.indexOf('--resolution') + 1] = 'cancelled';
++  const conflict = p.run(...different);
++  expect(conflict.status).not.toBe(0);
++  expect(conflict.stderr).toMatch(/conflict|xung đột/i);
++});
++
++it('AC-7 cursor resumes once after actual wait crash', () => {
++  const p = ready();
++  readEvents(p, true);
++  const initial = p.run(...startArgs);
++  expect(initial.status, initial.stderr).toBe(0);
++  const before = readEvents(p);
++  const args = [...startArgs];
++  args[args.indexOf('--wait-id') + 1] = two;
++  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
++  const crash = p.injectCrash(journal, args);
++  expect(crash.result.error).toBeUndefined();
++  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
++  expect(crash.result.status).not.toBe(0);
++  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
++  const events = readFileSync(journal, 'utf8')
++    .trim()
++    .split('\n')
++    .map(line => JSON.parse(line).event);
++  const matches = events.filter(event => event.type === 'wait-started' && event.data.waitId === two);
++  expect(matches).toHaveLength(1);
++  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
++  try {
++    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
++  } finally {
++    db.close();
++  }
++  const resumeArgs = [
++    'events',
++    '--since',
++    String(before.events.length),
++    '--generation',
++    before.generation,
++    '--anchor',
++    before.anchor,
++    '--json',
++  ];
++  const first = p.run(...resumeArgs);
++  expect(first.status, first.stderr).toBe(0);
++  const stream = JSON.parse(first.stdout);
++  expect(stream.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
++  const retry = p.run(...args);
++  expect(retry.status, retry.stderr).toBe(0);
++  const second = p.run(...resumeArgs);
++  expect(second.status, second.stderr).toBe(0);
++  expect(JSON.parse(second.stdout)).toEqual(stream);
++});
+diff --git a/src/ui/issue-192-browser.test.ts b/src/ui/issue-192-browser.test.ts
+new file mode 100644
+index 00000000..e0168f9e
+--- /dev/null
++++ b/src/ui/issue-192-browser.test.ts
+@@ -0,0 +1,606 @@
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { spawn, spawnSync } from 'node:child_process';
++import { createServer } from 'node:http';
++import type { AddressInfo } from 'node:net';
++import { buildCli, cleanup, multiProject, selectedProject } from '../e2e/issue-192-fixture.test-support.js';
++import { browserExecutable, openBrowser, panelFactsMatch } from '../e2e/issue-192-browser.test-support.js';
++
++beforeAll(buildCli, 120_000);
++afterAll(cleanup);
++
++it('AC-5 shows the wait coverage on the Goal detail in Chromium', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
++  const p = selectedProject();
++  const server = await p.ui();
++  try {
++    const result = spawnSync(
++      chrome!,
++      [
++        '--headless',
++        '--no-sandbox',
++        '--disable-gpu',
++        '--disable-dev-shm-usage',
++        '--virtual-time-budget=4000',
++        '--dump-dom',
++        `${server.url}/#GOAL-001`,
++      ],
++      { encoding: 'utf8', timeout: 30_000 },
++    );
++    expect(result.status, result.stderr).toBe(0);
++    const visible = result.stdout
++      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
++      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
++      .replace(/<[^>]+>/g, ' ');
++    expect(visible).toContain('GOAL-001');
++    expect(visible).toMatch(/chờ[^<]*(không xác định|chưa có)/i);
++  } finally {
++    server.child.kill();
++  }
++}, 50_000);
++
++it('AC-5 accessible Goal detail shows a real recorded overnight wait', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
++  const p = selectedProject();
++  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480);
++  p.addEvents([
++    {
++      id: '6979b1d0-3ef0-5eee-bcdf-f83f364e26ef',
++      goalId: 'GOAL-001',
++      type: 'wait-started',
++      at: '2026-12-09T18:10:00.000Z',
++      data: {
++        waitId: '11111111-1111-4111-8111-111111111111',
++        selectionEventId: 'EV-192-3',
++        scope: 'goal',
++        reason: 'external-grant',
++        by: 'tester',
++        note: 'grant',
++      },
++    },
++    {
++      id: '0a647ac4-5256-5df3-aab7-4ea7f3d211a7',
++      goalId: 'GOAL-001',
++      type: 'wait-ended',
++      at: '2026-12-10T03:51:00.000Z',
++      data: { waitId: '11111111-1111-4111-8111-111111111111', resolution: 'resolved', by: 'tester', note: 'received' },
++    },
++  ]);
++  p.setNow('2026-12-10T03:51:00.000Z');
++  const server = await p.ui();
++  try {
++    const result = spawnSync(
++      chrome!,
++      [
++        '--headless',
++        '--no-sandbox',
++        '--disable-gpu',
++        '--disable-dev-shm-usage',
++        '--virtual-time-budget=4000',
++        '--dump-dom',
++        `${server.url}/#GOAL-001`,
++      ],
++      { encoding: 'utf8', timeout: 30_000 },
++    );
++    expect(result.status, result.stderr).toBe(0);
++    const visible = result.stdout
++      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
++      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
++      .replace(/<[^>]+>/g, ' ');
++    expect(visible).toContain('581');
++    expect(visible).toMatch(/chờ/i);
++    expect(result.stdout).toMatch(/<main\b/i);
++  } finally {
++    server.child.kill();
++  }
++}, 50_000);
++
++it('AC-5 endpoint failure announces unavailable while the existing Goal detail remains readable', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
++  const p = selectedProject();
++  const server = await p.ui();
++  const proxy = createServer(async (req, res) => {
++    if (req.url === '/api/goals/GOAL-001/waits') {
++      res.writeHead(503, { 'content-type': 'application/json' });
++      res.end(JSON.stringify({ error: 'unavailable' }));
++      return;
++    }
++    try {
++      const upstream = await fetch(`${server.url}${req.url ?? '/'}`);
++      res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'text/plain' });
++      res.end(Buffer.from(await upstream.arrayBuffer()));
++    } catch {
++      res.writeHead(502);
++      res.end();
++    }
++  });
++  await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve));
++  const port = (proxy.address() as AddressInfo).port;
++  try {
++    const child = spawn(
++      chrome!,
++      [
++        '--headless',
++        '--no-sandbox',
++        '--disable-gpu',
++        '--disable-dev-shm-usage',
++        '--virtual-time-budget=4000',
++        '--dump-dom',
++        `http://127.0.0.1:${port}/#GOAL-001`,
++      ],
++      { stdio: ['ignore', 'pipe', 'pipe'] },
++    );
++    let output = '';
++    let error = '';
++    child.stdout.on('data', data => {
++      output += String(data);
++    });
++    child.stderr.on('data', data => {
++      error += String(data);
++    });
++    const status = await new Promise<number | null>((resolve, reject) => {
++      child.on('error', reject);
++      child.on('close', resolve);
++    });
++    expect(status, error).toBe(0);
++    const visible = output
++      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
++      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
++      .replace(/<[^>]+>/g, ' ');
++    expect(visible).toContain('GOAL-001');
++    expect(visible).toMatch(/(không khả dụng|unavailable)/i);
++  } finally {
++    await new Promise<void>(resolve => proxy.close(() => resolve()));
++    server.child.kill();
++  }
++}, 50_000);
++
++it('AC-5 keyboard navigation reaches readable wait coverage in the accessibility tree', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to a Chromium executable').toBeTruthy();
++  const p = selectedProject();
++  const server = await p.ui();
++  const browser = await openBrowser(chrome!, `${server.url}/#GOAL-001`);
++  try {
++    let region = await browser.region();
++    for (let i = 0; i < 80 && (i === 0 || region.count !== 1); i++) {
++      await browser.command('Input.dispatchKeyEvent', {
++        type: 'keyDown',
++        key: 'Tab',
++        code: 'Tab',
++        windowsVirtualKeyCode: 9,
++      });
++      await browser.command('Input.dispatchKeyEvent', {
++        type: 'keyUp',
++        key: 'Tab',
++        code: 'Tab',
++        windowsVirtualKeyCode: 9,
++      });
++      const expandable = await browser.evaluate(
++        `(() => { const e = document.activeElement; return e?.tagName === 'SUMMARY' ? !e.parentElement.open : e?.getAttribute('aria-expanded') === 'false'; })()`,
++      );
++      if (expandable) {
++        await browser.command('Input.dispatchKeyEvent', {
++          type: 'keyDown',
++          key: 'Enter',
++          code: 'Enter',
++          windowsVirtualKeyCode: 13,
++          text: '\r',
++          unmodifiedText: '\r',
++        });
++        await browser.command('Input.dispatchKeyEvent', {
++          type: 'keyUp',
++          key: 'Enter',
++          code: 'Enter',
++          windowsVirtualKeyCode: 13,
++        });
++        await new Promise(resolve => setTimeout(resolve, 100));
++      }
++      region = await browser.region();
++    }
++    expect(region.count, 'named waiting region exists in accessibility tree after keyboard navigation').toBe(1);
++    for (let i = 0; i < 30 && !region.inViewport; i++) {
++      await browser.command('Input.dispatchKeyEvent', {
++        type: 'keyDown',
++        key: 'PageDown',
++        code: 'PageDown',
++        windowsVirtualKeyCode: 34,
++      });
++      await browser.command('Input.dispatchKeyEvent', {
++        type: 'keyUp',
++        key: 'PageDown',
++        code: 'PageDown',
++        windowsVirtualKeyCode: 34,
++      });
++      await new Promise(resolve => setTimeout(resolve, 100));
++      region = await browser.region();
++    }
++    expect(region.inViewport, 'keyboard navigation reaches the visible region').toBe(true);
++    expect(region.text).toMatch(/chờ|wait/i);
++  } finally {
++    browser.close();
++    server.child.kill();
++  }
++}, 50_000);
++
++const renderedWaitSnapshot = {
++  schemaVersion: 1,
++  goalId: 'GOAL-001',
++  selectionEventId: 'EV-192-3',
++  asOf: '2026-12-10T03:51:00.000Z',
++  coverage: 'partial',
++  goal: {
++    recordedMinutes: 581,
++    error: null,
++    intervals: [
++      {
++        waitId: '11111111-1111-4111-8111-111111111111',
++        scope: 'goal',
++        reason: 'external-grant',
++        by: 'tester',
++        note: 'grant',
++        startedAt: '2026-12-09T18:10:00.000Z',
++        endedAt: '2026-12-10T03:51:00.000Z',
++        status: 'resolved',
++        endBy: 'tester',
++        endNote: 'received',
++      },
++    ],
++  },
++  packages: [
++    {
++      packageId: 'WP-01',
++      occurrenceId: 'EV-192-PKG-A',
++      recordedMinutes: 37,
++      error: null,
++      intervals: [
++        {
++          waitId: '22222222-2222-4222-8222-222222222222',
++          scope: 'package:WP-01',
++          reason: 'human-decision',
++          by: 'tester',
++          note: 'review',
++          startedAt: '2026-12-10T03:14:00.000Z',
++          endedAt: null,
++          status: 'open',
++          endBy: null,
++          endNote: null,
++        },
++      ],
++    },
++    {
++      packageId: 'WP-02',
++      occurrenceId: 'EV-192-PKG-B',
++      recordedMinutes: 23,
++      error: null,
++      intervals: [
++        {
++          waitId: '33333333-3333-4333-8333-333333333333',
++          scope: 'package:WP-02',
++          reason: 'external-grant',
++          by: 'tester',
++          note: 'approval',
++          startedAt: '2026-12-10T02:00:00.000Z',
++          endedAt: '2026-12-10T02:23:00.000Z',
++          status: 'resolved',
++          endBy: 'tester',
++          endNote: 'received',
++        },
++      ],
++    },
++  ],
++};
++
++async function panelProxy(origin: string, snapshot = renderedWaitSnapshot) {
++  let unavailable = false;
++  let requests = 0;
++  const server = createServer(async (req, res) => {
++    if ((req.url ?? '').split('?')[0] === '/api/goals/GOAL-001/waits') {
++      requests++;
++      res.writeHead(unavailable ? 503 : 200, { 'content-type': 'application/json' });
++      res.end(JSON.stringify(unavailable ? { error: 'unavailable' } : snapshot));
++      return;
++    }
++    try {
++      const upstream = await fetch(`${origin}${req.url ?? '/'}`);
++      res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'text/plain' });
++      res.end(Buffer.from(await upstream.arrayBuffer()));
++    } catch {
++      res.writeHead(502);
++      res.end();
++    }
++  });
++  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
++  return {
++    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
++    fail() {
++      unavailable = true;
++    },
++    count() {
++      return requests;
++    },
++    close: () => new Promise<void>(resolve => server.close(() => resolve())),
++  };
++}
++
++async function waitForRegion(browser: Awaited<ReturnType<typeof openBrowser>>) {
++  const deadline = Date.now() + 5000;
++  let region = await browser.region();
++  while ((region.count === 0 || !region.text.includes('581')) && Date.now() < deadline) {
++    await new Promise(resolve => setTimeout(resolve, 100));
++    region = await browser.region();
++  }
++  return region;
++}
++
++it('AC-5 named wait region shows snapshot scopes while wall time remains separately labeled', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
++  const p = multiProject();
++  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
++  const packages = p.run('package', 'list', 'GOAL-001');
++  expect(packages.status, packages.stderr).toBe(0);
++  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
++  p.setNow('2026-12-10T03:51:00.000Z');
++  const server = await p.ui();
++  const proxy = await panelProxy(server.url);
++  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
++  try {
++    const region = await waitForRegion(browser);
++    expect(region.count, 'one named accessible waiting region').toBe(1);
++    expect(region.text).toMatch(/581/);
++    expect(region.text).toMatch(/(partial|incomplete|không đầy đủ|chỉ.*đã ghi)/i);
++    expect(region.text).toMatch(/(unknown|không xác định)/i);
++    expect(region.text).toMatch(/(as of|asof|tính đến|mốc)/i);
++    expect(region.text).toMatch(/(selection|selected|period|kỳ|chọn)/i);
++    expect(region.text).toContain('WP-01');
++    expect(region.text).toContain('WP-02');
++    expect(region.text).toMatch(/\b37\b/);
++    expect(region.text).toMatch(/\b23\b/);
++    expect(region.text).toMatch(/(open|đang chờ|đang mở)/i);
++    expect(region.text).toMatch(/(resolved|closed|đã giải quyết|đã đóng|kết thúc)/i);
++    expect(
++      panelFactsMatch(await browser.regionFacts(), renderedWaitSnapshot.asOf),
++      'package occurrence groups and asOf instant',
++    ).toBe(true);
++
++    expect(region.text).not.toMatch(/\b10\s*(phút|min(?:ute)?s?)\s*(làm việc|working|productive)/i);
++    const clicked = await browser.evaluate(
++      `(() => { const s = [...document.querySelectorAll('summary')].find(x => x.innerText.includes('Chi tiết vận hành')); if (!s) return false; if (!s.parentElement.open) s.click(); return true; })()`,
++    );
++    expect(clicked).toBe(true);
++    const wall = await browser.evaluate(
++      `(() => { const label = [...document.querySelectorAll('small')].find(x => x.innerText.trim() === 'Wall time since selection'); return label?.parentElement?.innerText || ''; })()`,
++    );
++    expect(String(wall)).toMatch(/\b591\b/);
++  } finally {
++    browser.close();
++    await proxy.close();
++    server.child.kill();
++  }
++}, 50_000);
++
++it('AC-5 wait region replaces a successful snapshot after endpoint failure without stale or zero totals', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'set APOS_UI_CHROME to Chromium').toBeTruthy();
++  const p = multiProject();
++  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
++  const packages = p.run('package', 'list', 'GOAL-001');
++  expect(packages.status, packages.stderr).toBe(0);
++  expect(JSON.parse(packages.stdout)).toMatchObject({ 'WP-01': { status: 'pending' }, 'WP-02': { status: 'pending' } });
++  p.setNow('2026-12-10T03:51:00.000Z');
++  const server = await p.ui();
++  const proxy = await panelProxy(server.url);
++  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
++  try {
++    const initial = await waitForRegion(browser);
++    expect(initial.count, 'one named accessible waiting region').toBe(1);
++    expect(initial.text).toContain('581');
++    expect(initial.text).toContain('37');
++    expect(
++      panelFactsMatch(await browser.regionFacts(), renderedWaitSnapshot.asOf),
++      'initial package groups and asOf instant',
++    ).toBe(true);
++    const before = proxy.count();
++    expect(before).toBeGreaterThan(0);
++    proxy.fail();
++    await browser.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
++    const end = Date.now() + 10_000;
++    while (proxy.count() <= before && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 100));
++    expect(proxy.count()).toBeGreaterThan(before);
++    let failed = await browser.region();
++    while (!/(unavailable|không khả dụng)/i.test(failed.text) && Date.now() < end) {
++      await new Promise(resolve => setTimeout(resolve, 100));
++      failed = await browser.region();
++    }
++    expect(failed.count).toBe(1);
++    expect(failed.text).toMatch(/(unavailable|không khả dụng)/i);
++    expect(failed.text).not.toMatch(/\b(581|37|23)\b/);
++    expect(
++      (await browser.regionFacts()).times.some(
++        item =>
++          item.visible &&
++          /(?:^|\s)(?:As of|Tính đến)(?:\s|$)/i.test(item.label ?? '') &&
++          item.datetime === renderedWaitSnapshot.asOf,
++      ),
++    ).toBe(false);
++    expect(failed.text).not.toMatch(/\b0\s*(?:minutes?|mins?|phút)\b/i);
++    expect(failed.text).not.toMatch(/(?:recorded|chờ|waiting|goal|package)[^\n]{0,30}(?:^|\s)0(?:\s|$)/i);
++    expect(await browser.evaluate(`document.body.innerText.includes('GOAL-001')`)).toBe(true);
++  } finally {
++    browser.close();
++    await proxy.close();
++    server.child.kill();
++  }
++}, 50_000);
++
++for (const [locale, zone] of [
++  ['en-GB', 'UTC'],
++  ['en-GB', 'Asia/Kathmandu'],
++  ['vi-VN', 'UTC'],
++  ['vi-VN', 'Asia/Kathmandu'],
++] as const) {
++  it(`AC-5 asOf visible and accessible instant matches ${locale} ${zone}`, async () => {
++    const chrome = browserExecutable();
++    expect(chrome, 'Chromium prerequisite').toBeTruthy();
++    const p = multiProject();
++    p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
++    const server = await p.ui();
++    const proxy = await panelProxy(server.url);
++    const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
++    try {
++      await browser.command('Emulation.setLocaleOverride', { locale });
++      await browser.command('Emulation.setTimezoneOverride', { timezoneId: zone });
++      await browser.command('Page.reload');
++      const region = await waitForRegion(browser);
++      expect(region.count, 'named wait region exists').toBe(1);
++      const facts = await browser.regionFacts();
++      const times = facts.times.filter(t => t.label && t.visible && t.accessible);
++      expect(times, 'asOf text is exposed by its own accessible time node').toHaveLength(1);
++      const time = times[0]!;
++      expect(new Date(time.datetime).toISOString()).toBe(renderedWaitSnapshot.asOf);
++      const options: Intl.DateTimeFormatOptions = {
++        timeZone: zone,
++        year: 'numeric',
++        month: '2-digit',
++        day: '2-digit',
++        hour: '2-digit',
++        minute: '2-digit',
++        hourCycle: 'h23',
++      };
++      const expected = Object.fromEntries(
++        new Intl.DateTimeFormat(locale, options)
++          .formatToParts(new Date(renderedWaitSnapshot.asOf))
++          .map(part => [part.type, part.value]),
++      );
++      const semanticMatch = (candidate: typeof time) => {
++        if (
++          !candidate.visible ||
++          !candidate.accessible ||
++          !candidate.label ||
++          new Date(candidate.datetime).toISOString() !== renderedWaitSnapshot.asOf
++        )
++          return false;
++        for (const key of ['year', 'month', 'day', 'hour', 'minute']) {
++          if (!candidate.parts[key] || Number(candidate.parts[key]) !== Number(expected[key])) return false;
++        }
++        const zoneText = (candidate.parts.zone ?? '').replace(/\s/g, '').toUpperCase();
++        const validZone =
++          zone === 'UTC'
++            ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
++            : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText);
++        return validZone && (candidate.parts.second === undefined || Number(candidate.parts.second) === 0);
++      };
++      expect(semanticMatch(time), 'visible time components and same-node accessible value represent the snapshot').toBe(
++        true,
++      );
++      for (const [part, wrong] of [
++        ['hour', '22'],
++        ['minute', '59'],
++        ['zone', 'UTC+09:00'],
++        ['day', '12'],
++        ['month', '10'],
++      ] as const) {
++        const changed = await browser.evaluate(
++          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); if (!node) return false; node.dataset.probeOriginal = node.textContent; node.textContent = '${wrong}'; return true; })()`,
++        );
++        expect(changed).toBe(true);
++        const altered = (await browser.regionFacts()).times.find(t => t.label);
++        expect(altered && semanticMatch(altered), `${part} control rejects wrong visible value`).toBe(false);
++        await browser.evaluate(
++          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); node.textContent = node.dataset.probeOriginal; delete node.dataset.probeOriginal; })()`,
++        );
++      }
++      const changedInstant = await browser.evaluate(
++        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); if (!node) return false; node.dataset.probeOriginal = node.getAttribute('datetime'); node.setAttribute('datetime', '2026-12-10T02:51:00.000Z'); return true; })()`,
++      );
++      expect(changedInstant).toBe(true);
++      const wrongInstant = (await browser.regionFacts()).times.find(t => t.label);
++      expect(
++        wrongInstant && semanticMatch(wrongInstant),
++        'wrong asOf instant is rejected even if an interval is correct',
++      ).toBe(false);
++      await browser.evaluate(
++        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); node.setAttribute('datetime', node.dataset.probeOriginal); delete node.dataset.probeOriginal; node.removeAttribute('aria-labelledby'); node.setAttribute('aria-label', 'As of'); })()`,
++      );
++      const hiddenValue = (await browser.regionFacts()).times.find(t => t.label);
++      expect(hiddenValue && semanticMatch(hiddenValue), 'label-only accessibility hides the value').toBe(false);
++    } finally {
++      browser.close();
++      await proxy.close();
++      server.child.kill();
++    }
++  }, 50_000);
++}
++
++it('AC-5 recreated package occurrences retain distinct visible groups', async () => {
++  const chrome = browserExecutable();
++  expect(chrome, 'Chromium prerequisite').toBeTruthy();
++  const p = multiProject();
++  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
++  const packages = p.run('package', 'list', 'GOAL-001');
++  expect(packages.status, packages.stderr).toBe(0);
++  p.addEvents([
++    {
++      id: 'EV-192-EXTRA',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T00:59:00.000Z',
++      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
++    },
++    {
++      id: 'EV-192-REMOVE',
++      goalId: 'GOAL-001',
++      type: 'package-removed',
++      at: '2026-12-10T01:00:00.000Z',
++      data: { packageId: 'WP-01', reason: 'replan' },
++    },
++    {
++      id: 'EV-192-RECREATE',
++      goalId: 'GOAL-001',
++      type: 'package-plan-added',
++      at: '2026-12-10T01:01:00.000Z',
++      data: { spec: p.packageSpec('WP-01'), reason: 'restore', by: 'lead' },
++    },
++  ]);
++  const afterRecreate = p.run('package', 'list', 'GOAL-001');
++  expect(afterRecreate.status, afterRecreate.stderr).toBe(0);
++  const server = await p.ui();
++  const snapshot = {
++    ...renderedWaitSnapshot,
++    packages: [
++      renderedWaitSnapshot.packages[0]!,
++      {
++        ...renderedWaitSnapshot.packages[1]!,
++        packageId: 'WP-01',
++        occurrenceId: 'EV-192-RECREATE',
++        intervals: renderedWaitSnapshot.packages[1]!.intervals.map(item => ({ ...item, scope: 'package:WP-01' })),
++      },
++    ],
++  };
++  const proxy = await panelProxy(server.url, snapshot);
++  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
++  try {
++    const region = await waitForRegion(browser);
++    expect(region.count, 'named wait region exists').toBe(1);
++    const facts = await browser.regionFacts();
++    const find = (id: string) => facts.groups.filter(group => group.name.includes('WP-01') && group.name.includes(id));
++    const old = find('EV-192-PKG-A');
++    const fresh = find('EV-192-RECREATE');
++    expect(old).toHaveLength(1);
++    expect(fresh).toHaveLength(1);
++    expect(old[0]!.visible && fresh[0]!.visible).toBe(true);
++    expect(old[0]!.text).toMatch(/\b37\b/);
++    expect(old[0]!.text).toMatch(/open|đang chờ|đang mở/i);
++    expect(fresh[0]!.text).toMatch(/\b23\b/);
++    expect(fresh[0]!.text).toMatch(/resolved|closed|đã giải quyết|đã đóng|kết thúc/i);
++    expect(old[0]!.accessible).toMatch(/\b37\b/);
++    expect(fresh[0]!.accessible).toMatch(/\b23\b/);
++  } finally {
++    browser.close();
++    await proxy.close();
++    server.child.kill();
++  }
++}, 50_000);

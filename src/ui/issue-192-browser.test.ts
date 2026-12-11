@@ -293,14 +293,14 @@ const renderedWaitSnapshot = {
   ],
 };
 
-async function panelProxy(origin: string) {
+async function panelProxy(origin: string, snapshot = renderedWaitSnapshot) {
   let unavailable = false;
   let requests = 0;
   const server = createServer(async (req, res) => {
     if ((req.url ?? '').split('?')[0] === '/api/goals/GOAL-001/waits') {
       requests++;
       res.writeHead(unavailable ? 503 : 200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(unavailable ? { error: 'unavailable' } : renderedWaitSnapshot));
+      res.end(JSON.stringify(unavailable ? { error: 'unavailable' } : snapshot));
       return;
     }
     try {
@@ -475,18 +475,58 @@ for (const [locale, zone] of [
           .formatToParts(new Date(renderedWaitSnapshot.asOf))
           .map(part => [part.type, part.value]),
       );
-      for (const key of ['year', 'month', 'day', 'hour', 'minute']) {
-        expect(time.parts[key], `visible ${key} component`).toBeTruthy();
-        expect(Number(time.parts[key]), `${key} represents the snapshot`).toBe(Number(expected[key]));
+      const semanticMatch = (candidate: typeof time) => {
+        if (
+          !candidate.visible ||
+          !candidate.accessible ||
+          !candidate.label ||
+          new Date(candidate.datetime).toISOString() !== renderedWaitSnapshot.asOf
+        )
+          return false;
+        for (const key of ['year', 'month', 'day', 'hour', 'minute']) {
+          if (!candidate.parts[key] || Number(candidate.parts[key]) !== Number(expected[key])) return false;
+        }
+        const zoneText = (candidate.parts.zone ?? '').replace(/\s/g, '').toUpperCase();
+        const validZone =
+          zone === 'UTC'
+            ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
+            : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText);
+        return validZone && (candidate.parts.second === undefined || Number(candidate.parts.second) === 0);
+      };
+      expect(semanticMatch(time), 'visible time components and same-node accessible value represent the snapshot').toBe(
+        true,
+      );
+      for (const [part, wrong] of [
+        ['hour', '22'],
+        ['minute', '59'],
+        ['zone', 'UTC+09:00'],
+        ['day', '12'],
+        ['month', '10'],
+      ] as const) {
+        const changed = await browser.evaluate(
+          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); if (!node) return false; node.dataset.probeOriginal = node.textContent; node.textContent = '${wrong}'; return true; })()`,
+        );
+        expect(changed).toBe(true);
+        const altered = (await browser.regionFacts()).times.find(t => t.label);
+        expect(altered && semanticMatch(altered), `${part} control rejects wrong visible value`).toBe(false);
+        await browser.evaluate(
+          `(() => { const node = document.querySelector('time [data-asof-part="${part}"]'); node.textContent = node.dataset.probeOriginal; delete node.dataset.probeOriginal; })()`,
+        );
       }
-      expect(time.parts.zone, 'visible explicit timezone or offset').toBeTruthy();
-      const zoneText = time.parts.zone!.replace(/\s/g, '').toUpperCase();
+      const changedInstant = await browser.evaluate(
+        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); if (!node) return false; node.dataset.probeOriginal = node.getAttribute('datetime'); node.setAttribute('datetime', '2026-12-10T02:51:00.000Z'); return true; })()`,
+      );
+      expect(changedInstant).toBe(true);
+      const wrongInstant = (await browser.regionFacts()).times.find(t => t.label);
       expect(
-        zone === 'UTC'
-          ? /^(UTC|GMT|(?:UTC|GMT)?[+-]0{1,2}(?::?00)?)$/.test(zoneText)
-          : /^(?:(?:UTC|GMT)?\+0?5:?45|ASIA\/KATHMANDU|ASIA\/KATMANDU)$/.test(zoneText),
-      ).toBe(true);
-      if (time.parts.second !== undefined) expect(Number(time.parts.second)).toBe(0);
+        wrongInstant && semanticMatch(wrongInstant),
+        'wrong asOf instant is rejected even if an interval is correct',
+      ).toBe(false);
+      await browser.evaluate(
+        `(() => { const node = document.querySelector('time:has([data-asof-part="year"])'); node.setAttribute('datetime', node.dataset.probeOriginal); delete node.dataset.probeOriginal; node.removeAttribute('aria-labelledby'); node.setAttribute('aria-label', 'As of'); })()`,
+      );
+      const hiddenValue = (await browser.regionFacts()).times.find(t => t.label);
+      expect(hiddenValue && semanticMatch(hiddenValue), 'label-only accessibility hides the value').toBe(false);
     } finally {
       browser.close();
       await proxy.close();
@@ -494,3 +534,73 @@ for (const [locale, zone] of [
     }
   }, 50_000);
 }
+
+it('AC-5 recreated package occurrences retain distinct visible groups', async () => {
+  const chrome = browserExecutable();
+  expect(chrome, 'Chromium prerequisite').toBeTruthy();
+  const p = multiProject();
+  p.setSelectedAt('2026-12-09T18:00:00.000Z', 480, 'ask', true);
+  const packages = p.run('package', 'list', 'GOAL-001');
+  expect(packages.status, packages.stderr).toBe(0);
+  p.addEvents([
+    {
+      id: 'EV-192-EXTRA',
+      goalId: 'GOAL-001',
+      type: 'package-plan-added',
+      at: '2026-12-10T00:59:00.000Z',
+      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
+    },
+    {
+      id: 'EV-192-REMOVE',
+      goalId: 'GOAL-001',
+      type: 'package-removed',
+      at: '2026-12-10T01:00:00.000Z',
+      data: { packageId: 'WP-01', reason: 'replan' },
+    },
+    {
+      id: 'EV-192-RECREATE',
+      goalId: 'GOAL-001',
+      type: 'package-plan-added',
+      at: '2026-12-10T01:01:00.000Z',
+      data: { spec: p.packageSpec('WP-01'), reason: 'restore', by: 'lead' },
+    },
+  ]);
+  const afterRecreate = p.run('package', 'list', 'GOAL-001');
+  expect(afterRecreate.status, afterRecreate.stderr).toBe(0);
+  const server = await p.ui();
+  const snapshot = {
+    ...renderedWaitSnapshot,
+    packages: [
+      renderedWaitSnapshot.packages[0]!,
+      {
+        ...renderedWaitSnapshot.packages[1]!,
+        packageId: 'WP-01',
+        occurrenceId: 'EV-192-RECREATE',
+        intervals: renderedWaitSnapshot.packages[1]!.intervals.map(item => ({ ...item, scope: 'package:WP-01' })),
+      },
+    ],
+  };
+  const proxy = await panelProxy(server.url, snapshot);
+  const browser = await openBrowser(chrome!, `${proxy.url}/#GOAL-001`);
+  try {
+    const region = await waitForRegion(browser);
+    expect(region.count, 'named wait region exists').toBe(1);
+    const facts = await browser.regionFacts();
+    const find = (id: string) => facts.groups.filter(group => group.name.includes('WP-01') && group.name.includes(id));
+    const old = find('EV-192-PKG-A');
+    const fresh = find('EV-192-RECREATE');
+    expect(old).toHaveLength(1);
+    expect(fresh).toHaveLength(1);
+    expect(old[0]!.visible && fresh[0]!.visible).toBe(true);
+    expect(old[0]!.text).toMatch(/\b37\b/);
+    expect(old[0]!.text).toMatch(/open|đang chờ|đang mở/i);
+    expect(fresh[0]!.text).toMatch(/\b23\b/);
+    expect(fresh[0]!.text).toMatch(/resolved|closed|đã giải quyết|đã đóng|kết thúc/i);
+    expect(old[0]!.accessible).toMatch(/\b37\b/);
+    expect(fresh[0]!.accessible).toMatch(/\b23\b/);
+  } finally {
+    browser.close();
+    await proxy.close();
+    server.child.kill();
+  }
+}, 50_000);

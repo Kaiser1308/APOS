@@ -1147,3 +1147,104 @@ it('AC-2 actual start crash recovers one boundary and same W retry', () => {
   expect(final[0].event).toEqual(matches[0]);
   expect(resumed.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
 });
+
+it('AC-2 actual end crash recovers one boundary and same W retry', () => {
+  const p = ready();
+  readEvents(p, true);
+  p.setNow('2026-12-10T10:00:00.000Z');
+  p.addEvents([
+    boundary('unused', 'wait-started', '2026-12-10T09:15:00.000Z', one),
+    boundary('unused', 'wait-started', '2026-12-10T09:20:00.000Z', two),
+  ]);
+  const end = (id: string) => [
+    'wait',
+    'end',
+    'GOAL-001',
+    '--wait-id',
+    id,
+    '--resolution',
+    'resolved',
+    '--by',
+    'tester',
+    '--note',
+    'received',
+  ];
+  const initial = p.run(...end(one));
+  expect(initial.status, initial.stderr).toBe(0);
+  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
+  const crash = p.injectCrash(journal, end(two));
+  expect(crash.result.error).toBeUndefined();
+  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
+  expect(crash.result.status).not.toBe(0);
+  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
+  const events = readFileSync(journal, 'utf8')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line).event);
+  const matches = events.filter(event => event.type === 'wait-ended' && event.data.waitId === two);
+  expect(matches).toHaveLength(1);
+  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+  try {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
+  } finally {
+    db.close();
+  }
+  readEvents(p);
+  const retry = p.run(...end(two));
+  expect(retry.status, retry.stderr).toBe(0);
+  const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
+  expect(final).toHaveLength(1);
+  expect(final[0].event).toEqual(matches[0]);
+  const different = end(two);
+  different[different.indexOf('--resolution') + 1] = 'cancelled';
+  const conflict = p.run(...different);
+  expect(conflict.status).not.toBe(0);
+  expect(conflict.stderr).toMatch(/conflict|xung đột/i);
+});
+
+it('AC-7 cursor resumes once after actual wait crash', () => {
+  const p = ready();
+  readEvents(p, true);
+  const initial = p.run(...startArgs);
+  expect(initial.status, initial.stderr).toBe(0);
+  const before = readEvents(p);
+  const args = [...startArgs];
+  args[args.indexOf('--wait-id') + 1] = two;
+  const journal = join(p.home, 'events', 'GOAL-001.jsonl');
+  const crash = p.injectCrash(journal, args);
+  expect(crash.result.error).toBeUndefined();
+  expect(readFileSync(crash.loaded, 'utf8')).toBe('loaded');
+  expect(crash.result.status).not.toBe(0);
+  expect(readFileSync(crash.marker, 'utf8')).toBe('synced');
+  const events = readFileSync(journal, 'utf8')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line).event);
+  const matches = events.filter(event => event.type === 'wait-started' && event.data.waitId === two);
+  expect(matches).toHaveLength(1);
+  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+  try {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(matches[0].id)?.n).toBe(0);
+  } finally {
+    db.close();
+  }
+  const resumeArgs = [
+    'events',
+    '--since',
+    String(before.events.length),
+    '--generation',
+    before.generation,
+    '--anchor',
+    before.anchor,
+    '--json',
+  ];
+  const first = p.run(...resumeArgs);
+  expect(first.status, first.stderr).toBe(0);
+  const stream = JSON.parse(first.stdout);
+  expect(stream.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
+  const retry = p.run(...args);
+  expect(retry.status, retry.stderr).toBe(0);
+  const second = p.run(...resumeArgs);
+  expect(second.status, second.stderr).toBe(0);
+  expect(JSON.parse(second.stdout)).toEqual(stream);
+});

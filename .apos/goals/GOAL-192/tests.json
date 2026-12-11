@@ -24,7 +24,8 @@
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 retry after stop succeeds without adding another boundary",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 concurrent conflicting ends produce one durable resolution",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 completed end retries retain first event and changed resolution conflicts",
-      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual start crash recovers one boundary and same W retry"
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual start crash recovers one boundary and same W retry",
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-2 actual end crash recovers one boundary and same W retry"
     ]
   },
   {
@@ -78,7 +79,8 @@
       "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB UTC",
       "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches en-GB Asia/Kathmandu",
       "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN UTC",
-      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN Asia/Kathmandu"
+      "src/ui/issue-192-browser.test.ts::AC-5 asOf visible and accessible instant matches vi-VN Asia/Kathmandu",
+      "src/ui/issue-192-browser.test.ts::AC-5 recreated package occurrences retain distinct visible groups"
     ]
   },
   {
@@ -99,7 +101,8 @@
     "testIds": [
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 writer opt-in exposes the wait in the v1 stream and disabling preserves it",
       "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 invalid config is writer-off and opt-in later records exactly one wait",
-      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 cursor catches up exactly once after a durable wait precedes index refresh"
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 cursor catches up exactly once after a durable wait precedes index refresh",
+      "src/e2e/issue-192-wait.acceptance.test.ts::AC-7 cursor resumes once after actual wait crash"
     ]
   },
   {

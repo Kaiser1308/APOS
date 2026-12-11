@@ -16,7 +16,7 @@
   ],
   "dependencies": [],
   "interfaces": [
-    "EXEC-192@v3"
+    "EXEC-192@v4"
   ],
   "acceptance": [
     {

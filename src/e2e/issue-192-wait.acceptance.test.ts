@@ -417,6 +417,13 @@ it('AC-3 package waits stay with their original occurrence after removal and rec
   const start = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
   start.data = { ...start.data, scope: 'package:WP-01' };
   p.addEvents([
+    {
+      id: 'EV-192-EXTRA',
+      goalId: 'GOAL-001',
+      type: 'package-plan-added',
+      at: '2026-12-10T09:09:00.000Z',
+      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
+    },
     start,
     {
       id: 'EV-192-REMOVE',
@@ -464,6 +471,13 @@ it('AC-3 recreated package occurrences keep distinct totals', async () => {
   const start = boundary('unused', 'wait-started', '2026-12-10T09:10:00.000Z', one);
   start.data = { ...start.data, scope: 'package:WP-01' };
   p.addEvents([
+    {
+      id: 'EV-192-EXTRA',
+      goalId: 'GOAL-001',
+      type: 'package-plan-added',
+      at: '2026-12-10T09:09:00.000Z',
+      data: { spec: p.packageSpec('WP-03'), reason: 'preserve package count', by: 'lead' },
+    },
     start,
     {
       id: 'EV-192-REMOVE',

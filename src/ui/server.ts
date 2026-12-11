@@ -6,6 +6,7 @@ import { ReadOnlyJournal } from '../store/readonly-journal.js';
 import { buildGoalDetail, buildSnapshot } from './read-model.js';
 import { buildStory } from './story.js';
 import { PAGE } from './page.js';
+import { buildWaitReport } from '../domain/wait-report.js';
 
 export const DEFAULT_UI_PORT = 4343;
 const MAX_TEXT_BYTES = 1_000_000;
@@ -53,6 +54,8 @@ export function route(home: string, url: URL, repoPath?: string): Reply {
   const state = repo.getGoal(goalId);
   if (!state)
     return repo.failures.has(goalId) ? json(409, { error: repo.failures.get(goalId) }) : text(404, 'unknown Goal');
+  if (parts.length === 4 && parts[3] === 'waits')
+    return json(200, buildWaitReport(goalId, state, repo.events(goalId), new Date().toISOString()));
   if (parts.length === 3) {
     const limit = Number(url.searchParams.get('limit') ?? 200);
     const before = url.searchParams.get('before') ?? undefined;

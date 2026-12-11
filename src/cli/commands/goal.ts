@@ -1,3 +1,5 @@
+import { buildWaitReport } from '../../domain/wait-report.js';
+import { registerWait } from './wait.js';
 import { exitFor, jsonResult, verdictOf } from '../json-result.js';
 import { Option, type Command } from 'commander';
 import { someGoalsUnreadable } from '../../domain/unknown-events.js';
@@ -33,6 +35,7 @@ import { historicalAuthorizations } from '../../domain/historical-authorization.
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
 
 export function registerGoal(ctx: CliContext): void {
+  registerWait(ctx);
   const { program, write, writeError, withJournal, withJournalAsync, assertHuman, goalWithSource } = ctx;
   const goal = program.command('goal');
   goal
@@ -161,6 +164,24 @@ export function registerGoal(ctx: CliContext): void {
           write(`warning: ${someGoalsUnreadable(readable.unreadable.map(item => item.goalId))}`);
         write(`${id}\t${state.status}\t${state.spec.outcome}`);
         write(state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`);
+        const report = buildWaitReport(id, state, journal.events(id), ctx.now());
+        if (state.selectedAt)
+          write(
+            `Wall time: ${Math.max(0, Math.round((Date.parse(report.asOf) - Date.parse(state.selectedAt)) / 60_000))} min`,
+          );
+        write(
+          report.goal.recordedMinutes === null
+            ? 'Chờ Goal: không xác định'
+            : `Chờ Goal đã ghi: ${report.goal.recordedMinutes} phút`,
+        );
+        write(`Kỳ: ${report.selectionEventId ?? 'không xác định'}; tính đến ${report.asOf}`);
+        for (const item of report.packages) {
+          const minutes = item.recordedMinutes === null ? 'không xác định' : `${item.recordedMinutes} phút`;
+          write(
+            `${item.packageId} (${item.occurrenceId}): ${minutes}; ${item.intervals.map(interval => interval.status).join(', ')}`,
+          );
+        }
+        write('Chỉ phản ánh khoảng chờ được ghi; thời gian chờ khác không xác định; không đo thời gian làm việc.');
         for (const line of lockSummary(state)) write(line);
         // The pinned setup adds the stacks and the layers the close stage will run; the table reads without it when it cannot be loaded.
         let setup;

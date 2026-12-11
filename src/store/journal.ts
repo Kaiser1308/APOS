@@ -1,13 +1,12 @@
+import { publishWaitJournal } from './wait-publication.js';
+import { prepareWaitAppend } from './wait-append.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { applyEvent, isWritableEventType } from '../domain/transitions.js';
 import type { GoalEvent, GoalEventType, GoalState } from '../domain/transitions.js';
 import { UserError } from '../domain/errors.js';
 import { UnreadableGoals } from './unreadable-goals.js';
 import { unknownEventTypes } from '../domain/unknown-events.js';
-import { goalDocuments } from './goal-documents.js';
 import { JournalLock } from './journal-lock.js';
 import { assertCurrentActivationHistory, assertMergeAuthorizationHistory } from './solo-how-history.js';
 import { assertTestInfraUnchanged } from './test-infra-guard.js';
@@ -19,7 +18,7 @@ import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertCloseBinding } from './close-binding.js';
 import { assertHistoricalReceipt, historicalDigest } from './historical-receipt.js';
-import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
+import { assertGitRoot, legacyGoalEvents, legacyGoalIds } from './project-history.js';
 import { EventLog, controllerHome, homeConflict } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
@@ -119,6 +118,16 @@ export class ProjectJournal implements GoalRepository {
     this.lock.run(() => this.appendLocked(event));
   }
 
+  appendWait(goalId: string, create: (state: GoalState, events: GoalEvent[]) => GoalEvent | undefined): void {
+    this.guardWrite();
+    this.lock.run(() => {
+      this.rebuildIndex();
+      this.unreadable.refuse(goalId);
+      const event = prepareWaitAppend(goalId, this.store.getGoal(goalId), this.store.events(goalId), create);
+      if (event) this.appendLocked(event);
+    });
+  }
+
   /** Drafts or revises a Goal together with its verbatim source snapshot. */
   appendWithSource(event: GoalEvent, sourceText: string): void {
     if (event.type !== 'goal-drafted' && event.type !== 'goal-revised')
@@ -188,7 +197,16 @@ export class ProjectJournal implements GoalRepository {
     this.log.append(event);
     this.store.append(event);
     if (MILESTONES.has(event.type) || (event.type === 'package-gate-recorded' && next.status === 'verified'))
-      this.publish(event.goalId, next, `apos: ${event.goalId} ${event.type}`);
+      publishWaitJournal(
+        this.repoPath,
+        this.log,
+        this.store,
+        this.createEvent,
+        event.goalId,
+        next,
+        this.sourcePath(event.goalId, next.spec.version),
+        `apos: ${event.goalId} ${event.type}`,
+      );
   }
 
   /** Validate before any associated source snapshot or event is written. Caller holds the journal lock. */
@@ -332,26 +350,6 @@ export class ProjectJournal implements GoalRepository {
   /** Snapshot identity for cross-Goal checks; append validates this under the journal lock. */
   historicalDigest(consumer: string): string {
     return this.read(() => this.historicalDigestLocked(consumer));
-  }
-
-  /** Commits the readable Goal record (see `goalDocuments`) and records the milestone. */
-  private publish(goalId: string, state: GoalState, message: string): void {
-    const source = this.sourcePath(goalId, state.spec.version);
-    const sourceText = existsSync(source) ? readFileSync(source, 'utf8') : undefined;
-    const docs = goalDocuments(goalId, state, this.log.read(goalId), sourceText);
-    const commit = commitGoalDocuments(this.repoPath, goalId, docs, message);
-    if (!commit) return;
-    const files: Record<string, string> = {};
-    for (const doc of docs) {
-      const path = `.apos/goals/${goalId}/${doc.path}`;
-      const content = execFileSync('git', ['-C', this.repoPath, 'show', `${commit}:${path}`]);
-      files[path] = createHash('sha256').update(content).digest('hex');
-    }
-    if (!this.createEvent) throw new Error('Controller event factory required to publish milestones');
-    const event = this.createEvent(goalId, 'documents-published', { commit, files });
-    applyEvent(this.store.getGoal(goalId), event);
-    this.log.append(event);
-    this.store.append(event);
   }
 
   /**

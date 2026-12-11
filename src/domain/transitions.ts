@@ -35,6 +35,7 @@ import { parseSoloHowCandidate, type SoloHowCandidate } from './solo-how-stage.j
 import { LEGACY_EVENT_TYPES, type LegacyEventType } from './legacy-events.js';
 import { historicalAuthorizationSchema } from './historical-authorization.js';
 import { assertRiskIntegrationEvidence, assertRiskTestingPhase } from './risk-invariants.js';
+import { parseWaitEvent } from './wait-events.js';
 
 /** Every event APOS v3 writes. Anything else is refused on append; legacy types are only ever read back. */
 export const GOAL_EVENT_TYPES = [
@@ -62,6 +63,8 @@ export const GOAL_EVENT_TYPES = [
   'merge-authorized',
   'finding-recorded',
   'human-notified',
+  'wait-started',
+  'wait-ended',
   'package-added',
   'package-plan-added',
   'package-removed',
@@ -694,6 +697,10 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
         return { ...state, findings, status: 'blocked', blocker: { kind: 'product', note: data.note } };
       return { ...state, findings };
     }
+    case 'wait-started':
+    case 'wait-ended':
+      parseWaitEvent(event.type, event.data);
+      return state;
     case 'human-notified':
       requireThat(event.data && typeof event.data === 'object', 'Notification details required');
       return state;

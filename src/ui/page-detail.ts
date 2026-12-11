@@ -27,8 +27,30 @@ export const DETAIL = String.raw`
       h('div', null, [small('Holder'), h('strong', { text: g.holder || 'Unknown' })]),
       h('div', null, [small('Packages green'), h('strong', { text: g.packages.green + ' / ' + g.packages.total })]),
       h('div', null, [small('Red submits · busiest package'), h('strong', { text: g.attempts + (g.appetite ? ' / ' + g.appetite.maxAttempts : '') })]),
-      h('div', null, [small('Wall time since selection'), h('strong', { text: g.elapsedMinutes + (g.appetite ? ' / ' + g.appetite.maxWallMinutes : '') + ' min' })])
+      h('div', null, [h('small', { text:'Wall time since selection' }), h('strong', { text: g.elapsedMinutes + (g.appetite ? ' / ' + g.appetite.maxWallMinutes : '') + ' min' })])
     ])]));
+
+    var waits = state.waits;
+    var waitRegion = h('section', { role: 'region', 'aria-label': 'Thời gian chờ đã ghi' }, [h('h2', { text: 'Thời gian chờ đã ghi' })]);
+    if (state.waitError) waitRegion.appendChild(notice('Không khả dụng', true));
+    else if (!waits) waitRegion.appendChild(small('Đang tải'));
+    else {
+      waitRegion.appendChild(small('Kỳ: ' + (waits.selectionEventId || 'không xác định')));
+      var time = h('time', { datetime: waits.asOf });
+      var parts = new Intl.DateTimeFormat(undefined, { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', timeZoneName:'shortOffset', hourCycle:'h23' }).formatToParts(new Date(waits.asOf));
+      time.appendChild(h('span', { text:'Tính đến ' }));
+      parts.forEach(function (part) { var names={year:'year',month:'month',day:'day',hour:'hour',minute:'minute',timeZoneName:'zone'}; time.appendChild(h('span', names[part.type] ? { 'data-asof-part':names[part.type], text:part.value } : { text:part.value })); });
+      time.setAttribute('aria-label', time.textContent);
+      waitRegion.appendChild(time);
+      waitRegion.appendChild(small(waits.goal.recordedMinutes == null ? 'Chờ Goal không xác định' : 'Chờ Goal đã ghi: ' + waits.goal.recordedMinutes + ' phút'));
+      waitRegion.appendChild(small('Chỉ khoảng chờ đã ghi; phần khác không xác định.'));
+      (waits.packages || []).forEach(function (item) {
+        var group = h('div', { role:'group', 'aria-label':item.packageId + ' · ' + item.occurrenceId }, [small(item.packageId + ' · ' + item.occurrenceId), small(item.recordedMinutes == null ? 'không xác định' : item.recordedMinutes + ' phút')]);
+        (item.intervals || []).forEach(function(interval) { group.appendChild(small(interval.status)); });
+        waitRegion.appendChild(group);
+      });
+    }
+    secondary.appendChild(waitRegion);
 
     secondary.appendChild(disclosure('request-context','Phạm vi và yêu cầu gốc',[requestContext(g)]));
     secondary.appendChild(disclosure('delivery-context','Bản nộp và kết quả đã ghi nhận',[deliveryContext(g)]));

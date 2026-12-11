@@ -1,6 +1,6 @@
 /** Browser state, read generations and context retention. Every request remains GET. */
 export const CLIENT = String.raw`
-  var state = { snap: null, lastGood: null, failed: false, snapshotError: null, page: 'attention', goal: null, returnPage: 'attention', query: '', holder: 'all', doneOpen: false, tab: 'overview', detail: null, detailError: null, detailReadAt: null, story: null, storyError: null, timeline: [], nextBefore: null, historyError: null, historyLoading: false, historyHead: null, historyNotice: null, historyRefreshRequested: false, resource: null, scope: null, expanded: new Set(), listScroll: 0, resourceReturnScroll: 0 };
+  var state = { waits: null, waitError: null, snap: null, lastGood: null, failed: false, snapshotError: null, page: 'attention', goal: null, returnPage: 'attention', query: '', holder: 'all', doneOpen: false, tab: 'overview', detail: null, detailError: null, detailReadAt: null, story: null, storyError: null, timeline: [], nextBefore: null, historyError: null, historyLoading: false, historyHead: null, historyNotice: null, historyRefreshRequested: false, resource: null, scope: null, expanded: new Set(), listScroll: 0, resourceReturnScroll: 0 };
   var detailGeneration = 0, storyGeneration = 0, resourceGeneration = 0, snapshotGeneration = 0, historyGeneration = 0;
   var view = document.getElementById('view'), feedback = document.getElementById('feedback');
   function get(path) {
@@ -20,7 +20,7 @@ export const CLIENT = String.raw`
   function select(id, fromHash) {
     if (!/^GOAL-[A-Z0-9-]+$/.test(id)) return;
     if (!state.goal) { state.returnPage = state.page; state.listScroll = window.scrollY; }
-    invalidateGoal(); state.goal = id; state.page = 'detail'; state.detail = null; state.detailError = null; state.story = null; state.storyError = null; state.tab = 'overview'; state.scope = null; state.timeline = []; state.nextBefore = null; state.historyHead = null; state.historyNotice = null; state.historyError = null; state.expanded = new Set();
+    invalidateGoal(); state.goal = id; state.page = 'detail'; state.detail = null; state.waits = null; state.waitError = null; state.detailError = null; state.story = null; state.storyError = null; state.tab = 'overview'; state.scope = null; state.timeline = []; state.nextBefore = null; state.historyHead = null; state.historyNotice = null; state.historyError = null; state.expanded = new Set();
     if (!fromHash) history.pushState(null, '', '#' + id);
     closeMenu(); render(); focusHeading(); loadDetail();
   }
@@ -46,6 +46,13 @@ export const CLIENT = String.raw`
     var id = state.goal; if (!id) return Promise.resolve();
     if (latestHistory === true) state.historyRefreshRequested = true;
     var generation = ++detailGeneration;
+    getJson(goalPath(id) + '/waits').then(function (value) {
+      if (generation !== detailGeneration || id !== state.goal) return;
+      state.waits = value; state.waitError = null; render();
+    }).catch(function () {
+      if (generation !== detailGeneration || id !== state.goal) return;
+      state.waits = null; state.waitError = 'Không khả dụng'; render();
+    });
     return getJson(goalPath(id)).then(function (g) {
       if (generation !== detailGeneration || id !== state.goal) return;
       var firstRead = !state.detail;

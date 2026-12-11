@@ -667,3 +667,19 @@ The v3 design was built in five steps, all in this version:
 3. ~~Locking the acceptance tests before the code is written, red-for-the-right-reason checks, test inventory and scope guards~~ (done: see [Locked tests](#locked-tests)).
 4. ~~Test layers L0 to L6 per stage, non-functional proofs and a per-Goal table of what the machine proves and what you confirmed by hand~~ (done: see [Layers by stage](#layers-by-stage) and [The assurance table](#the-assurance-table)).
 5. Reviews and AI tools that can block only with a red test (done: see [Reviews](#reviews)) and mutation testing (done: see [Mutation](#mutation)).
+
+
+### Ghi nhận thời gian chờ
+
+Appetite vẫn tính theo đồng hồ kể từ khi chọn Goal. Trước khi bật ghi nhận cho một project, người vận hành kiểm kê các bản APOS đọc chung journal và các consumer stream dùng danh sách loại event cố định; chỉ tiếp tục khi tất cả hỗ trợ `wait-started` và `wait-ended`. Cấu trúc stream v1 và cursor không đổi, nhưng hai loại event mới sẽ xuất hiện; bản đọc cũ có thể từ chối Goal sau khi event mới được ghi.
+
+Mặc định writer tắt. Sau khi kiểm kê xong, người vận hành đặt `wait-writer.json` trong controller home của project với nội dung `{ "enabled": true }`; thiếu, sai định dạng hoặc `false` đều tắt ghi. Ví dụ với UUID do caller tạo và giữ lại trước lần gọi đầu:
+
+```sh
+apos wait start GOAL-001 --wait-id 11111111-1111-4111-8111-111111111111 --scope goal --reason external-grant --by lead --note "account approval"
+apos wait end GOAL-001 --wait-id 11111111-1111-4111-8111-111111111111 --resolution resolved --by lead --note "granted"
+```
+
+Scope có thể là `goal` hoặc `package:<id>`; reason có thể là `human-decision` hoặc `external-grant`; kết thúc `cancelled` ghi nhận việc không còn chờ. Retry cùng ID và cùng dữ liệu không tạo biên thứ hai. Ghi nhận không thay thế quyết định Human, và note được hiển thị trong lịch sử nên không chứa bí mật.
+
+Sau khi đã ghi event mới, rollback bằng cách tắt writer và giữ reader mới, journal cùng cursor; không xóa event để chạy reader cũ. Xem `goal show` hoặc Goal detail: số chờ chỉ là khoảng đã ghi, không bao phủ toàn bộ lịch sử và không suy ra thời gian làm việc.

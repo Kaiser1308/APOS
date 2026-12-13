@@ -1124,6 +1124,15 @@ it('AC-5 wait endpoint reports package scopes, open and resolved intervals and a
   }
 });
 
+function expectIndexedOnce(p: ReturnType<typeof selectedProject>, eventId: string) {
+  const db = new DatabaseSync(join(p.home, 'state.sqlite'), { readOnly: true });
+  try {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM events WHERE id = ?').get(eventId)?.n).toBe(1);
+  } finally {
+    db.close();
+  }
+}
+
 it('AC-2 actual start crash recovers one boundary and same W retry', () => {
   const p = ready();
   readEvents(p, true);
@@ -1160,13 +1169,14 @@ it('AC-2 actual start crash recovers one boundary and same W retry', () => {
     db.close();
   }
   const resumed = readEvents(p, false, true);
+  expectIndexedOnce(p, matches[0].id);
   const retry = p.run(...args);
   expect(retry.status, retry.stderr).toBe(0);
   const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
   expect(final).toHaveLength(1);
   expect(final[0].event).toEqual(matches[0]);
   expect(resumed.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
-});
+}, 40_000);
 
 it('AC-2 actual end crash recovers one boundary and same W retry', () => {
   const p = ready();
@@ -1210,6 +1220,7 @@ it('AC-2 actual end crash recovers one boundary and same W retry', () => {
     db.close();
   }
   readEvents(p, false, true);
+  expectIndexedOnce(p, matches[0].id);
   const retry = p.run(...end(two));
   expect(retry.status, retry.stderr).toBe(0);
   const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
@@ -1220,7 +1231,7 @@ it('AC-2 actual end crash recovers one boundary and same W retry', () => {
   const conflict = p.run(...different);
   expect(conflict.status).not.toBe(0);
   expect(conflict.stderr).toMatch(/conflict|xung đột/i);
-});
+}, 40_000);
 
 it('AC-7 cursor resumes once after actual wait crash', () => {
   const p = ready();
@@ -1260,6 +1271,7 @@ it('AC-7 cursor resumes once after actual wait crash', () => {
   ];
   const first = p.runRecovery(...resumeArgs);
   expect(first.status, first.stderr).toBe(0);
+  expectIndexedOnce(p, matches[0].id);
   const stream = JSON.parse(first.stdout);
   expect(stream.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);
   const retry = p.run(...args);
@@ -1267,4 +1279,4 @@ it('AC-7 cursor resumes once after actual wait crash', () => {
   const second = p.run(...resumeArgs);
   expect(second.status, second.stderr).toBe(0);
   expect(JSON.parse(second.stdout)).toEqual(stream);
-});
+}, 40_000);

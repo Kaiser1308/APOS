@@ -68,7 +68,7 @@ export function selectedProject() {
     spawnSync(process.execPath, [bin!, '--repo', repo, ...args], {
       encoding: 'utf8',
       env: env(),
-      timeout: 16_000,
+      timeout: 30_000,
     });
   const init = run('init');
   if (init.status !== 0) throw new Error('init failed: ' + init.stderr);

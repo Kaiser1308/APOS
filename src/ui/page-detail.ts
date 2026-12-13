@@ -149,6 +149,7 @@ export const DETAIL = String.raw`
     var g = state.detail;
     if (!g) { view.appendChild(heading(state.goal)); view.appendChild(empty(state.detailError ? 'Goal unavailable.' : 'Loading Goal…')); if (state.detailError) { view.appendChild(notice(state.detailError, true)); view.appendChild(retry('Retry Goal', loadDetail)); } return; }
     view.appendChild(heading(humanText(g.outcome) || 'Công việc đã ghi nhận'));
+    view.appendChild(small(g.id));
     view.appendChild(h('div',{class:'detail-tools'},[disclosure('goal-identity', 'Chi tiết kỹ thuật của công việc', [h('span', { class: 'mono', text: g.id + ' ' }), chip(g.status), small((g.mode || 'No proposal') + ' · ' + (g.setupVersion ? 'setup v' + g.setupVersion : 'no setup')),small('Last event '+timestamp(g.lastEventAt))]),!state.resource ? button('Source document',function(){openSource(1);},{'data-focus':'goal-source-document'}) : null]));
 
     if (g.status === 'verified') view.appendChild(notice('Human outcome decision pending. Verified is not closed.'));

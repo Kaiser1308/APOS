@@ -32,8 +32,14 @@ function ready() {
   writeFileSync(join(p.home, 'wait-writer.json'), JSON.stringify({ enabled: true }));
   return p;
 }
-function readEvents(p: ReturnType<typeof selectedProject>, initialize = false) {
-  const result = p.run('events', '--since', '0', ...(initialize ? ['--initialize'] : []), '--json');
+function readEvents(p: ReturnType<typeof selectedProject>, initialize = false, recovery = false) {
+  const result = (recovery ? p.runRecovery : p.run)(
+    'events',
+    '--since',
+    '0',
+    ...(initialize ? ['--initialize'] : []),
+    '--json',
+  );
   expect(result.status, result.stderr).toBe(0);
   return JSON.parse(result.stdout);
 }
@@ -1153,7 +1159,7 @@ it('AC-2 actual start crash recovers one boundary and same W retry', () => {
   } finally {
     db.close();
   }
-  const resumed = readEvents(p);
+  const resumed = readEvents(p, false, true);
   const retry = p.run(...args);
   expect(retry.status, retry.stderr).toBe(0);
   const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
@@ -1203,7 +1209,7 @@ it('AC-2 actual end crash recovers one boundary and same W retry', () => {
   } finally {
     db.close();
   }
-  readEvents(p);
+  readEvents(p, false, true);
   const retry = p.run(...end(two));
   expect(retry.status, retry.stderr).toBe(0);
   const final = readEvents(p).events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id);
@@ -1252,7 +1258,7 @@ it('AC-7 cursor resumes once after actual wait crash', () => {
     before.anchor,
     '--json',
   ];
-  const first = p.run(...resumeArgs);
+  const first = p.runRecovery(...resumeArgs);
   expect(first.status, first.stderr).toBe(0);
   const stream = JSON.parse(first.stdout);
   expect(stream.events.filter((entry: { event: { id: string } }) => entry.event.id === matches[0].id)).toHaveLength(1);

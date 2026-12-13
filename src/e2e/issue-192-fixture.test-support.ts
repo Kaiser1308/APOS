@@ -64,6 +64,12 @@ export function selectedProject() {
       encoding: 'utf8',
       env: env(),
     });
+  const runRecovery = (...args: string[]) =>
+    spawnSync(process.execPath, [bin!, '--repo', repo, ...args], {
+      encoding: 'utf8',
+      env: env(),
+      timeout: 16_000,
+    });
   const init = run('init');
   if (init.status !== 0) throw new Error('init failed: ' + init.stderr);
   const read = run('goal', 'list', '--json');
@@ -184,7 +190,7 @@ export function selectedProject() {
         reject(new Error(`UI exited ${code}`));
       });
     });
-  return { repo, home, run, runAsync, old, injectCrash, setNow, setSelectedAt, truncateAt, addEvents, ui };
+  return { repo, home, run, runRecovery, runAsync, old, injectCrash, setNow, setSelectedAt, truncateAt, addEvents, ui };
 }
 export const waitId = '00000000-0000-4000-8000-000000000192';
 export const startArgs = [

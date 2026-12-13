@@ -70,7 +70,11 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
         const start = waitStartSchema.parse(data);
         if (start.selectionEventId !== selected.id) continue;
         const item: Interval = {
-          ...start,
+          waitId: start.waitId,
+          scope: start.scope,
+          reason: start.reason,
+          by: start.by,
+          note: start.note,
           startedAt: event.at,
           endedAt: null,
           status: 'open',

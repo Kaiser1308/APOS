@@ -27,16 +27,15 @@ function summarize(intervals: Interval[], asOf: string): Scope {
   }
   ranges.sort((a, b) => a[0] - b[0]);
   let total = 0;
-  let lastStart = 0;
-  let lastEnd = 0;
+  let current: [number, number] | undefined;
   for (const [start, end] of ranges) {
-    if (start > lastEnd) {
-      total += lastEnd - lastStart;
-      lastStart = start;
-      lastEnd = end;
-    } else lastEnd = Math.max(lastEnd, end);
+    if (!current) current = [start, end];
+    else if (start > current[1]) {
+      total += current[1] - current[0];
+      current = [start, end];
+    } else current[1] = Math.max(current[1], end);
   }
-  total += lastEnd - lastStart;
+  if (current) total += current[1] - current[0];
   return {
     recordedMinutes: invalid ? null : Math.round(total / 60_000),
     error: invalid ? 'Invalid wait interval' : null,
@@ -59,7 +58,8 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
         const id = item?.spec?.id ?? item?.id;
         if (id) occurrences.set(id, event.id);
       }
-      if (event.type === 'proposal-approved') occurrences.set('WP-MAIN', event.id);
+      if (event.type === 'proposal-approved' && state.proposal?.mode !== 'multi-wp')
+        occurrences.set('WP-MAIN', event.id);
       if (event.type === 'wait-started') {
         const start = waitStartSchema.parse(data);
         if (start.selectionEventId !== selected.id) continue;
@@ -116,6 +116,7 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
       packageId: group.packageId,
       occurrenceId: group.occurrenceId,
       ...summarize(group.intervals, asOf),
+      ...(group.occurrenceId === 'unknown' ? { recordedMinutes: null, error: 'Package occurrence unknown' } : {}),
     })),
   };
 }

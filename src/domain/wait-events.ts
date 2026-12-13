@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 const text = z.string().trim().min(1);
-const waitId = z.string().uuid();
+const waitId = z
+  .string()
+  .uuid()
+  .transform(value => value.toLowerCase());
 export const waitStartSchema = z.object({
   waitId,
   selectionEventId: text,

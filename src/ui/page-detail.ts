@@ -43,6 +43,7 @@ export const DETAIL = String.raw`
       time.setAttribute('aria-label', time.textContent);
       waitRegion.appendChild(time);
       waitRegion.appendChild(small(waits.goal.recordedMinutes == null ? 'Chờ Goal không xác định' : 'Chờ Goal đã ghi: ' + waits.goal.recordedMinutes + ' phút'));
+      (waits.goal.intervals || []).forEach(function(interval) { waitRegion.appendChild(small('Goal ' + interval.waitId + ': ' + interval.status)); });
       waitRegion.appendChild(small('Chỉ khoảng chờ đã ghi; phần khác không xác định.'));
       (waits.packages || []).forEach(function (item) {
         var group = h('div', { role:'group', 'aria-label':item.packageId + ' · ' + item.occurrenceId }, [small(item.packageId + ' · ' + item.occurrenceId), small(item.recordedMinutes == null ? 'không xác định' : item.recordedMinutes + ' phút')]);

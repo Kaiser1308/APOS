@@ -175,6 +175,7 @@ export function registerGoal(ctx: CliContext): void {
             : `Chờ Goal đã ghi: ${report.goal.recordedMinutes} phút`,
         );
         write(`Kỳ: ${report.selectionEventId ?? 'không xác định'}; tính đến ${report.asOf}`);
+        for (const interval of report.goal.intervals) write(`Goal ${interval.waitId}: ${interval.status}`);
         for (const item of report.packages) {
           const minutes = item.recordedMinutes === null ? 'không xác định' : `${item.recordedMinutes} phút`;
           write(

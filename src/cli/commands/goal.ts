@@ -1,3 +1,4 @@
+import { applyEvent, type GoalState } from '../../domain/transitions.js';
 import { buildWaitReport } from '../../domain/wait-report.js';
 import { registerWait } from './wait.js';
 import { exitFor, jsonResult, verdictOf } from '../json-result.js';
@@ -164,11 +165,20 @@ export function registerGoal(ctx: CliContext): void {
           write(`warning: ${someGoalsUnreadable(readable.unreadable.map(item => item.goalId))}`);
         write(`${id}\t${state.status}\t${state.spec.outcome}`);
         write(state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`);
-        const report = buildWaitReport(id, state, journal.events(id), ctx.now());
-        if (state.selectedAt)
-          write(
-            `Wall time: ${Math.max(0, Math.round((Date.parse(report.asOf) - Date.parse(state.selectedAt)) / 60_000))} min`,
-          );
+        const history = journal.events(id);
+        const snapshot = history.reduce<GoalState | undefined>(
+          (current, event) => applyEvent(current, event),
+          undefined,
+        );
+        const report = buildWaitReport(id, snapshot ?? state, history, ctx.now());
+        if (snapshot?.selectedAt) {
+          const running = ['selected', 'planned', 'testing', 'executing', 'blocked'].includes(snapshot.status);
+          const end = running ? report.asOf : history.at(-1)?.at;
+          if (end)
+            write(
+              `Wall time: ${Math.max(0, Math.round((Date.parse(end) - Date.parse(snapshot.selectedAt)) / 60_000))} min`,
+            );
+        }
         write(
           report.goal.recordedMinutes === null
             ? 'Chờ Goal: không xác định'

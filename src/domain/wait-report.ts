@@ -50,6 +50,8 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
   const packages = new Map<string, { packageId: string; occurrenceId: string; intervals: Interval[] }>();
   const occurrences = new Map<string, string>();
   const active = new Map<string, Interval>();
+  const seen = new Set<string>();
+  let inconsistent = false;
   if (state.status !== 'legacy' && selected) {
     for (const event of events.slice(selectIndex)) {
       const data = event.data;
@@ -57,6 +59,10 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
         const item = data as { id?: string; spec?: { id?: string } } | undefined;
         const id = item?.spec?.id ?? item?.id;
         if (id) occurrences.set(id, event.id);
+      }
+      if (event.type === 'package-removed') {
+        const removed = data as { packageId?: string } | undefined;
+        if (removed?.packageId) occurrences.delete(removed.packageId);
       }
       if (event.type === 'proposal-approved' && state.proposal?.mode !== 'multi-wp')
         occurrences.set('WP-MAIN', event.id);
@@ -71,6 +77,8 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
           endBy: null,
           endNote: null,
         };
+        if (seen.has(start.waitId)) inconsistent = true;
+        seen.add(start.waitId);
         active.set(start.waitId, item);
         if (start.scope === 'goal') goal.push(item);
         else {
@@ -91,7 +99,7 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
           item.endBy = end.by;
           item.endNote = end.note;
           active.delete(end.waitId);
-        }
+        } else inconsistent = true;
       }
       if (event.type === 'outcome-stopped' || event.type === 'outcome-accepted' || event.type === 'outcome-revised') {
         for (const item of active.values()) {
@@ -107,16 +115,20 @@ export function buildWaitReport(goalId: string, state: GoalState, events: GoalEv
     goalId,
     selectionEventId: state.status === 'legacy' ? null : (selected?.id ?? null),
     asOf,
-    coverage: state.status === 'legacy' || (!goal.length && !packages.size) ? 'unknown' : 'partial',
+    coverage: state.status === 'legacy' || inconsistent || (!goal.length && !packages.size) ? 'unknown' : 'partial',
     goal:
       state.status === 'legacy'
         ? { recordedMinutes: null, error: 'legacy history', intervals: [] }
-        : summarize(goal, asOf),
+        : inconsistent
+          ? { ...summarize(goal, asOf), recordedMinutes: null, error: 'Incomplete wait history' }
+          : summarize(goal, asOf),
     packages: [...packages.values()].map(group => ({
       packageId: group.packageId,
       occurrenceId: group.occurrenceId,
       ...summarize(group.intervals, asOf),
-      ...(group.occurrenceId === 'unknown' ? { recordedMinutes: null, error: 'Package occurrence unknown' } : {}),
+      ...(group.occurrenceId === 'unknown' || inconsistent
+        ? { recordedMinutes: null, error: inconsistent ? 'Incomplete wait history' : 'Package occurrence unknown' }
+        : {}),
     })),
   };
 }

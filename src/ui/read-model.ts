@@ -132,7 +132,10 @@ export function buildSnapshot(repo: ReadOnlyJournal, now: () => Date = () => new
     .at(-1);
   // A Goal that could not be loaded makes the inbox and plan partial: say so, leave out what is derived across Goals,
   // and show no plan rather than one that treats the Goal as absent.
-  const incomplete = [...repo.failures].map(([id, reason]) => `${id}: ${reason}`);
+  const incomplete = [
+    ...(repo.conflict ? [repo.conflict] : []),
+    ...[...repo.failures].map(([id, reason]) => `${id}: ${reason}`),
+  ];
   const inbox: UiInboxItem[] = [
     ...gateItems(repo),
     ...buildInbox(repo, undefined, { acrossGoals: !incomplete.length }),

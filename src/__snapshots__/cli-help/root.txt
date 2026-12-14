@@ -50,4 +50,6 @@ Commands:
                                   127.0.0.1; it never writes controller state
   finding
   events [options]
+  home                            inspect or migrate the controller home of this
+                                  project
   help [command]                  display help for command

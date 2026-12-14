@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { registerEvents } from './cli/commands/events.js';
+import { registerHome } from './cli/commands/home.js';
 import { registerBug } from './cli/commands/bug.js';
 import { registerChecks } from './cli/commands/checks.js';
 import { registerGoal } from './cli/commands/goal.js';
@@ -41,6 +42,7 @@ export function buildProgram(options: CliOptions = {}): Command {
   registerReview(ctx);
   registerOutcome(ctx);
   registerEvents(ctx);
+  registerHome(ctx);
   return program;
 }
 

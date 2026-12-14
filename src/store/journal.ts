@@ -18,7 +18,7 @@ import { parseGoalSpec } from '../domain/contracts.js';
 import { sourceDigest } from '../domain/gate.js';
 import { closeLayerProblems } from '../domain/close-gate.js';
 import { assertGitRoot, commitGoalDocuments, legacyGoalEvents, legacyGoalIds } from './project-history.js';
-import { EventLog, controllerHome } from './event-log.js';
+import { EventLog, controllerHome, homeConflict } from './event-log.js';
 import { ProjectLog } from './project-log.js';
 import type { ProjectEvent, SetupHistory } from '../domain/setup-history.js';
 import { SqliteStore } from './sqlite.js';
@@ -78,6 +78,7 @@ export class ProjectJournal implements GoalRepository {
   }
 
   private rebuildIndex(): void {
+    this.refuseDivergedHome(); // before reading, repairing or reindexing anything of this home
     this.lock.synced(() => {
       this.unreadable.reset();
       for (const goalId of this.log.goals()) {
@@ -90,7 +91,19 @@ export class ProjectJournal implements GoalRepository {
   }
 
   private read<T>(extract: () => T): T {
-    return this.lock.read(() => this.rebuildIndex(), extract);
+    return this.lock.read(
+      () => this.rebuildIndex(),
+      () => {
+        this.refuseDivergedHome();
+        return extract();
+      },
+    );
+  }
+
+  /** Under the lock, before any read or write: stop once a `v2-` home has reappeared next to this `v3-` one. */
+  private refuseDivergedHome(): void {
+    const conflict = homeConflict(this.home, this.repoPath);
+    if (conflict) throw new UserError(conflict);
   }
 
   append(event: GoalEvent): void {
@@ -156,16 +169,19 @@ export class ProjectJournal implements GoalRepository {
 
   /** The project-level stream (`_project`): setup probes and approvals, oldest first. */
   projectEvents(): ProjectEvent[] {
-    return this.projectLog.read();
+    return this.read(() => this.projectLog.read());
   }
 
   setupHistory(): SetupHistory {
-    return this.projectLog.history();
+    return this.read(() => this.projectLog.history());
   }
 
   /** Appends a setup probe or approval; an approval without a passing probe of the same sha256 is refused. */
   appendProjectEvent(event: ProjectEvent): void {
-    this.lock.run(() => this.projectLog.append(event));
+    this.lock.run(() => {
+      this.refuseDivergedHome();
+      this.projectLog.append(event);
+    });
   }
 
   artifactRoot(): string {

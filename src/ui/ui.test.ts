@@ -319,6 +319,7 @@ it('serves a gate log from the Goal artifact folder, and refuses one whose store
   mkdirSync(join(inside, '..'), { recursive: true });
   writeFileSync(inside, 'delivery output');
   writeFileSync(outside, 'not an artifact');
+  const deliveryDigest = createHash('sha256').update('delivery output').digest('hex');
   const run = (logRef: string, logSha256: string) => ({
     commit: DELIVERY,
     exitCode: 0,
@@ -336,16 +337,19 @@ it('serves a gate log from the Goal artifact folder, and refuses one whose store
         status: 'pass',
         reason: 'ok',
         base: [run(outside, 'b'.repeat(64))],
-        delivery: [run(inside, 'a'.repeat(64))],
+        delivery: [run(inside, deliveryDigest)],
         newFailures: [],
       },
     ],
   };
   d.add('gate-recorded', report);
   p.close();
-  const ok = route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${'a'.repeat(64)}`, 'http://localhost'));
+  const ok = route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${deliveryDigest}`, 'http://localhost'));
   expect(ok.status).toBe(200);
   expect(ok.body).toBe('delivery output');
+  // A log whose content no longer matches the digest the gate recorded is refused, not served.
+  writeFileSync(inside, 'edited output');
+  expect(route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${deliveryDigest}`, 'http://localhost')).status).toBe(409);
   expect(route(p.home, new URL(`/api/goals/GOAL-D/gate-log/${'b'.repeat(64)}`, 'http://localhost')).status).toBe(404);
   const detail = JSON.parse(route(p.home, new URL('/api/goals/GOAL-D', 'http://localhost')).body);
   expect(detail.gates[0]).toMatchObject({ scope: 'goal', result: 'green' });

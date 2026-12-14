@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// Shim so `apos-lite` runs without an extension; all logic is in apos-lite.mjs.
+import(new URL('./apos-lite.mjs', import.meta.url).href);

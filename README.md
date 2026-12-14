@@ -35,6 +35,8 @@ This is an **actual capture of the merged UI with synthetic API records**, not t
 
 A mapped requirement is not proof of coverage; a passing check is not complete coverage; a verified Goal is not Human acceptance or closure. The UI reads recorded evidence and makes no decisions or controller changes.
 
+> Experimental: [APOS Lite](lite/README.md) keeps QA before code, locked acceptance tests and blind review on top of Superpowers, with one whole-repo `apos-lite check`.
+
 ## Get started
 
 Documentation links require network access and follow GitHub `main` unless pinned to a commit; they may differ from an installed build. The operating guide and visual assets are pinned so they remain available with this README, including in a locally packed installation.

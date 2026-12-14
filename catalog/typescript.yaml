@@ -2,6 +2,7 @@
 stack: typescript
 notes:
   - 'verified: vitest 4.1.12 (--reporter=default --reporter=junit --outputFile.junit, --exclude, -t with an anchored full name; nested describe ok). Not verified: @microsoft/eslint-formatter-sarif, semgrep, tsc, Stryker (the mutation score is computed from reports/mutation/mutation.json; needs @stryker-mutator/core and the vitest runner in the project).'
+compile: npx tsc --noEmit
 detect:
   files:
     - package.json

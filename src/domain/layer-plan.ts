@@ -15,9 +15,19 @@ export const DEFAULT_FLOOR: Record<Stage, LayerId[]> = {
 
 /**
  * Why a layer runs: the setup's floor, a layer the Lead added to the package, a trigger that fired on a changed file
- * or on a Goal flag, or a criterion of the Goal that names the tool (`benchmark`, `scan`).
+ * or on a Goal flag, a criterion of the Goal that names the tool (`benchmark`, `scan`), or the whole-part compile
+ * (`compile`), which runs whatever the rest says.
  */
-export type LayerWhy = 'floor' | 'lead' | 'trigger' | 'goal-flag' | 'goal-kind' | 'proof' | 'risk';
+export type LayerWhy = 'floor' | 'lead' | 'trigger' | 'goal-flag' | 'goal-kind' | 'proof' | 'risk' | 'compile';
+
+/** The id of the run that compiles a whole part: its `compile` command, at L0, at every stage. */
+export const COMPILE_TOOL_ID = 'compile-all';
+
+/** The whole-part compile of `part`, as a tool, or undefined when the setup declares none (a setup from before). */
+export const compileToolOf = (setup: ProjectSetup, part: string): LayerSpec | undefined => {
+  const command = setup.parts[part]?.compile;
+  return command ? { id: COMPILE_TOOL_ID, command, format: 'exit' } : undefined;
+};
 export type LayerRun = {
   /** A part name, or `system` for the layers that span parts. */
   part: string;
@@ -93,6 +103,12 @@ export function planLayers(input: PlanInput): LayerRun[] {
     for (const tool of toolsOf(setup, part, layer)) if (flagged(tool, goalFlags)) add(part, layer, tool, why);
   };
 
+  // Every part compiles as a whole at every stage, first: the layers may be narrowed to a few packages for speed, but a
+  // change in one place can break another, and no floor, exception or package choice turns this off.
+  for (const part of Object.keys(setup.parts)) {
+    const compile = compileToolOf(setup, part);
+    if (compile) add(part, 'L0', compile, 'compile');
+  }
   for (const layer of floor) {
     for (const part of scope) addLayer(part, layer, 'floor');
     if (stage !== 'submit') addLayer(SYSTEM, layer, 'floor');

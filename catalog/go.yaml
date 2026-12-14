@@ -1,6 +1,7 @@
 stack: go
 notes:
   - 'verified locally: Go 1.27.4, gotestsum 1.13.0, go vet. Not verified: staticcheck, govulncheck.'
+compile: go build ./... && go vet -atomic ./...
 detect:
   files: [go.mod]
 layers:

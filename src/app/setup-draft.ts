@@ -45,6 +45,7 @@ function partFrom(entry: CatalogEntry, root: string): PartSetup {
   return {
     root,
     stack: entry.stack,
+    ...(entry.compile ? { compile: entry.compile } : {}),
     layers,
     needsHuman: [...entry.needsHuman],
     forbid: [...entry.forbid],

@@ -2,6 +2,7 @@
 stack: java-maven
 notes:
   - 'Not verified on this machine: Maven Surefire (-Dtest, -Dsurefire.failIfNoSpecifiedTests).'
+compile: mvn -B -q test-compile
 detect:
   files:
     - pom.xml

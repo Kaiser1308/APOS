@@ -41,7 +41,7 @@ export const riskEvidenceSchema = z
               layer,
               tool: z.string(),
               format: z.string(),
-              why: z.enum(['floor', 'lead', 'trigger', 'goal-flag', 'goal-kind', 'proof', 'risk']),
+              why: z.enum(['floor', 'lead', 'trigger', 'goal-flag', 'goal-kind', 'proof', 'risk', 'compile']),
               reduced: z.boolean().optional(),
             })
             .strict(),

@@ -66,6 +66,12 @@ export const catalogEntrySchema = z.object({
     })
     .refine(value => value.files.length > 0 || value.anyFiles?.length, 'detect needs a file marker'),
   layers: z.partialRecord(catalogLayerId, z.array(catalogToolSchema).min(1)),
+  /**
+   * The command that compiles or typechecks everything under a part's root, tests included. A draft copies it to the
+   * part's `compile`; the probe refuses a part of this stack whose `compile` differs, so a setup cannot narrow it, and
+   * the gate runs it at every stage whatever the layers, the floor and the exceptions say.
+   */
+  compile: z.string().trim().min(1).optional(),
   /** Globs, relative to the part's root, of the files that hold tests: what a tester may commit and what gets locked. */
   testPaths: z.array(z.string().min(1)).default([]),
   /** Globs of files that change how tests run without being tests (conftest, runner config, setup files): changing one needs a decision. */

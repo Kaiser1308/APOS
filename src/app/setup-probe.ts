@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { UserError } from '../domain/errors.js';
 import { LAYER_IDS } from '../domain/layers.js';
+import { COMPILE_TOOL_ID, compileToolOf } from '../domain/layer-plan.js';
 import { parseProjectSetup, type LayerSpec, type PartSetup } from '../domain/project-setup.js';
 import type { ProbeResult, ProjectEvent } from '../domain/setup-history.js';
 import { SETUP_FILE, type SetupCodec } from '../domain/setup-codec.js';
@@ -152,6 +153,33 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
     return { ok: true, reason: summary };
   };
 
+  // The whole-part compile: present, the catalog's own command for a known stack (never narrowed), and green here.
+  const probeCompile = (part: string, setup: PartSetup): ProbeResult => {
+    const row = { part, layer: 'compile', tool: COMPILE_TOOL_ID };
+    const expected = deps.catalog?.find(entry => entry.stack === setup.stack)?.compile;
+    if (!setup.compile)
+      return {
+        ...row,
+        ok: false,
+        reason: expected
+          ? `no compile: a ${setup.stack} part compiles as a whole with \`compile: ${expected}\` (apos setup draft writes it)`
+          : 'no compile: declare `compile`, a command that builds or typechecks every file under the part root, tests included',
+      };
+    if (expected && setup.compile !== expected)
+      return {
+        ...row,
+        ok: false,
+        reason: `compile of a ${setup.stack} part must be the catalog's whole-repo command \`${expected}\`, not \`${setup.compile}\`: narrow the layers, never the compile`,
+      };
+    const tool = compileToolOf(parsed.setup, part)!;
+    const { exec } = run(tool, tool.command, setup.root, part);
+    const problem = notRunnable(exec);
+    if (problem) return { ...row, ok: false, reason: `${problem}: ${tool.command}` };
+    return exec.exitCode === 0
+      ? { ...row, ok: true, reason: `compiles: ${tool.command}` }
+      : { ...row, ok: false, reason: `does not compile at this commit (exit ${exec.exitCode}): ${tool.command}` };
+  };
+
   type Scope = {
     part: string;
     root: string;
@@ -196,6 +224,7 @@ export async function probeSetup(repo: string, commit: string, deps: ProbeDeps):
       noTests: { exitCodes: [], patterns: [] },
     },
   ];
+  for (const [part, setup] of Object.entries(parsed.setup.parts)) results.push(probeCompile(part, setup));
   for (const { part, root, layers, patterns, noTests } of scopes)
     for (const layer of LAYER_IDS)
       for (const tool of layers[layer] ?? []) {

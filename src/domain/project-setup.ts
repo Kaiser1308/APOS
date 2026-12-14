@@ -77,6 +77,8 @@ export type PartTests = z.infer<typeof testsSchema>;
 const partSchema = z.object({
   root,
   stack: z.string().trim().min(1).optional(),
+  /** Whole-part compile or typecheck: the gate always runs it (`compile-all`), never narrowed by the layers. */
+  compile: z.string().trim().min(1).optional(),
   layers,
   needsHuman: z.array(z.string().min(1)).default([]),
   forbid: z.array(z.string().min(1)).default([]),
@@ -126,6 +128,8 @@ const refineSetup = (setup: z.infer<typeof setupBase>, ctx: z.RefinementCtx) => 
     ctx.addIssue({ code: 'custom', message: '"system" is reserved for the layers that span parts, not a part name' });
   const byRoot = new Map<string, string>();
   for (const [name, part] of Object.entries(setup.parts)) {
+    if (part.layers.L0?.some(tool => tool.id === 'compile-all'))
+      ctx.addIssue({ code: 'custom', message: `part "${name}": "compile-all" is the id of the whole-part compile; rename the L0 tool` });
     const other = byRoot.get(part.root);
     if (other)
       ctx.addIssue({ code: 'custom', message: `parts "${other}" and "${name}" have the same root "${part.root}"` });

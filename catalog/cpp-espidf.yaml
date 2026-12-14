@@ -1,6 +1,7 @@
 stack: cpp-espidf
 notes:
   - 'verified locally: CMake/CTest 4.2.3 host suite. Not verified: idf.py; hardware tests remain manual.'
+compile: cmake -S . -B build && cmake --build build --config Debug
 detect:
   files: []
   anyFiles: [idf_component.yml, sdkconfig]

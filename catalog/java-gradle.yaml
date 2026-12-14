@@ -2,6 +2,7 @@
 stack: java-gradle
 notes:
   - 'Not verified on this machine: Gradle (cleanTest test --tests, report directory build/test-results/test).'
+compile: ./gradlew compileJava compileTestJava
 detect:
   files:
     - gradlew

@@ -523,6 +523,8 @@ Global option: `--repo <path>` (managed Git project; default: the current direct
 | `setup probe [--commit <rev>]` | Run every tool of the committed setup in clean worktrees and record the result. |
 | `setup approve --commit <sha> [--baseline-missing]` | **H.** Approve the probed setup as the next version. A probe that found a layer with no tests (`no-tests`) is approved only with `--baseline-missing`: every Goal on that setup is then labelled low assurance. |
 | `setup show` | Print the latest approved setup version. |
+| `wait start <goal> --wait-id <uuid> --scope <scope> --reason <reason> --by <name> --note <text>` | Record the start of an explicit wait. |
+| `wait end <goal> --wait-id <uuid> --resolution <resolution> --by <name> --note <text>` | Record the resolution or cancellation of a wait. |
 | `goal create --file <json> --source <path> [--origin <text>] [--kind <kind>] [--covers <glob>]... [--paths <glob>]...` | Draft a Goal bound to a source snapshot. `--kind characterize --covers <glob>` captures the current behaviour of that code; `--kind refactor --paths <glob>` restructures code that is already captured (the flags win over the same fields in the file). |
 | `goal list [--json]` | List Goals, their status and the setup version they are pinned to. |
 | `plan [--source <path>] [--json]` | Show the multi-Goal plan (including sketch and deferred Goals) and requirement coverage (`covered`, `planned`, `deferred`, `orphan`, `out-of-scope`). |

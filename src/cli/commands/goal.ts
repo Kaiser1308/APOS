@@ -165,6 +165,7 @@ export function registerGoal(ctx: CliContext): void {
           write(`warning: ${someGoalsUnreadable(readable.unreadable.map(item => item.goalId))}`);
         write(`${id}\t${state.status}\t${state.spec.outcome}`);
         write(state.setupVersion === undefined ? 'không có setup' : `setup v${state.setupVersion}`);
+        for (const line of lockSummary(state)) write(line);
         const history = journal.events(id);
         const snapshot = history.reduce<GoalState | undefined>(
           (current, event) => applyEvent(current, event),
@@ -193,7 +194,6 @@ export function registerGoal(ctx: CliContext): void {
           );
         }
         write('Chỉ phản ánh khoảng chờ được ghi; thời gian chờ khác không xác định; không đo thời gian làm việc.');
-        for (const line of lockSummary(state)) write(line);
         // The pinned setup adds the stacks and the layers the close stage will run; the table reads without it when it cannot be loaded.
         let setup;
         try {

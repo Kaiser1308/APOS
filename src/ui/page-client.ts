@@ -48,10 +48,11 @@ export const CLIENT = String.raw`
     var generation = ++detailGeneration;
     getJson(goalPath(id) + '/waits').then(function (value) {
       if (generation !== detailGeneration || id !== state.goal) return;
-      state.waits = value; state.waitError = null; render();
+      if (!value || value.schemaVersion !== 1 || !Number.isFinite(Date.parse(value.asOf)) || !value.goal || !Array.isArray(value.packages)) throw new Error('Invalid wait snapshot');
+      state.waits = value; state.waitError = null; refreshWaitPanel();
     }).catch(function () {
       if (generation !== detailGeneration || id !== state.goal) return;
-      state.waits = null; state.waitError = 'Không khả dụng'; render();
+      state.waits = null; state.waitError = 'Không khả dụng'; refreshWaitPanel();
     });
     return getJson(goalPath(id)).then(function (g) {
       if (generation !== detailGeneration || id !== state.goal) return;
@@ -64,6 +65,10 @@ export const CLIENT = String.raw`
       if (changed || historyChanged) render();
       if (state.tab === 'story' && !state.story) loadStory();
     }).catch(function (error) { if (generation !== detailGeneration || id !== state.goal) return; state.detailError = error.message; render(); });
+  }
+  function refreshWaitPanel() {
+    var region = view.querySelector('section[aria-label="Thời gian chờ đã ghi"]');
+    if (region) region.replaceWith(waitPanel());
   }
   function loadStory() {
     var id = state.goal; if (!id) return Promise.resolve();

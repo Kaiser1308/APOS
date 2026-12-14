@@ -1,0 +1,104 @@
+diff --git a/README.md b/README.md
+index dcd5c8d..77b9a7b 100644
+--- a/README.md
++++ b/README.md
+@@ -488,7 +488,7 @@ APOS checks old homes derived from the path supplied and its current real path.
+ 
+ ### Mixed APOS versions
+ 
+-An event log written by a newer APOS can contain event types an older build does not know. A build with this check refuses to change a Goal whose log holds such an event, and checks again just before a Git merge. It cannot protect against older builds: builds from before the check ignore unknown events on replay and keep writing from incomplete state, and some even older builds fail to rebuild the index. Replay can also fail outright on a newer log, for example after a closed or stopped Goal, in which case the older build cannot open the project at all.
++An event log written by a newer APOS can contain event types an older build does not know. A build with this check refuses to change a Goal whose log holds such an event, and checks again just before a Git merge. It cannot protect against older builds: builds from before the check ignore unknown events on replay and keep writing from incomplete state, and some even older builds fail to rebuild the index. Replay can also fail outright on a newer log, in which case the older build cannot open the project at all: for example when the newer build wrote a known event that is valid only after its own new event, or, for builds older than this rule, any new event after a closed or stopped Goal.
+ 
+ The merge check is not atomic with the merge: another process can add an event after the check and before the merge is recorded, leaving the target branch merged while the journal refuses to record it. Only a build that knows that event can record the merge afterwards.
+ 
+diff --git a/src/domain/transitions.ts b/src/domain/transitions.ts
+index ad9c116..b83c9d3 100644
+--- a/src/domain/transitions.ts
++++ b/src/domain/transitions.ts
+@@ -344,6 +344,9 @@ export function applyEvent(state: GoalState | undefined, event: GoalEvent): Goal
+       ],
+     };
+   }
++  // A type this build does not know (written by a newer APOS) leaves the state as it was, terminal Goals included;
++  // the journal refuses to write on top of such a log, so ignoring it here only keeps the Goal readable.
++  if (!isWritableEventType(event.type)) return state;
+   requireThat(state.status !== 'closed' && state.status !== 'stopped', 'Goal is terminal');
+   switch (event.type) {
+     case 'goal-approved': {
+diff --git a/src/store/journal-unknown-events.test.ts b/src/store/journal-unknown-events.test.ts
+index f704aa4..506c8d4 100644
+--- a/src/store/journal-unknown-events.test.ts
++++ b/src/store/journal-unknown-events.test.ts
+@@ -59,24 +59,47 @@ it('does not treat legacy event types from old logs as unknown', async () => {
+   expect(p.state().status).toBe('legacy');
+ }, 120_000);
+ 
+-/** Limits, not guarantees: an unknown event is ignored on replay only where the reducer reaches its default case. */
+-it('limit: an unknown event after a terminal Goal makes the index rebuild throw, so reading fails too', async () => {
++/** A log a newer build wrote that this build cannot replay: its own event, then a known one valid only after it. */
++function unreplayable(p: Awaited<ReturnType<typeof lockedProject>>) {
++  p.close();
++  const log = new EventLog(p.home);
++  log.append(future(p.goalId));
++  // Valid for the newer build (after its own event), not for this one: the Goal is executing here, not verified.
++  log.append(newEvent(p.goalId, 'merge-authorized', { goalId: p.goalId }));
++}
++
++it('reads a terminal Goal past an unknown event a newer build added, and still refuses to change it', async () => {
+   const p = await lockedProject();
+   p.journal.append(newEvent(p.goalId, 'outcome-stopped'));
+-  expect(p.state().status).toBe('stopped');
++  const before = p.state();
++  expect(before.status).toBe('stopped');
+   p.close();
+   new EventLog(p.home).append(future(p.goalId));
++  const reopened = ProjectJournal.open(p.dir, p.home, newEvent);
++  try {
++    expect(reopened.journal.getGoal(p.goalId)).toEqual(before);
++    expect(reopened.journal.events(p.goalId).at(-1)?.type).toBe('review-held-future');
++    expect(() => reopened.journal.append(newEvent(p.goalId, 'human-notified', { note: 'old build' }))).toThrow(
++      /does not know \(review-held-future\)/,
++    );
++  } finally {
++    reopened.close();
++  }
++}, 120_000);
++
++/** Limits, not guarantees: replay can still fail when a known event depends on what an unknown one changed. */
++it('limit: a known event a newer build wrote after an unknown one fails this build’s replay, and the index is closed', async () => {
++  const p = await lockedProject();
++  unreplayable(p);
+   // A failed open must release the index it opened: Windows cannot delete a home whose SQLite file is still open.
+   const close = vi.spyOn(SqliteStore.prototype, 'close');
+-  expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow(/Goal is terminal/);
++  expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow(/Verified Goal without a prior authorization/);
+   expect(close).toHaveBeenCalledTimes(1);
+ }, 120_000);
+ 
+ it('keeps the rebuild error when closing the index after a failed open also throws, and still closes it', async () => {
+   const p = await lockedProject();
+-  p.journal.append(newEvent(p.goalId, 'outcome-stopped'));
+-  p.close();
+-  new EventLog(p.home).append(future(p.goalId));
++  unreplayable(p);
+   const original = SqliteStore.prototype.close;
+   const cleanup = new Error('fixture: close failed');
+   // Really close (Windows must be able to delete the home), then fail as a broken cleanup would.
+@@ -92,16 +115,6 @@ it('keeps the rebuild error when closing the index after a failed open also thro
+   }
+   expect(close).toHaveBeenCalledTimes(1);
+   expect(thrown).toBeInstanceOf(Error);
+-  expect((thrown as Error).message).toMatch(/Goal is terminal/);
++  expect((thrown as Error).message).toMatch(/Verified Goal without a prior authorization/);
+   expect((thrown as Error & { suppressed?: unknown }).suppressed).toBe(cleanup);
+ }, 120_000);
+-
+-it('limit: a known event a newer build wrote after an unknown one can fail this build’s replay', async () => {
+-  const p = await lockedProject();
+-  p.close();
+-  const log = new EventLog(p.home);
+-  log.append(future(p.goalId));
+-  // Valid for the newer build (after its own event), not for this one: the Goal is executing here, not verified.
+-  log.append(newEvent(p.goalId, 'merge-authorized', { goalId: p.goalId }));
+-  expect(() => ProjectJournal.open(p.dir, p.home, newEvent)).toThrow();
+-}, 120_000);

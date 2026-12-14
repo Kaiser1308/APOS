@@ -1,0 +1,128 @@
+diff --git a/src/app/package-input-cas.test.ts b/src/app/package-input-cas.test.ts
+index fcfd690..4bb83ba 100644
+--- a/src/app/package-input-cas.test.ts
++++ b/src/app/package-input-cas.test.ts
+@@ -8,6 +8,7 @@ import { ProjectJournal } from '../store/journal.js';
+ import { EventLog } from '../store/event-log.js';
+ import { newEvent } from './events.js';
+ import { sourceDigest } from '../domain/gate.js';
++import type { GoalEvent } from '../domain/transitions.js';
+ 
+ afterEach(() => {
+   vi.restoreAllMocks();
+@@ -247,3 +248,52 @@ it('replays after an interruption between the submission and report', async () =
+     replay.close();
+   }
+ }, 120_000);
++
++it('refuses a package report belonging to a different Goal without breaking replay', async () => {
++  const p = await lockedProject();
++  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
++  const original = p.gate.runPackage.bind(p.gate);
++  vi.spyOn(p.gate, 'runPackage').mockImplementation((...args) => ({ ...original(...args), goalId: 'GOAL-OTHER' }));
++  let rejected: GoalEvent | undefined;
++  const append = p.journal.append.bind(p.journal);
++  vi.spyOn(p.journal, 'append').mockImplementation(event => {
++    if (event.type === 'package-gate-recorded') rejected = event;
++    append(event);
++  });
++  await expect(p.submit(commit)).rejects.toThrow(/report.*goal/i);
++  expect(p.state().packages?.['WP-MAIN']?.status).toBe('submitted');
++  expect(rejected).toBeDefined();
++  p.close();
++  new EventLog(p.home).append(rejected!);
++  const reopened = ProjectJournal.open(p.dir, p.home, newEvent);
++  try {
++    expect(reopened.journal.getGoal(p.goalId)?.status).toBe('verified');
++  } finally {
++    reopened.close();
++  }
++}, 120_000);
++
++it('does not block from an outdated budget snapshot', async () => {
++  const p = await lockedProject();
++  const commit = p.commit({ 'src/impl.txt': 'add\n' }, 'implementation');
++  const other = ProjectJournal.open(p.dir, p.home, newEvent);
++  const appetite = p.state().appetite!;
++  other.journal.append(
++    newEvent(p.goalId, 'appetite-set', { appetite: { ...appetite, maxWallMinutes: 1 }, reason: 'fixture' }),
++  );
++  vi.useFakeTimers({ toFake: ['Date'] });
++  vi.setSystemTime(new Date(Date.now() + 120_000));
++  const append = p.journal.append.bind(p.journal);
++  vi.spyOn(p.journal, 'append').mockImplementation(event => {
++    if (event.type === 'blocked')
++      other.journal.append(newEvent(p.goalId, 'appetite-set', { appetite, reason: 'raised' }));
++    append(event);
++  });
++  try {
++    await expect(p.submit(commit)).rejects.toThrow(/changed/i);
++    expect(p.state().status).toBe('executing');
++  } finally {
++    vi.useRealTimers();
++    other.close();
++  }
++}, 120_000);
+diff --git a/src/app/package-service.ts b/src/app/package-service.ts
+index 1df48d5..d66b00a 100644
+--- a/src/app/package-service.ts
++++ b/src/app/package-service.ts
+@@ -56,14 +56,20 @@ export class PackageService {
+    * only refuses (and writes nothing): ending a Goal stays the Human's decision, and raising the budget
+    * (`goal appetite`) lets submissions continue.
+    */
+-  private enforceTimeBudget(goalId: string, state: GoalState, at: string): void {
++  private enforceTimeBudget(goalId: string, state: GoalState, at: string, eventIds: string[]): void {
+     const over = minutesOverBudget(state, at);
+     if (!over) return;
+     if ((state.appetite?.overrun ?? 'ask') === 'stop')
+       throw new UserError(
+         `${goalId}: time budget exhausted (${over}) and the overrun policy is stop: no more submissions. Raise the budget with \`apos goal appetite\` or stop the Goal`,
+       );
+-    this.store.append(newEvent(goalId, 'blocked', { kind: 'external', note: `time budget exhausted: ${over}` }));
++    this.store.append(
++      newEvent(goalId, 'blocked', {
++        kind: 'external',
++        note: `time budget exhausted: ${over}`,
++        expectedGoalEventsDigest: sourceDigest(JSON.stringify(eventIds)),
++      }),
++    );
+     throw new UserError(
+       `${goalId} is blocked: time budget exhausted (${over}). Raise it with \`apos goal appetite\` and resolve the blocker, or stop the Goal`,
+     );
+@@ -164,7 +170,7 @@ export class PackageService {
+     if (notGreen.length)
+       throw new UserError(`${packageId} depends on ${notGreen.join(', ')}, which must be green first`);
+     const checkedAt = new Date().toISOString();
+-    this.enforceTimeBudget(goalId, state, checkedAt);
++    this.enforceTimeBudget(goalId, state, checkedAt, eventIds);
+ 
+     const approved = this.approvedReport(state, packageId, commit);
+     const report = approved ?? gate.runPackage(goalId, packageId, repoPath, commit, base);
+diff --git a/src/store/journal.ts b/src/store/journal.ts
+index 385a1e5..42e98df 100644
+--- a/src/store/journal.ts
++++ b/src/store/journal.ts
+@@ -237,6 +237,22 @@ export class ProjectJournal implements GoalRepository {
+       )
+         throw new UserError(`Goal history changed while the ${during} for ${event.goalId}; ${retry}`);
+     }
++    if (event.type === 'package-gate-recorded') {
++      const data = event.data as { report?: { goalId?: string; baseCommit?: string }; packageId?: string };
++      if (data.report?.goalId !== event.goalId)
++        throw new UserError(`Package report Goal does not match ${event.goalId}`);
++    }
++    if (event.type === 'blocked') {
++      const data = event.data as { expectedGoalEventsDigest?: unknown } | undefined;
++      if (
++        data?.expectedGoalEventsDigest !== undefined &&
++        data.expectedGoalEventsDigest !==
++          sourceDigest(JSON.stringify(this.store.events(event.goalId).map(item => item.id)))
++      )
++        throw new UserError(
++          `Goal history changed while checking the time budget for ${event.goalId}; retry submission`,
++        );
++    }
+     if (event.type === 'outcome-accepted' && current?.mergeAuthorization && !current.merge)
+       throw new UserError(
+         `Merge authorized for ${event.goalId} but not recorded; inspect Git and the authorized target branch before retrying close with --merge-to ${current.mergeAuthorization.targetBranch}`,

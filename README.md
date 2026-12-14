@@ -1,5 +1,13 @@
 # APOS
 
+> [!WARNING]
+> **Development is paused as of 2026-12-14.** (Vi: *APOS tạm dừng phát triển từ 2026-12-14.*)
+>
+> - **Status:** no new features. Open issues and PRs are left as they are; no response is guaranteed.
+> - **Why:** real benchmarks (docmost; gitea-v2, 3 Go stages) showed the current gate workflow is much slower (about 5–8x wall time, ~2x quota) than a lightweight workflow (Superpowers) without proportionally better quality. A gate can also go green on a repo that does not compile when the setup scope is narrow ([#200](https://github.com/Kaiser1308/APOS/issues/200), see also [#201](https://github.com/Kaiser1308/APOS/issues/201), [#202](https://github.com/Kaiser1308/APOS/issues/202)).
+> - **Worth keeping:** QA before code, independently written and locked acceptance tests, and blind review by a different model. The multi-layer Goal/gate engine is the expensive part.
+> - **Using it now:** `main` still runs as before, at your own risk. If you use it, add a repo-wide build/typecheck step to your setup yourself.
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/mobile.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kaiser1308/APOS/14e1c6b610c7c3c9c79052471a9826aa80844041/docs/assets/hero-b/desktop.png">

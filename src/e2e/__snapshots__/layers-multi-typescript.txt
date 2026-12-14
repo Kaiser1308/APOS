@@ -1,6 +1,10 @@
 GOAL-001	closed	check in
 setup v1
 khoá test: commit <commit>, 2 test, 2 file, 2 assert (đếm dòng, chỉ gần đúng)
+Wall time: <minutes> min
+Chờ Goal: không xác định
+Kỳ: <selection-id>; tính đến <as-of>
+Chỉ phản ánh khoảng chờ được ghi; thời gian chờ khác không xác định; không đo thời gian làm việc.
 
 GOAL-001  setup v1  (app: typescript)
   Tiêu chí           2   máy chứng minh 2 · anh xác nhận tay 0

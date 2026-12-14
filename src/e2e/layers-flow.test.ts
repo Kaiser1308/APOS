@@ -9,6 +9,33 @@ import { hasPytest, hasVitest, openProject, python, typescript, type Stack } fro
  * changed file pulls the e2e layer into submit; a benchmark and a scan criterion (the Goal's thresholds) fail, then pass;
  * the close stage runs every layer of the floor; `goal show` prints the assurance table.
  */
+function normalizeWaitOutput(raw: string): string {
+  const text = raw.replace(/\r\n/g, '\n');
+  const wall = text.match(/^Wall time: (\d+) min$/m);
+  expect(wall).not.toBeNull();
+  expect(Number.isSafeInteger(Number(wall?.[1]))).toBe(true);
+  const period = text.match(/^Kỳ: ([^;]+); tính đến (.+)$/m);
+  expect(period).not.toBeNull();
+  expect(period?.[1]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  const asOf = period?.[2] ?? '';
+  expect(Number.isFinite(Date.parse(asOf))).toBe(true);
+  expect(new Date(asOf).toISOString()).toBe(asOf);
+  return text
+    .replace(/^Wall time: \d+ min$/m, 'Wall time: <minutes> min')
+    .replace(/^Kỳ: [^;]+; tính đến .+$/m, 'Kỳ: <selection-id>; tính đến <as-of>');
+}
+
+it('normalizes CRLF wait output only after validating its dynamic values', () => {
+  const valid =
+    'Wall time: 12 min\r\nChờ Goal: không xác định\r\nKỳ: 123e4567-e89b-42d3-a456-426614174000; tính đến 2026-12-10T03:51:00.000Z\r\n';
+  expect(normalizeWaitOutput(valid)).toBe(
+    'Wall time: <minutes> min\nChờ Goal: không xác định\nKỳ: <selection-id>; tính đến <as-of>\n',
+  );
+  expect(() => normalizeWaitOutput(valid.replace('123e4567-e89b-42d3-a456-426614174000', 'invalid'))).toThrow();
+  expect(() => normalizeWaitOutput(valid.replace('2026-12-10T03:51:00.000Z', 'invalid'))).toThrow();
+  expect(() => normalizeWaitOutput(valid.replace('12 min', '-1 min'))).toThrow();
+});
+
 const dirs: string[] = [];
 afterEach(() => {
   process.exitCode = undefined;
@@ -189,7 +216,7 @@ describe.each([
 
       const shown = await p.invoke('goal', 'show', spec.id);
       await expect(
-        shown.text.replace(/\r\n/g, '\n').trimEnd().replaceAll(fast, '<commit>').replaceAll(locked, '<commit>'),
+        normalizeWaitOutput(shown.text).trimEnd().replaceAll(fast, '<commit>').replaceAll(locked, '<commit>'),
       ).toMatchFileSnapshot(`./__snapshots__/layers-solo-${label}.txt`);
     },
     900_000,

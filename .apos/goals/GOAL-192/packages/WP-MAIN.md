@@ -1,11 +1,11 @@
-# WP-MAIN v1: Giải thích appetite wall-clock bằng các khoảng chờ được ghi rõ, không suy giờ làm việc.
+# WP-MAIN v3: Giải thích appetite wall-clock bằng các khoảng chờ được ghi rõ, không suy giờ làm việc.
 
 ```json
 {
   "id": "WP-MAIN",
   "goalId": "GOAL-192",
   "goalVersion": 2,
-  "version": 1,
+  "version": 3,
   "owner": "lead",
   "outcome": "Giải thích appetite wall-clock bằng các khoảng chờ được ghi rõ, không suy giờ làm việc.",
   "scope": [
@@ -16,7 +16,7 @@
   ],
   "dependencies": [],
   "interfaces": [
-    "EXEC-192@v4"
+    "EXEC-192@v6"
   ],
   "acceptance": [
     {
@@ -133,7 +133,8 @@
     "docs/guide.md",
     "docs/design/appetite-wait-accounting.md",
     "docs/drafts/issue-192/**",
-    ".apos/goals/GOAL-192/tests.json"
+    ".apos/goals/GOAL-192/tests.json",
+    "src/__snapshots__/cli-help/root.txt"
   ],
   "stubPaths": []
 }

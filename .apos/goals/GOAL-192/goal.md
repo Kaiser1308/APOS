@@ -1,6 +1,6 @@
 # GOAL-192 v2: Giải thích appetite wall-clock bằng các khoảng chờ được ghi rõ, không suy giờ làm việc.
 
-Status: testing
+Status: verified
 
 ```json
 {

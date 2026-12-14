@@ -1,15 +1,17 @@
-# EXEC-192 v4: solo-phased
+# EXEC-192 v6: solo-phased
 
 Một owner chịu trách nhiệm xuyên suốt wait observation, journal replay và read surfaces; Tester độc lập khóa acceptance trước implementation, theo thiết kế reader-first, writer mặc định tắt. Reader works even when writing is disabled. Operator enables ready projects via wait-writer.json in that project controller home with enabled true; absent or invalid configuration disables writing. Disable through enabled false. The two wait commands take the approved documented arguments.
+
+Crash recovery clock clarification: For the first public event-stream or cursor-resume recovery process after an intentionally fsync-aborted writer, omit the fixed clock preload so the journal stale-owner age and deadline advance using the host clock; clear NODE_OPTIONS, pass any required preload as distinct Node argv elements, bound the subprocess, and fail on timeout. Do not delete, touch, age, or replace the lock, journal, or index to force recovery. The writer and same-identity retry retain the pinned clock and APOS_NOW; snapshots and policy observations retain the pinned clock and asOf. Preserve the actual fsync marker and abnormal exit, original event identity and timestamp, exactly-once stream and index behavior, and all retry and cursor assertions. The recovery read need not load the writer abort preload. This exception adds no production clock interface and applies only to the first post-crash recovery read.
 
 ```json
 {
   "id": "EXEC-192",
-  "version": 4,
+  "version": 6,
   "goalId": "GOAL-192",
   "goalVersion": 2,
   "mode": "solo-phased",
-  "approach": "Một owner chịu trách nhiệm xuyên suốt wait observation, journal replay và read surfaces; Tester độc lập khóa acceptance trước implementation, theo thiết kế reader-first, writer mặc định tắt. Reader works even when writing is disabled. Operator enables ready projects via wait-writer.json in that project controller home with enabled true; absent or invalid configuration disables writing. Disable through enabled false. The two wait commands take the approved documented arguments.",
+  "approach": "Một owner chịu trách nhiệm xuyên suốt wait observation, journal replay và read surfaces; Tester độc lập khóa acceptance trước implementation, theo thiết kế reader-first, writer mặc định tắt. Reader works even when writing is disabled. Operator enables ready projects via wait-writer.json in that project controller home with enabled true; absent or invalid configuration disables writing. Disable through enabled false. The two wait commands take the approved documented arguments.\n\nCrash recovery clock clarification: For the first public event-stream or cursor-resume recovery process after an intentionally fsync-aborted writer, omit the fixed clock preload so the journal stale-owner age and deadline advance using the host clock; clear NODE_OPTIONS, pass any required preload as distinct Node argv elements, bound the subprocess, and fail on timeout. Do not delete, touch, age, or replace the lock, journal, or index to force recovery. The writer and same-identity retry retain the pinned clock and APOS_NOW; snapshots and policy observations retain the pinned clock and asOf. Preserve the actual fsync marker and abnormal exit, original event identity and timestamp, exactly-once stream and index behavior, and all retry and cursor assertions. The recovery read need not load the writer abort preload. This exception adds no production clock interface and applies only to the first post-crash recovery read.",
   "risks": [
     "Journal mới làm reader cũ fail closed; test cursor và rollback với binary cũ thật trên fixture cô lập.",
     "Cạnh tranh append/retry phải giữ nguyên event log và policy; không sửa locked tests hay infra.",
@@ -51,7 +53,8 @@ Một owner chịu trách nhiệm xuyên suốt wait observation, journal replay
     "docs/guide.md",
     "docs/design/appetite-wait-accounting.md",
     "docs/drafts/issue-192/**",
-    ".apos/goals/GOAL-192/tests.json"
+    ".apos/goals/GOAL-192/tests.json",
+    "src/__snapshots__/cli-help/root.txt"
   ],
   "stubPaths": [],
   "entries": [

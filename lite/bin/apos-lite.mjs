@@ -306,9 +306,49 @@ function lockStep(root) {
     else if (hashFile(abs) !== hash) problems.push(`${file}: changed`);
   }
   const n = Object.keys(current.files ?? {}).length;
-  return problems.length
-    ? { kind: 'lock', name: 'lock', status: 'fail', detail: problems.join('\n') }
-    : { kind: 'lock', name: 'lock', status: 'pass', detail: `${n} locked file(s) unchanged` };
+  if (problems.length) return { kind: 'lock', name: 'lock', status: 'fail', detail: problems.join('\n') };
+  const relocks = lockHistory(root, current);
+  if (relocks.length)
+    return {
+      kind: 'lock',
+      name: 'lock',
+      status: 'warn',
+      detail: `${n} file(s) match the lock, but:\n${relocks.join('\n')}`,
+    };
+  return { kind: 'lock', name: 'lock', status: 'pass', detail: `${n} locked file(s) unchanged` };
+}
+
+// The lock can be rewritten inside the same branch (lock --update, or a hand edit). Walk every committed version of
+// lock.json, plus the working copy, and name each entry whose hash changed or that disappeared after it was first
+// locked, so the Lead and the reviewer can check that only the Tester did it, and why.
+function lockHistory(root, current) {
+  const log = gitOut(root, ['log', '--reverse', '--format=%H %s', '--', '.apos-lite/lock.json']) ?? '';
+  const versions = log
+    .split('\n')
+    .filter(Boolean)
+    .map(line => {
+      const [sha, ...subject] = line.split(' ');
+      const text = gitOut(root, ['show', `${sha}:.apos-lite/lock.json`]);
+      let files = {};
+      try {
+        files = text ? (JSON.parse(text).files ?? {}) : {};
+      } catch {
+        files = {};
+      }
+      return { where: `${sha.slice(0, 10)} "${subject.join(' ')}"`, files };
+    });
+  versions.push({ where: 'working tree', files: current.files ?? {} });
+  const notes = [];
+  let previous = {};
+  for (const { where, files } of versions) {
+    for (const [file, hash] of Object.entries(files)) {
+      if (previous[file] && previous[file] !== hash) notes.push(`${file}: relocked with a new hash in ${where}`);
+    }
+    for (const file of Object.keys(previous))
+      if (!(file in files)) notes.push(`${file}: removed from lock in ${where}`);
+    previous = files;
+  }
+  return [...new Set(notes)];
 }
 
 function lockedTestCommands(root, p) {
@@ -418,14 +458,14 @@ function check(args) {
 }
 
 function markdown(report) {
-  const mark = { pass: '✅ pass', fail: '❌ fail', skip: '➖ skip' };
+  const mark = { pass: '✅ pass', fail: '❌ fail', skip: '➖ skip', warn: '⚠️ warn' };
   const rows = report.steps.map(s => {
     const what = s.command ?? s.detail ?? '';
     const time = s.durationMs === undefined ? '' : `${(s.durationMs / 1000).toFixed(1)}s`;
     return `| ${s.kind} | ${mark[s.status]} | ${time} | \`${what.replace(/\n/g, ' ').replace(/\|/g, '\\|')}\` |`;
   });
   const failures = report.steps
-    .filter(s => s.status === 'fail')
+    .filter(s => s.status === 'fail' || s.status === 'warn')
     .map(s => `<details><summary>${s.name}</summary>\n\n\`\`\`\n${s.tail ?? s.detail}\n\`\`\`\n</details>`);
   return [
     `## apos-lite check: ${report.ok ? 'PASS' : 'FAIL'}`,

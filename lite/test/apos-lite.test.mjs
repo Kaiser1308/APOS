@@ -25,7 +25,18 @@ const TIMEOUT = 180_000;
 
 const dirs = [];
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) {
+    // Remove the node_modules junction first so a recursive delete can never walk into the repo's own node_modules.
+    const link = join(dir, 'node_modules');
+    if (existsSync(link)) {
+      try {
+        unlinkSync(link);
+      } catch {
+        rmdirSync(link); // a Windows junction
+      }
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function git(cwd, ...args) {
@@ -258,6 +269,27 @@ describe('lock', () => {
     expect(again.code).not.toBe(0);
     expect(again.out).toContain('--update');
     expect(run(dir, 'lock', '--update', 'a_test.go').code).toBe(0);
+  });
+
+  it('warns, naming file and commit, when a locked hash was changed or dropped after the first lock', () => {
+    const dir = project({ 'a_test.go': 'one\n', 'b_test.go': 'b\n' });
+    run(dir, 'init');
+    commitAll(dir);
+    run(dir, 'lock', 'a_test.go', 'b_test.go');
+    let report = run(dir, 'check', '--only-lock');
+    expect(report.out).not.toContain('relocked');
+    write(dir, { 'a_test.go': 'weaker\n' });
+    expect(run(dir, 'lock', '--update', 'a_test.go').code).toBe(0);
+    report = run(dir, 'check', '--only-lock');
+    expect(report.code, report.out).toBe(0);
+    expect(report.out).toContain('a_test.go: relocked');
+    expect(report.out).not.toContain('b_test.go: relocked');
+    const lockFile = join(dir, '.apos-lite', 'lock.json');
+    const lock = JSON.parse(readFileSync(lockFile, 'utf8'));
+    delete lock.files['b_test.go'];
+    writeFileSync(lockFile, JSON.stringify(lock));
+    report = run(dir, 'check', '--only-lock');
+    expect(report.out).toContain('b_test.go: removed from lock');
   });
 
   it('refuses a file outside the repo or missing', () => {

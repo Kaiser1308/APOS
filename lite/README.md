@@ -59,7 +59,7 @@ One file, no dependencies: `bin/apos-lite.mjs` (`bin/apos-lite` is a shim for `P
 | Command | What it does |
 |---|---|
 | `apos-lite init` | Detects the stacks at the repo root (Go, Node/TypeScript with npm/pnpm/yarn/bun, Python, Maven, Gradle), writes `.apos-lite/config.json` and `.apos-lite/.gitignore`, prints every command `check` will run. Review it, commit `.apos-lite/`. |
-| `apos-lite lock <files…>` | Records the sha256 of each test file (line endings normalised to LF) in `.apos-lite/lock.json` and commits the files with it. Changing an already locked hash needs `--update` (Tester only). `--no-commit` skips the commit. |
+| `apos-lite lock <files…>` | Records the sha256 of each test file (line endings normalised to LF) in `.apos-lite/lock.json` and commits the files with it. Changing an already locked hash needs `--update` (Tester only). `check` reads the history of `lock.json` and shows a warning row naming any locked file re-hashed or dropped after it was first locked, with the commit. `--no-commit` skips the commit. |
 | `apos-lite check` | Runs, at the git root: the whole-repo build/typecheck of every detected stack, the lock hash check, the locked tests, and the declared test suites. Writes `.apos-lite/results/<HEAD sha>.json` (with a `dirty` flag) and a full log next to it, prints a markdown summary for the PR, exits 1 if any step is red, 2 on a usage error. |
 
 The whole-repo build is fixed per stack and cannot be narrowed by config:

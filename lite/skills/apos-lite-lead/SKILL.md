@@ -25,7 +25,7 @@ When in doubt between two classes, take the larger. Tell the Human the class in 
 2. **Tester** (`apos-lite-tester`), separate context: acceptance tests from the spec only, red for the right reason, `apos-lite lock <files>` (commits them).
 3. **Worker** (Superpowers): implements until the locked tests pass. May add tests; never edits a locked file. Before handing back: build/typecheck the whole repo and run the tests, paste commands and results in the report.
 4. **Reviewer** (`apos-lite-reviewer`), a different model when you have one: spec + diff + risk checklist only. You filter (section 4): Blocker and High go back to the Worker; Medium goes in the PR as follow-up.
-5. **You**: when the Worker is done with the fixes, run `apos-lite check` once on the final HEAD. Red → back to the Worker with the failing step, then run it again. Never edit `.apos-lite/lock.json` or locked tests to get green; a wrong test goes back to the Tester, who re-locks with `--update` and says why.
+5. **You**: when the Worker is done with the fixes, run `apos-lite check` once on the final HEAD. Red → back to the Worker with the failing step, then run it again. Never edit `.apos-lite/lock.json` or locked tests to get green; a wrong test goes back to the Tester, who re-locks with `--update` and says why. A `⚠️ warn` on the lock row names each locked test re-hashed or dropped in this branch: confirm the commit it names is the Tester's, with a reason.
 6. **Large only — QA after build:** QA runs the product against the AC (`apos-lite-qa`, mode "after build").
 7. Paste the `apos-lite check` markdown summary into the PR body.
 
